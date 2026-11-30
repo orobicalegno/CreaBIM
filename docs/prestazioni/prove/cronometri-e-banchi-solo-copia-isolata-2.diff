@@ -1,0 +1,327 @@
+diff --git a/crates/creabim-app/src/bench_tests.rs b/crates/creabim-app/src/bench_tests.rs
+index 11dfca5..7dd8eac 100644
+--- a/crates/creabim-app/src/bench_tests.rs
++++ b/crates/creabim-app/src/bench_tests.rs
+@@ -106,9 +106,28 @@ impl Bench {
+         let rect = self.rect;
+         let app = &mut self.app;
+         let a = Instant::now();
+-        let mut out = self
+-            .ctx
+-            .run_ui(raw, |ui| app.show_plan(ui, rect, Color32::WHITE));
++        crate::diag::frame_begin(1, true, false, None);
++        let mut out = self.ctx.run_ui(raw, |ui| {
++            if std::env::var_os("PROF_RIGHT").is_some() {
++                egui::Panel::right("p").show(ui, |ui| {
++                    let _a = crate::app::Perf::new("R total");
++                    {
++                        let _b = crate::app::Perf::new("R prop_tabs");
++                        let _ = app.prop_tabs();
++                    }
++                    {
++                        let _b = crate::app::Perf::new("R header");
++                        app.properties_header(ui);
++                    }
++                    {
++                        let _b = crate::app::Perf::new("R properties");
++                        app.properties(ui);
++                    }
++                });
++            }
++            app.show_plan(ui, rect, Color32::WHITE)
++        });
++        crate::diag::frame_end(true, false);
+         let ui = a.elapsed().as_secs_f64() * 1000.0;
+         let b = Instant::now();
+         let prims = self
+@@ -325,6 +344,7 @@ fn measure(
+ /// following a path. Checks the move is running, in its follow stage,
+ /// with the selection asked for, and that the elements moved.
+ fn bench_move(name: &str, mut b: Bench, ids: &[ElementId], snaps: bool) {
++    crate::diag::set_enabled(true);
+     b.app.plan.snap.on = snaps;
+     b.select(ids);
+     let before = first_point(&b.app, ids[0]);
+@@ -357,6 +377,21 @@ fn bench_move(name: &str, mut b: Bench, ids: &[ElementId], snaps: bool) {
+         },
+         &reps,
+     );
++    // per section, the median over the measured frames
++    let frames = crate::diag::recent(1e9);
++    let mut by: std::collections::BTreeMap<&str, Vec<f64>> = Default::default();
++    for f in &frames {
++        for (k, ms, _) in &f.sections {
++            by.entry(k).or_default().push(*ms);
++        }
++    }
++    let mut line = format!("SEZ;{name};snap={snaps}");
++    for (k, mut v) in by {
++        v.sort_by(f64::total_cmp);
++        line += &format!(";{k}={:.3}", v[v.len() / 2]);
++    }
++    println!("{line}");
++    crate::diag::set_enabled(false);
+ }
+ 
+ /// Move: 1 to 10,000 lines selected, in a project that holds just them
+@@ -366,7 +401,7 @@ fn bench_move(name: &str, mut b: Bench, ids: &[ElementId], snaps: bool) {
+ #[ignore = "benchmark: run with --ignored in an optimised build"]
+ fn bench_move_2d_lines() {
+     for snaps in [false, true] {
+-        for k in [1usize, 10, 100, 1000, 10000] {
++        for k in [1usize, 10, 100, 160, 640, 1000, 5000, 10000] {
+             let mut b = Bench::new(creabim_core::sample::sample_house());
+             let ids = add_lines(&mut b.app, k);
+             bench_move(
+diff --git a/crates/creabim-app/src/planview.rs b/crates/creabim-app/src/planview.rs
+index c4c4f9e..1fc47d2 100644
+--- a/crates/creabim-app/src/planview.rs
++++ b/crates/creabim-app/src/planview.rs
+@@ -1166,6 +1166,7 @@ pub fn show(
+     style: PaneStyle,
+ ) -> Option<String> {
+     // while a point is asked for, a click gives it and selects nothing
++    let _pv1169 = crate::app::Perf::new("pv 01169");
+     let picking = state.point_pick && matches!(kind, PaneKind::Plan { .. });
+     let sense = if picking {
+         Sense::drag()
+@@ -1174,6 +1175,7 @@ pub fn show(
+     };
+     let response = ui.interact(rect, ui.id().with(("view", view)), sense);
+     // a point typed on the command line: this frame's click, exactly there
++    let _pv1177 = crate::app::Perf::new("pv 01177");
+     let forced = state
+         .forced_point
+         .filter(|(v, _)| *v == view)
+@@ -1189,6 +1191,7 @@ pub fn show(
+     // the UCS: snaps, the grid and the crosshairs follow it in a plan;
+     // the plan itself turns as PLAN set it
+     let is_plan = matches!(kind, PaneKind::Plan { .. });
++    let _pv1192 = crate::app::Perf::new("pv 01192");
+     let rot = if is_plan && style.camera.is_none() {
+         state.view_rot.get(&view).copied().unwrap_or(0.0)
+     } else {
+@@ -1219,6 +1222,7 @@ pub fn show(
+             scale = (1000.0 / v.scale.max(1.0) * 96.0 / 25.4) as f32;
+         }
+     }
++    let _pv1222 = crate::app::Perf::new("pv 01222");
+     let tool = match (kind, state.tool) {
+         (PaneKind::Axonometric, Tool::Tag) => Tool::Tag,
+         (PaneKind::Axonometric, Tool::Note) => Tool::Note,
+@@ -1243,6 +1247,7 @@ pub fn show(
+     }
+     // TRIM and EXTEND take a window too, as AutoCAD's: a click trims the
+     // stretch under it, a drag across lines trims each where it is crossed
++    let _pv1246 = crate::app::Perf::new("pv 01246");
+     let fencing = tool == Tool::Detail
+         && matches!(
+             state.details.edit,
+@@ -1394,6 +1399,7 @@ pub fn show(
+             }
+         }
+     }
++    let _pv1397 = crate::app::Perf::new("pv 01397");
+     let xf = Xf {
+         rect,
+         center,
+@@ -1565,6 +1571,7 @@ pub fn show(
+     }
+     // the slabs of a plan's level: a light fill under the rest, stronger
+     // where the pointer is, so they can be seen and clicked
++    let _pv1568 = crate::app::Perf::new("pv 01568");
+     let slabs = match kind {
+         PaneKind::Plan { level } => level_slabs(doc.model(), level, plan),
+         _ => vec![],
+@@ -1595,6 +1602,7 @@ pub fn show(
+             state.status = said;
+         }
+     }
++    let _pv1598 = crate::app::Perf::new("pv 01598");
+     let hovered = hoverpick::highlighted(&state.hover)
+         .filter(|id| !selection.contains(*id) && !response.dragged());
+     let hovered_slab = hovered.filter(|id| slabs.iter().any(|(s, _)| s == id));
+@@ -1616,6 +1624,7 @@ pub fn show(
+         };
+         fill_polygon(&painter, &xf, points, fill);
+     }
++    let _pv1619 = crate::app::Perf::new("pv 01619");
+     let xray = state.xray.contains(&view);
+     // a type's instances shown in the model: drawn as selected, the rest
+     // faint when asked
+@@ -1623,6 +1632,7 @@ pub fn show(
+     let mut faint = painter.clone();
+     faint.set_opacity(0.22);
+     // the view's graphic overrides, as on its sheets (MU27)
++    let _pv1626 = crate::app::Perf::new("pv 01626");
+     let overrides = view_overrides(doc.model(), view);
+     // what the pane shows of the world, a little wider: items wholly
+     // outside it aren't drawn, nor lines and text too small to see (a big
+@@ -1646,6 +1656,7 @@ pub fn show(
+     // it has grown or shrunk twice over, and when the motion stops
+     // the same is done when nothing at all has changed (the pointer moved,
+     // the crosshair with it): the triangles are drawn as they were
++    let _pv1649 = crate::app::Perf::new("pv 01649");
+     let moving = ui.input(|i| i.time) < state.nav_until;
+     let nav_key = {
+         use std::hash::{Hash, Hasher};
+@@ -1666,6 +1677,7 @@ pub fn show(
+                 c.scale == xf.scale && c.center == xf.center
+             }
+     });
++    let _pv1669 = crate::app::Perf::new("pv 01669");
+     let layer = painter.layer_id();
+     let from = ui
+         .ctx()
+@@ -1905,6 +1917,7 @@ pub fn show(
+         crate::aligntool::draw_picks(&painter, &xf, &state.align, view, hover, &centre_lines);
+     }
+ 
++    let _pv1908 = crate::app::Perf::new("pv 01908");
+     let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+     // an object snap override lasts one pick, as AutoCAD's
+     if state.snap_once_spent {
+@@ -1921,6 +1934,7 @@ pub fn show(
+     // holding Alt picks free of snaps
+     let snap_cfg = base.live(alt);
+     // the Align tool in a 3D view works on the model's faces
++    let _pv1924 = crate::app::Perf::new("pv 01924");
+     let align_under = match (kind, tool) {
+         (PaneKind::Axonometric, Tool::Align) => {
+             let fs = axo_frame_snaps(state, doc, view);
+@@ -1944,6 +1958,7 @@ pub fn show(
+         .as_ref()
+         .filter(|m| m.pane == Some(view))
+         .and_then(|m| m.snap_exclude(doc));
++    let _pv1947 = crate::app::Perf::new("pv 01947");
+     let exclude = match (moving, tool) {
+         (Some(ids), _) => ids,
+         // what is selected snaps like the rest (an object just drawn, or
+@@ -1966,6 +1981,7 @@ pub fn show(
+         .as_ref()
+         .filter(|d| d.pane == Some(view))
+         .and_then(|d| Some(d.plane.to_model(*d.points.last()?)));
++    let _pv1969 = crate::app::Perf::new("pv 01969");
+     let from_pane = |m: DVec3| match kind {
+         PaneKind::Section { start, end } => model_to_pane(Space::Section { start, end }, m),
+         _ => m.truncate(),
+@@ -1979,6 +1995,7 @@ pub fn show(
+     let detail_last = (tool == Tool::Detail && state.details.view == Some(view))
+         .then(|| state.details.path.last().copied())
+         .flatten();
++    let _pv1982 = crate::app::Perf::new("pv 01982");
+     let pick_last = state
+         .cmd_pick
+         .as_ref()
+@@ -1997,6 +2014,7 @@ pub fn show(
+     let guided = matches!(kind, PaneKind::Plan { .. } | PaneKind::Section { .. })
+         && tool != Tool::Select
+         && snap_cfg.allows(SnapKind::OnTempGuide);
++    let _pv2000 = crate::app::Perf::new("pv 02000");
+     let guide_from = drawing_from.or(state.dim.first().map(|d| d.1.extend(0.0)));
+     let guides = if guided {
+         let refs = state.refs.get(&view).map_or(&[][..], |r| r.as_slice());
+@@ -2020,6 +2038,7 @@ pub fn show(
+     };
+     // a host tool's host under the pointer wins over snaps and guides
+     // before the first click; Tab goes through overlapping hosts (A3-2)
++    let _pv2023 = crate::app::Perf::new("pv 02023");
+     let host_hits: Vec<ElementId> = match (kind, response.hover_pos()) {
+         (PaneKind::Plan { level }, Some(p)) if crate::memberstool::hosted(tool) => {
+             let _p = crate::app::Perf::new("plan snaps: hosts");
+@@ -2035,6 +2054,7 @@ pub fn show(
+         }
+     }
+     let guides = if host.is_some() { vec![] } else { guides };
++    let _pv2038 = crate::app::Perf::new("pv 02038");
+     let zooming = ui.input(|i| i.time) < state.nav_until;
+     let tracked = response
+         .hover_pos()
+@@ -2108,6 +2128,7 @@ pub fn show(
+             _ => tracked,
+         }
+     };
++    let _pv2111 = crate::app::Perf::new("pv 02111");
+     let tool_snap = tracked.as_ref().map(|t| t.snap);
+     let tool_align = tracked.as_ref().and_then(|t| t.align);
+     let now = ui.input(|i| i.time);
+@@ -2175,6 +2196,7 @@ pub fn show(
+             });
+         }
+     }
++    let _pv2178 = crate::app::Perf::new("pv 02178");
+     let pointer_world = response.hover_pos().map(|p| match kind {
+         PaneKind::Plan { .. } | PaneKind::Section { .. } if !shift => {
+             tool_snap.map_or(xf.to_world(p), |s| s.p.truncate())
+@@ -2223,6 +2245,7 @@ pub fn show(
+             | Tool::RoomSeparator
+     ) && matches!(kind, PaneKind::Plan { .. });
+     let mut tracker_enter = false;
++    let _pv2226 = crate::app::Perf::new("pv 02226");
+     let hover_world_ = match (state.pending, pointer_world, line_tool) {
+         (Some(a), Some(b), true) if response.hovered() => {
+             if state.tracker.keys(ui.ctx()) == crate::tracker::Keys::Enter {
+@@ -2355,6 +2378,7 @@ pub fn show(
+     // temporary dimensions of the one element selected: click a value
+     // and type, or click its padlock (2.10 part 3)
+     // a level's in a section or elevation (A5-2)
++    let _pv2358 = crate::app::Perf::new("pv 02358");
+     let level_picked = selection.active.is_some_and(|id| {
+         doc.model()
+             .get(id)
+@@ -2669,6 +2693,7 @@ pub fn show(
+                 .into_iter()
+                 .any(|id| selection.contains(id))
+         });
++    let _pv2672 = crate::app::Perf::new("pv 02672");
+     let annotation_drag = state.anno.grab.is_some()
+         || !response.drag_started_by(egui::PointerButton::Primary)
+         || press_on_selected;
+@@ -2787,6 +2812,7 @@ pub fn show(
+         Some(ElementKind::View(v)) => Some(v.clone()),
+         _ => None,
+     };
++    let _pv2790 = crate::app::Perf::new("pv 02790");
+     let dim_snapper = state.snaps.get(&view).map(|s| &s.2);
+     let dim_guided = match (tool, &view_def, response.hover_pos()) {
+         (t, Some(v), Some(p)) if t == Tool::Dimension || crate::annotate::is_tool(t) => {
+@@ -2813,6 +2839,7 @@ pub fn show(
+         _ => None,
+     };
+     let dim_hit = dim_guided.as_ref().map(|(h, at, k, _)| (*h, *at, *k));
++    let _pv2816 = crate::app::Perf::new("pv 02816");
+     let accent = crate::theme::interaction();
+     if let Some((_, at, k, used)) = &dim_guided {
+         let c = xf.to_screen(*at);
+@@ -2859,6 +2886,7 @@ pub fn show(
+             state.dim_axis.unwrap_or_default()
+         }
+     };
++    let _pv2862 = crate::app::Perf::new("pv 02862");
+     let dim_look = annotate::look_of(doc.model(), state.anno.dim_style, None);
+     if crate::annotate::is_tool(tool) {
+         let raw = response.hover_pos().map(|p| xf.to_world(p));
+@@ -3289,6 +3317,7 @@ pub fn show(
+     // a long press opened nothing)
+     let released = state.right_down > 0.0
+         && ui.input(|i| i.pointer.button_released(egui::PointerButton::Secondary));
++    let _pv3292 = crate::app::Perf::new("pv 03292");
+     let right = released && !state.right_dragged && !shift;
+     let pressed_for = ui.input(|i| i.time) - state.right_down;
+     if released {
+@@ -3297,6 +3326,7 @@ pub fn show(
+     // AutoCAD's time-sensitive right-click: held a moment, the menu; a
+     // quick click, Enter (or the last command again, with none running)
+     let held = right && pressed_for >= 0.25;
++    let _pv3300 = crate::app::Perf::new("pv 03300");
+     let drawing_path = tool == Tool::Detail && !state.details.path.is_empty();
+     if right && !held && !drawing_path {
+         state.right_quick = true;
+@@ -3318,6 +3348,7 @@ pub fn show(
+     if esc {
+         state.step_back();
+     }
++    let _pv3321 = crate::app::Perf::new("pv 03321");
+     let menu = held && !state.step_back() && state.modal.is_none() && !drawing_path;
+     // a menu asked for with another tool in hand: back to selecting first
+     if menu && tool != Tool::Select {

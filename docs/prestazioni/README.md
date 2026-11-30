@@ -11,6 +11,8 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 |---|---|
 | [analisi.md](analisi.md) | L'analisi completa del percorso mouse → modello → schermo, con le misure (le righe sbagliate sono segnate) |
 | [collaudo.md](collaudo.md) | La prova della fluidità sul proprio PC, passo per passo, con la diagnostica |
+| [analisi-2-selezioni.md](analisi-2-selezioni.md) | Analisi dei rapporti dell'utente (160 e 640 linee), cause con selezioni grandi, correzioni alla diagnostica, piano incrementale |
+| [rapporti-utente/](rapporti-utente/) | I rapporti di diagnostica registrati dall'utente, originali |
 | [misure-grezze/](misure-grezze/) | Le uscite dei banchi di prova e i contatori `Perf` raccolti |
 | [prove/banco-prova-analisi.rs](prove/banco-prova-analisi.rs) | Il banco usato per l'analisi (storico; quello permanente è in `crates/creabim-app/src/bench_tests.rs`) |
 | [prove/modifiche-diagnostiche-solo-copia-isolata.diff](prove/modifiche-diagnostiche-solo-copia-isolata.diff) | Le modifiche fatte **solo in una copia isolata** per isolare le cause; mai nel programma |
@@ -37,7 +39,9 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
   sempre occupata, coda di presentazione piena.
 - **C-3:** le operazioni che non modificano il modello (pan, rotellina,
   elastico, selezione a finestra) costano meno di 1 ms.
-- **C-5:** il pannello delle proprietà costa circa 4 ms a ogni fotogramma.
+- **C-5 (corretta il 30/11/2026):** il contenuto del pannello costa
+  0,05–0,14 ms; costa l'intestazione, che cresce con la selezione
+  ([analisi-2-selezioni.md](analisi-2-selezioni.md), B-2).
 - **C-6:** durante lo zoom l'atlante dei caratteri cresce fino a
   4096×4096 (circa 64 MB) ed è ricaricato per intero sulla GPU.
   Fotogrammi fino a 73 ms a 4K.
@@ -71,6 +75,9 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 - **La verifica di selezione lineare (`Selection::contains`) non è la
   causa** del costo che cresce con la selezione. Con una ricerca a costo
   costante (solo copia isolata) i tempi sono rimasti uguali.
+  **Corretto il 30/11/2026:** vale per 1.000 su 10.000, dove domina C-7;
+  con selezioni più grandi pesa (95 ms con 10.000 selezionati). Vedi
+  [analisi-2-selezioni.md](analisi-2-selezioni.md), B-3.
 - **L'impronta del disegno calcolata a ogni fotogramma (`drawing_print`)
   è trascurabile:** 0,08 ms con 11.600 elementi disegnati.
 - **La copia del modello per i lavori in sottofondo è piccola:** 0,5 ms per
