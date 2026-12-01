@@ -170,8 +170,10 @@ Le cause che restano sono quelle già misurate e non ancora autorizzate:
 con le linee e OSNAP acceso, le ricerche in liste (B-3, P-2: ricerca
 degli snap e disegno con la selezione); con i muri, la pianta
 ricostruita (B-6, P-7) e "Aggancia in alto" nella colonna di destra
-(B-2, P-4). Menu, barre e colonna di sinistra (7–9 ms con i muri) non
-erano ancora stati analizzati.
+(B-2, P-4). Menu, barre e colonna di sinistra non erano ancora stati
+analizzati. **Corretto il 2/12/2026:** la colonna di sinistra è dentro
+"menu e barre", non va sommata: il totale è 2,8 ms (linee) e 5,1 ms
+(muri). Vedi [d1-p2-p4-risultati.md](d1-p2-p4-risultati.md).
 
 **Difetto della diagnostica (formato 2):** lo stato "Sposta scelto da un
 pulsante, in attesa che il puntatore entri in una vista" (`armed`) è
