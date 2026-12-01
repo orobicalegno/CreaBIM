@@ -107,7 +107,15 @@ Scenari:
 - Sposta da 1 a 10.000 linee: in un progetto che contiene solo quelle
   (selezione = progetto) e in uno con 10.000 linee (conta il resto del
   progetto), con snap spenti e accesi;
+- Sposta 160 e 640 linee in un progetto vuoto (come le prove dell'utente);
+- Sposta 1, 100 e 1.000 polilinee di sei punti su 1.000;
 - Sposta un muro e i muri del piano terra;
+- BIM (`bench_move_bim_scenarios`): muri semplici (1 e tutti), muri
+  multistrato (1 e tutti), muri con porte e finestre, un muro con
+  giunzione (il vicino segue), solai e coperture, gruppo misto (muri,
+  aperture, solai, pilastri, travi, tetti, scale, ringhiere, fondazioni,
+  oggetti), rotazione del gruppo misto, progetto grande (casa più 24 copie
+  del piano terra) con 1 muro e con tutto il piano spostati;
 - Ruota, Scala, Copia (Duplica);
 - trascinamento di un muro;
 - elastico del muro e della polilinea;
@@ -118,13 +126,28 @@ Regole dei banchi:
 
 - **Prima di misurare, ogni caso verifica di fare quello che dichiara:**
   comando attivo, fase di inseguimento, dimensione esatta della selezione,
-  elementi effettivamente spostati, trascinamento in corso. Il test
-  ordinario `bench_tests::benches_do_what_they_say` ne esegue una versione
-  breve a ogni `cargo test`, così un banco rotto se ne accorge la CI.
+  elementi effettivamente spostati, trascinamento in corso.
+- **I casi di Sposta e Ruota verificano anche la correttezza**
+  (`bench_edit`): durante il trascinamento ogni elemento selezionato che non
+  dipende da un altro selezionato è cambiato, quelli ospitati (porte nei
+  muri) conservano l'ospite, i muri collegati seguono, ogni riferimento
+  trova il suo elemento, e la diagnostica vede la fase, OSNAP e la
+  selezione; **Esc** riporta il progetto identico senza passi di
+  annullamento; ripetuto e posato con un clic, aggiunge **un** passo,
+  **Annulla** riporta il progetto identico e **Ripeti** quello posato.
+- Una versione breve di tutti i casi gira a ogni `cargo test`
+  (`benches_do_what_they_say`, `bim_benches_do_what_they_say_1..3`): un banco
+  rotto, o un'operazione che non fa più quello che deve, se ne accorge la
+  CI.
 - **Esecuzione:** 3 fotogrammi di riscaldamento, poi 3 ripetizioni (meno
   fotogrammi per i casi lenti, circa 20 s al massimo per caso).
-- **Tempi:** solo CPU (interfaccia e triangolazione); GPU, presentazione e
-  schermo non sono compresi. Per quelli c'è la diagnostica nell'app.
+- **Tempi:** solo CPU (interfaccia, colonna di destra e triangolazione);
+  GPU, presentazione e schermo non sono compresi. Per quelli c'è la
+  diagnostica nell'app. Dal 1/12/2026 ogni riga dice anche le mediane di
+  esclusione degli snap, ricerca degli snap, pianta ricostruita, modifica,
+  vista 2D e colonna di destra (colonne in più nel CSV); la colonna di
+  destra è disegnata accanto alla pianta come nell'app, per cui i totali
+  non si confrontano con le misure precedenti senza sottrarla.
 - **Nessuna soglia di tempo nella CI.** I tempi variano troppo da una
   macchina all'altra: i confronti si fanno prima e dopo, sulla stessa
   macchina.

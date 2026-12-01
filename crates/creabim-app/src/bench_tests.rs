@@ -22,12 +22,14 @@ use super::*;
 use creabim_core::{DetailItem, DetailKind, DraftShape, Element, Transaction};
 use std::time::Instant;
 
-/// One frame's cost: the UI (layout, the edit, drawings) and the
-/// tessellation of what it painted, in ms, and the vertices painted.
+/// One frame's cost: the UI (layout, the edit, drawings; the right column
+/// included) and the tessellation of what it painted, in ms, the right
+/// column alone, and the vertices painted.
 #[derive(Clone, Copy)]
 struct Cost {
     ui: f64,
     tess: f64,
+    right: f64,
     verts: usize,
 }
 
@@ -61,7 +63,8 @@ fn quick() -> bool {
 }
 
 impl Bench {
-    /// `model` open, its ground floor plan in the pane.
+    /// `model` open, its ground floor plan in the pane (the plan of the
+    /// level nearest the ground when none has that name).
     fn new(model: creabim_core::Model) -> Self {
         let mut app = test_app();
         app.load_model(model);
@@ -71,6 +74,7 @@ impl Bench {
             .iter()
             .find(|e| e.name == "Ground Floor plan")
             .map(|e| e.id)
+            .or_else(|| super::diagui::first_plan(app.doc.model()))
             .expect("a ground floor plan");
         app.active_view = Some(plan);
         crate::units::set(creabim_core::Units::metric());
@@ -106,10 +110,32 @@ impl Bench {
         let rect = self.rect;
         let app = &mut self.app;
         let a = Instant::now();
-        let mut out = self
-            .ctx
-            .run_ui(raw, |ui| app.show_plan(ui, rect, Color32::WHITE));
+        let diag = crate::diag::enabled();
+        if diag {
+            crate::diag::frame_begin(1, true, false, None);
+        }
+        let revision = app.doc.model().revision();
+        let mut right = 0.0;
+        let mut out = self.ctx.run_ui(raw, |ui| {
+            // the right column as the app draws it beside the views: tabs,
+            // the selection's header with its actions, the tab's content
+            let r = Instant::now();
+            egui::Panel::right("properties").show(ui, |ui| {
+                let _ = app.prop_tabs();
+                app.properties_header(ui);
+                app.properties(ui);
+            });
+            right = r.elapsed().as_secs_f64() * 1000.0;
+            app.show_plan(ui, rect, Color32::WHITE)
+        });
         let ui = a.elapsed().as_secs_f64() * 1000.0;
+        if diag {
+            crate::diag::frame_end(
+                true,
+                app.doc.model().revision() != revision,
+                app.diag_doing(),
+            );
+        }
         let b = Instant::now();
         let prims = self
             .ctx
@@ -123,7 +149,12 @@ impl Bench {
             })
             .sum();
         out.textures_delta.clear();
-        Cost { ui, tess, verts }
+        Cost {
+            ui,
+            tess,
+            right,
+            verts,
+        }
     }
 
     fn hover(&mut self, p: egui::Pos2) -> Cost {
@@ -218,6 +249,9 @@ struct Report<'a> {
     elements: usize,
     selected: usize,
     snaps: bool,
+    /// The measured frames as the diagnostics recorded them, for the
+    /// sections' times (none: those columns are 0).
+    frames: &'a [crate::diag::Frame],
 }
 
 fn quantile(v: &[f64], q: f64) -> f64 {
@@ -240,9 +274,27 @@ fn report(r: Report, reps: &[Vec<Cost>]) {
         .collect();
     let tess = all.iter().map(|c| c.tess).sum::<f64>() / all.len() as f64;
     let verts = all.iter().map(|c| c.verts).max().unwrap_or(0);
+    let right = quantile(&all.iter().map(|c| c.right).collect::<Vec<_>>(), 0.5);
+    // the sections' medians, when the diagnostics recorded the frames
+    let sections = crate::diag::summarize(r.frames).sections;
+    let sec = |name: &str| {
+        sections
+            .iter()
+            .find(|x| x.0 == name)
+            .and_then(|x| x.3)
+            .map_or(0.0, |s| s.p50)
+    };
+    let parts = [
+        ("esclusione snap", sec("snap exclusion")),
+        ("ricerca snap", sec("plan snaps: guided")),
+        ("pianta ricostruita", sec("drawing_live: build here")),
+        ("modifica", sec("edit: model update")),
+        ("vista 2D", sec("planview::show")),
+        ("colonna destra", right),
+    ];
     let (w, h, ppp) = screen();
     println!(
-        "BENCH {:<44} elementi={:6} selezionati={:5} snap={:2} | ms per fotogramma: mediana {:8.2} p95 {:8.2} p99 {:8.2} max {:8.2} | ripetizioni {} | tessellazione {:5.2} | vertici {}",
+        "BENCH {:<44} elementi={:6} selezionati={:5} snap={:2} | ms per fotogramma: mediana {:8.2} p95 {:8.2} p99 {:8.2} max {:8.2} | ripetizioni {} | tessellazione {:5.2} | vertici {} | {}",
         r.scenario,
         r.elements,
         r.selected,
@@ -253,7 +305,12 @@ fn report(r: Report, reps: &[Vec<Cost>]) {
         quantile(&total, 1.0),
         rep_medians.join("/"),
         tess,
-        verts
+        verts,
+        parts
+            .iter()
+            .map(|(k, v)| format!("{k} {v:.2}"))
+            .collect::<Vec<_>>()
+            .join(" · ")
     );
     if let Ok(path) = std::env::var("BENCH_OUT") {
         use std::io::Write;
@@ -264,11 +321,11 @@ fn report(r: Report, reps: &[Vec<Cost>]) {
             .open(&path)
             .unwrap();
         if new {
-            writeln!(f, "commit,scenario,elements,selected,snaps,screen,frames,p50_ms,p95_ms,p99_ms,max_ms,tess_ms,vertices").unwrap();
+            writeln!(f, "commit,scenario,elements,selected,snaps,screen,frames,p50_ms,p95_ms,p99_ms,max_ms,tess_ms,vertices,snap_exclusion_ms,snap_search_ms,plan_rebuild_ms,edit_ms,plan_view_ms,right_column_ms").unwrap();
         }
         writeln!(
             f,
-            "{},{},{},{},{},{}x{}@{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{}",
+            "{},{},{},{},{},{}x{}@{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{},{}",
             env!("CREABIM_COMMIT"),
             r.scenario,
             r.elements,
@@ -283,7 +340,12 @@ fn report(r: Report, reps: &[Vec<Cost>]) {
             quantile(&total, 0.99),
             quantile(&total, 1.0),
             tess,
-            verts
+            verts,
+            parts
+                .iter()
+                .map(|(_, v)| format!("{v:.3}"))
+                .collect::<Vec<_>>()
+                .join(",")
         )
         .unwrap();
     }
@@ -297,7 +359,8 @@ fn measure(
     frames: usize,
     mut step: impl FnMut(&mut Bench, usize) -> Cost,
 ) -> Vec<Vec<Cost>> {
-    let warm: Vec<Cost> = (0..3).map(|i| step(b, i)).collect();
+    let check = CHECK_ONLY.with(|c| c.get());
+    let warm: Vec<Cost> = (0..if check { 1 } else { 3 }).map(|i| step(b, i)).collect();
     let per = warm
         .iter()
         .map(|c| c.ui + c.tess)
@@ -307,9 +370,15 @@ fn measure(
     let n = frames
         .min(budget)
         .max(3)
-        .min(if quick() { 10 } else { usize::MAX });
+        .min(if CHECK_ONLY.with(|c| c.get()) {
+            2
+        } else if quick() {
+            10
+        } else {
+            usize::MAX
+        });
     let mut k = 3;
-    (0..3)
+    (0..if check { 1 } else { 3 })
         .map(|_| {
             (0..n)
                 .map(|_| {
@@ -322,38 +391,246 @@ fn measure(
 }
 
 /// Move with the Move tool: `ids` selected, a base point, then the pointer
-/// following a path. Checks the move is running, in its follow stage,
-/// with the selection asked for, and that the elements moved.
-fn bench_move(name: &str, mut b: Bench, ids: &[ElementId], snaps: bool) {
+/// following a path; see [`bench_edit`].
+fn bench_move(name: &str, b: Bench, ids: &[ElementId], snaps: bool) {
+    bench_edit(name, b, ids, snaps, Edit::Move);
+}
+
+/// The edit a bench measures.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Edit {
+    Move,
+    Rotate,
+}
+
+/// Every element of `m` finds what it refers to.
+#[track_caller]
+fn assert_whole(m: &creabim_core::Model, when: &str) {
+    for e in m.iter() {
+        for r in e.references() {
+            assert!(
+                m.get(r).is_some(),
+                "{when}: {} refers to an element that is not there",
+                e.name
+            );
+        }
+    }
+}
+
+/// The two models hold the same elements in the same order.
+#[track_caller]
+fn assert_same(now: &creabim_core::Model, want: &creabim_core::Model, when: &str) {
+    if now == want {
+        return;
+    }
+    let differ: Vec<String> = want
+        .iter()
+        .filter(|e| now.get(e.id) != Some(*e))
+        .map(|e| e.name.clone())
+        .chain(
+            now.iter()
+                .filter(|e| want.get(e.id).is_none())
+                .map(|e| format!("added {}", e.name)),
+        )
+        .take(8)
+        .collect();
+    panic!("{when}: the project differs: {differ:?}");
+}
+
+fn key(k: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key: k,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    }
+}
+
+/// `edit` of the elements `ids`, measured while they follow the pointer,
+/// and checked, not only timed:
+/// - the command runs, in its following stage, on the selection asked
+///   for, and the diagnostics see it so (phase, OSNAP, selection);
+/// - while following, every selected element that does not hang on
+///   another selected one (a door on its wall) has changed, the hosted
+///   ones keep their host, and every reference still finds its element;
+/// - Esc gives back the project exactly, adding no undo step;
+/// - done again and placed with a click: one undo step; Undo gives back
+///   the project exactly, Redo the placed one.
+fn bench_edit(name: &str, b: Bench, ids: &[ElementId], snaps: bool, edit: Edit) {
+    bench_edit_following(name, b, ids, snaps, edit, &[]);
+}
+
+/// As [`bench_edit`], and the elements `followers`, not selected, change
+/// while the selection follows the pointer (walls joined to a moved wall
+/// stretch to stay joined).
+fn bench_edit_following(
+    name: &str,
+    mut b: Bench,
+    ids: &[ElementId],
+    snaps: bool,
+    edit: Edit,
+    followers: &[ElementId],
+) {
+    // measuring, the diagnostics record each frame for the sections'
+    // times (one bench at a time); checking only, they stay off and the
+    // checks run side by side
+    let record = !CHECK_ONLY.with(|c| c.get());
+    let _one = record.then(|| crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner()));
+    if record {
+        crate::diag::set_enabled(false);
+    }
     b.app.plan.snap.on = snaps;
-    b.select(ids);
-    let before = first_point(&b.app, ids[0]);
+    let before = b.app.doc.model().clone();
+    let steps = b.app.doc.undo_steps().len();
     let ctx = b.ctx.clone();
-    b.app
-        .run_command(&ctx, crate::commands::Command::Move, None);
     let base = egui::Pos2::new(600.0, 500.0);
-    b.click(base);
-    let pts = path(base, 300);
-    let reps = measure(&mut b, 40, |b, i| b.hover(pts[i % pts.len()]));
-    let m = b.app.plan.modal.as_ref().expect("the move is running");
-    assert_eq!(m.mode, crate::modal::Mode::Move, "{name}: Move");
-    assert!(m.freezes_snaps(), "{name}: in its follow stage");
+    let start = |b: &mut Bench| {
+        b.select(ids);
+        let ctx = b.ctx.clone();
+        match edit {
+            Edit::Move => {
+                b.app
+                    .run_command(&ctx, crate::commands::Command::Move, None);
+                b.click(base);
+            }
+            Edit::Rotate => {
+                b.app
+                    .run_command(&ctx, crate::commands::Command::Rotate, None);
+                // the centre, then a reference direction
+                b.click(base);
+                b.click(base + egui::vec2(100.0, 0.0));
+            }
+        }
+        b.hover(base + egui::vec2(12.0, 7.0));
+    };
+    start(&mut b);
+    let doing = b.app.diag_doing();
+    assert!(
+        doing.following && doing.active,
+        "{name}: the diagnostics see the drag"
+    );
+    assert_eq!(
+        (doing.selected, doing.osnap),
+        (ids.len(), snaps),
+        "{name}: the diagnostics see the selection and OSNAP"
+    );
+    let pts = path(base + egui::vec2(0.0, 20.0), 300);
+    if record {
+        crate::diag::set_enabled(true);
+    }
+    let reps = measure(&mut b, 40, |b, i| {
+        let c = b.hover(pts[i % pts.len()]);
+        assert!(
+            b.app.diag_doing().following,
+            "{name}: still following the pointer"
+        );
+        c
+    });
+    let m = b.app.plan.modal.as_ref().expect("the edit is running");
+    let mode = match edit {
+        Edit::Move => crate::modal::Mode::Move,
+        Edit::Rotate => crate::modal::Mode::Rotate,
+    };
+    assert_eq!(m.mode, mode, "{name}: {mode:?}");
+    assert!(m.freezes_snaps(), "{name}: in its following stage");
     assert_eq!(
         b.app.selection.len(),
         ids.len(),
         "{name}: the selection kept its size"
     );
-    assert_ne!(
-        first_point(&b.app, ids[0]),
-        before,
-        "{name}: the elements moved"
+    let during = b.app.doc.model().clone();
+    let phases: Vec<crate::diag::Phase> = if record {
+        crate::diag::recent(1e9)
+            .iter()
+            .map(crate::diag::Frame::phase)
+            .collect()
+    } else {
+        vec![]
+    };
+    // (the first frame recorded has no frame before it to tell that the
+    // drag was already going on: it reads as the drag's start)
+    assert!(
+        phases
+            .iter()
+            .skip(1)
+            .all(|p| *p == crate::diag::Phase::Dragging),
+        "{name}: every measured frame is a drag frame: {phases:?}"
     );
+    for id in ids {
+        let (Some(was), Some(now)) = (before.get(*id), during.get(*id)) else {
+            panic!("{name}: a selected element went missing");
+        };
+        let hosted = was.references().iter().any(|r| ids.contains(r));
+        if hosted {
+            assert_eq!(
+                was.references(),
+                now.references(),
+                "{name}: {} keeps its host",
+                was.name
+            );
+        } else {
+            assert_ne!(was, now, "{name}: {} moved", was.name);
+        }
+    }
+    for id in followers {
+        assert_ne!(
+            before.get(*id),
+            during.get(*id),
+            "{name}: a joined element follows"
+        );
+    }
+    assert_whole(&during, name);
+    // Esc steps back (from following to the base point, then out of the
+    // command): back to exactly what was there, no undo step
+    for _ in 0..4 {
+        if b.app.plan.modal.is_none() {
+            break;
+        }
+        b.frame(vec![key(egui::Key::Escape)]);
+        b.frame(vec![]);
+    }
+    assert!(b.app.plan.modal.is_none(), "{name}: Esc ends the edit");
+    assert_same(b.app.doc.model(), &before, &format!("{name}, after Esc"));
+    assert_eq!(
+        b.app.doc.undo_steps().len(),
+        steps,
+        "{name}: Esc adds no step"
+    );
+    // placed: one step; Undo and Redo exact
+    let report_frames = if record {
+        crate::diag::recent(1e9)
+    } else {
+        vec![]
+    };
+    if record {
+        crate::diag::set_enabled(false);
+    }
+    start(&mut b);
+    b.hover(base + egui::vec2(40.0, 25.0));
+    b.click(base + egui::vec2(40.0, 25.0));
+    assert!(b.app.plan.modal.is_none(), "{name}: the click places it");
+    let placed = b.app.doc.model().clone();
+    assert!(placed != before, "{name}: placed somewhere else");
+    assert_whole(&placed, name);
+    assert_eq!(
+        b.app.doc.undo_steps().len(),
+        steps + 1,
+        "{name}: one undo step"
+    );
+    b.app
+        .run_command(&ctx, crate::commands::Command::Undo, None);
+    assert_same(b.app.doc.model(), &before, &format!("{name}, after Undo"));
+    b.app
+        .run_command(&ctx, crate::commands::Command::Redo, None);
+    assert_same(b.app.doc.model(), &placed, &format!("{name}, after Redo"));
     report(
         Report {
             scenario: name,
             elements: b.elements(),
             selected: ids.len(),
             snaps,
+            frames: &report_frames,
         },
         &reps,
     );
@@ -366,7 +643,7 @@ fn bench_move(name: &str, mut b: Bench, ids: &[ElementId], snaps: bool) {
 #[ignore = "benchmark: run with --ignored in an optimised build"]
 fn bench_move_2d_lines() {
     for snaps in [false, true] {
-        for k in [1usize, 10, 100, 1000, 10000] {
+        for k in [1usize, 10, 100, 160, 640, 1000, 5000, 10000] {
             let mut b = Bench::new(creabim_core::sample::sample_house());
             let ids = add_lines(&mut b.app, k);
             bench_move(
@@ -379,7 +656,144 @@ fn bench_move_2d_lines() {
             let ids = add_lines(&mut b.app, 10000);
             bench_move(&format!("Sposta {k} linee su 10.000"), b, &ids[..k], snaps);
         }
+        // as the user's recordings: an empty project of only the lines,
+        // all of them moved
+        for k in [160usize, 640] {
+            let mut b = Bench::new(empty_project());
+            let ids = add_lines(&mut b.app, k);
+            bench_move(&format!("Sposta {k} linee, progetto vuoto"), b, &ids, snaps);
+        }
+        // polylines of six points
+        for k in [1usize, 100, 1000] {
+            let mut b = Bench::new(creabim_core::starter::starter_house());
+            let ids = add_polylines(&mut b.app, 1000);
+            bench_move(
+                &format!("Sposta {k} polilinee su 1.000"),
+                b,
+                &ids[..k],
+                snaps,
+            );
+        }
     }
+}
+
+/// An empty project as File › New project makes it: two levels.
+fn empty_project() -> creabim_core::Model {
+    let mut d = creabim_core::Document::new();
+    let mut tx = Transaction::new("New project");
+    for (name, z) in [("Level 0", 0.0), ("Level 1", 3.0)] {
+        tx = tx.insert(Element::new(
+            name,
+            ElementKind::Level(creabim_core::Level {
+                elevation: z,
+                height: 3.0,
+            }),
+        ));
+    }
+    d.commit(tx).unwrap();
+    d.model().clone()
+}
+
+/// `n` open polylines of six points in `app`'s plan; their ids.
+fn add_polylines(app: &mut CreaBimApp, n: usize) -> Vec<ElementId> {
+    let v = app.active_view.unwrap();
+    let mut tx = Transaction::new("bench polylines");
+    let mut ids = vec![];
+    for i in 0..n {
+        let o = DVec2::new((i % 40) as f64 * 0.4, (i / 40) as f64 * 0.4 - 6.0);
+        let pts = (0..6)
+            .map(|k| o + DVec2::new(k as f64 * 0.06, if k % 2 == 0 { 0.0 } else { 0.1 }))
+            .collect();
+        let e = Element::new(
+            "Bench polyline",
+            ElementKind::Detail(DetailItem::new(v, DetailKind::draft(DraftShape::Line), pts)),
+        );
+        ids.push(e.id);
+        tx = tx.insert(e);
+    }
+    app.doc.commit(tx).unwrap();
+    ids
+}
+
+/// An empty project with `n` × `n` rooms of simple walls (one material,
+/// no layers, no doors), 4 m apart, on its first level.
+fn simple_walls(n: usize) -> creabim_core::Model {
+    let mut model = empty_project();
+    let level = model.iter().find(|e| e.name == "Level 0").unwrap().id;
+    let mut tx = Transaction::new("bench walls");
+    let side = 4.0 * n as f64;
+    for k in 0..=n {
+        let c = 4.0 * k as f64;
+        for (a, b) in [
+            (DVec2::new(c, 0.0), DVec2::new(c, side)),
+            (DVec2::new(0.0, c), DVec2::new(side, c)),
+        ] {
+            tx = tx.insert(Element::new(
+                "Bench wall",
+                ElementKind::Wall(creabim_core::Wall::new(level, a, b, 0.2, 3.0)),
+            ));
+        }
+    }
+    tx.apply(&mut model).unwrap();
+    model
+}
+
+/// The starter house with `copies` more copies of its ground floor beside
+/// it (walls with their layers, doors and windows, slabs, columns, beams,
+/// stairs, railings, footings, objects, and the joins and cuts between
+/// them), 30 m apart: a large project of real BIM elements.
+fn big_bim(copies: usize) -> creabim_core::Model {
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    b.app.select_test_bim(super::diagui::BimSet::Mixed);
+    let model = b.app.doc.model().clone();
+    let picked = b.app.selection.all();
+    let mut ids = creabim_core::transform::copy_set(&model, &picked);
+    // the joins between copied walls go with them
+    for e in model.iter() {
+        if let ElementKind::Join(j) = &e.kind {
+            if ids.contains(&j.a) && ids.contains(&j.b) && !ids.contains(&e.id) {
+                ids.push(e.id);
+            }
+        }
+    }
+    let originals: Vec<Element> = ids
+        .iter()
+        .filter_map(|id| model.get(*id).cloned())
+        .collect();
+    let mut model = model;
+    for k in 1..=copies {
+        let (copied, dropped) = creabim_core::transform::fresh_copies(&model, &originals);
+        assert_eq!(dropped, 0, "every copy keeps its references");
+        let d = glam::DVec3::new(30.0 * (k % 5) as f64, 30.0 * (k / 5) as f64, 0.0);
+        let xf = creabim_core::transform::Xform::Move(d);
+        let mut left: Vec<Element> = copied
+            .into_iter()
+            .map(|e| match e.kind {
+                // openings and joins sit on their walls: they go with them
+                ElementKind::Opening(_) | ElementKind::Join(_) | ElementKind::Cut(_) => e,
+                _ => creabim_core::transform::transformed(&model, &e, &xf).unwrap_or(e),
+            })
+            .collect();
+        // each copy after what it refers to
+        let mut tx = Transaction::new("bench copies");
+        let mut there: std::collections::HashSet<ElementId> = model.iter().map(|e| e.id).collect();
+        while !left.is_empty() {
+            let (ready, wait): (Vec<Element>, Vec<Element>) = left
+                .into_iter()
+                .partition(|e| e.references().iter().all(|r| there.contains(r)));
+            assert!(
+                !ready.is_empty(),
+                "the copies refer to each other in a ring"
+            );
+            for e in ready {
+                there.insert(e.id);
+                tx = tx.insert(e);
+            }
+            left = wait;
+        }
+        tx.apply(&mut model).unwrap();
+    }
+    model
 }
 
 /// Move of BIM elements: one wall, the ground floor's walls.
@@ -408,6 +822,129 @@ fn bench_move_bim() {
             .collect();
         assert!(walls.len() > 5);
         bench_move("Sposta i muri del piano terra", b, &walls, snaps);
+    }
+}
+
+/// A BIM test set of `b`'s plan in front (see the diagnostics panel).
+fn bim(b: &mut Bench, set: super::diagui::BimSet) -> Vec<ElementId> {
+    let n = b.app.select_test_bim(set);
+    assert!(n > 0, "{set:?}: something to select");
+    b.app.selection.all()
+}
+
+/// A wall of `b`'s plan in front that other walls follow when it moves
+/// (their ends meet it), and one of those walls.
+fn joined_wall(b: &mut Bench) -> (ElementId, ElementId) {
+    let walls = bim(b, super::diagui::BimSet::Walls);
+    let model = b.app.doc.model();
+    let shift = creabim_core::transform::Xform::Move(glam::DVec3::new(0.3, 0.2, 0.0));
+    walls
+        .iter()
+        .find_map(|w| {
+            let moved = creabim_core::transform::transformed(model, model.get(*w)?, &shift)?;
+            let follows = creabim_core::joins::follow(model, &mut [moved]);
+            follows
+                .iter()
+                .find(|(e, _)| matches!(e.kind, ElementKind::Wall(_)))
+                .map(|(e, _)| (*w, e.id))
+        })
+        .expect("a wall with joined walls")
+}
+
+/// The scenarios of BIM work, each checked as [`bench_edit`] says:
+/// simple walls, layered walls, walls with their doors and windows, a
+/// joined wall (its neighbour follows), slabs and roofs, a mixed group, a
+/// large project with few and with many elements moved, a rotation.
+fn bim_scenarios(snaps: bool, large: usize, pick: impl Fn(usize) -> bool) {
+    use super::diagui::BimSet;
+    if pick(0) {
+        let mut b = Bench::new(simple_walls(6));
+        let all = bim(&mut b, BimSet::Walls);
+        bench_move("Muri semplici: 1 muro", b, &all[..1], snaps);
+    }
+    if pick(1) {
+        let mut b = Bench::new(simple_walls(6));
+        let all = bim(&mut b, BimSet::Walls);
+        bench_move("Muri semplici: tutti", b, &all, snaps);
+    }
+    if pick(2) {
+        let mut b = Bench::new(creabim_core::sample::layered_house());
+        let walls = bim(&mut b, BimSet::Walls);
+        bench_move("Muri multistrato: 1 muro", b, &walls[..1], snaps);
+    }
+    if pick(3) {
+        let mut b = Bench::new(creabim_core::sample::layered_house());
+        let walls = bim(&mut b, BimSet::Walls);
+        bench_move("Muri multistrato: tutti", b, &walls, snaps);
+    }
+    if pick(4) {
+        let mut b = Bench::new(creabim_core::starter::starter_house());
+        let set = bim(&mut b, BimSet::WallsOpenings);
+        bench_move("Muri con porte e finestre", b, &set, snaps);
+    }
+    if pick(5) {
+        let mut b = Bench::new(creabim_core::starter::starter_house());
+        let (wall, other) = joined_wall(&mut b);
+        bench_edit_following(
+            "Muro con giunzione (il vicino segue)",
+            b,
+            &[wall],
+            snaps,
+            Edit::Move,
+            &[other],
+        );
+    }
+    if pick(6) {
+        let b = Bench::new(creabim_core::starter::starter_house());
+        let set: Vec<ElementId> = b
+            .app
+            .doc
+            .model()
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Slab(_) | ElementKind::Roof(_)))
+            .map(|e| e.id)
+            .collect();
+        assert!(set.len() > 1);
+        bench_move("Solai e coperture", b, &set, snaps);
+    }
+    if pick(7) {
+        let mut b = Bench::new(creabim_core::starter::starter_house());
+        let set = bim(&mut b, BimSet::Mixed);
+        bench_move("Gruppo misto BIM", b, &set, snaps);
+    }
+    if pick(8) {
+        let mut b = Bench::new(creabim_core::starter::starter_house());
+        let set = bim(&mut b, BimSet::Mixed);
+        bench_edit("Ruota il gruppo misto BIM", b, &set, snaps, Edit::Rotate);
+    }
+    if pick(9) {
+        let mut b = Bench::new(big_bim(large));
+        let walls = bim(&mut b, BimSet::Walls);
+        bench_move(
+            &format!("Progetto grande ({large} copie): 1 muro"),
+            b,
+            &walls[..1],
+            snaps,
+        );
+    }
+    if pick(10) {
+        let mut b = Bench::new(big_bim(large));
+        let set = bim(&mut b, BimSet::Mixed);
+        bench_move(
+            &format!("Progetto grande ({large} copie): gruppo misto di tutto il piano"),
+            b,
+            &set,
+            snaps,
+        );
+    }
+}
+
+/// BIM work: see [`bim_scenarios`]; snaps off and on.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_move_bim_scenarios() {
+    for snaps in [false, true] {
+        bim_scenarios(snaps, 24, |_| true);
     }
 }
 
@@ -465,6 +1002,7 @@ fn bench_copy_rotate_scale() {
                 elements: b.elements(),
                 selected: 1,
                 snaps: true,
+                frames: &[],
             },
             &reps,
         );
@@ -500,6 +1038,7 @@ fn bench_copy_rotate_scale() {
             elements: b.elements(),
             selected: 1,
             snaps: true,
+            frames: &[],
         },
         &reps,
     );
@@ -538,6 +1077,7 @@ fn bench_grip_drag() {
             elements: b.elements(),
             selected: 1,
             snaps: true,
+            frames: &[],
         },
         &reps,
     );
@@ -568,6 +1108,7 @@ fn bench_draw() {
             elements: b.elements(),
             selected: 0,
             snaps: true,
+            frames: &[],
         },
         &reps,
     );
@@ -589,6 +1130,7 @@ fn bench_draw() {
             elements: b.elements(),
             selected: 0,
             snaps: true,
+            frames: &[],
         },
         &reps,
     );
@@ -617,6 +1159,7 @@ fn bench_navigate_and_select() {
                 elements: b.elements(),
                 selected: 0,
                 snaps: true,
+                frames: &[],
             },
             &reps,
         );
@@ -636,6 +1179,7 @@ fn bench_navigate_and_select() {
                 elements: b.elements(),
                 selected: 0,
                 snaps: true,
+                frames: &[],
             },
             &reps,
         );
@@ -657,6 +1201,7 @@ fn bench_navigate_and_select() {
                 elements: b.elements(),
                 selected: b.app.selection.len(),
                 snaps: true,
+                frames: &[],
             },
             &reps,
         );
@@ -681,6 +1226,7 @@ fn bench_3d_scene() {
                 r.push(Cost {
                     ui: a.elapsed().as_secs_f64() * 1000.0,
                     tess: 0.0,
+                    right: 0.0,
                     verts: 0,
                 });
             }
@@ -692,6 +1238,7 @@ fn bench_3d_scene() {
                 elements: b.elements(),
                 selected: 0,
                 snaps: false,
+                frames: &[],
             },
             &reps,
         );
@@ -707,6 +1254,29 @@ fn benches_do_what_they_say() {
     let mut b = Bench::new(creabim_core::sample::sample_house());
     let ids = add_lines(&mut b.app, 100);
     bench_move("verifica: Sposta 100 linee", b, &ids[..10], true);
+    let mut b = Bench::new(empty_project());
+    let ids = add_polylines(&mut b.app, 20);
+    bench_move("verifica: Sposta 20 polilinee", b, &ids, false);
+}
+
+/// The BIM benches check what they measure (see [`bim_scenarios`]; the
+/// large project with 2 copies), in three parts that run side by side.
+#[test]
+fn bim_benches_do_what_they_say_1() {
+    CHECK_ONLY.with(|c| c.set(true));
+    bim_scenarios(true, 2, |k| k < 4);
+}
+
+#[test]
+fn bim_benches_do_what_they_say_2() {
+    CHECK_ONLY.with(|c| c.set(true));
+    bim_scenarios(true, 2, |k| (4..8).contains(&k));
+}
+
+#[test]
+fn bim_benches_do_what_they_say_3() {
+    CHECK_ONLY.with(|c| c.set(true));
+    bim_scenarios(false, 2, |k| k >= 8);
 }
 
 /// What Help › Performance diagnostics costs: the same Move with the
@@ -764,6 +1334,7 @@ fn bench_diagnostics_overhead() {
                     elements: b.elements(),
                     selected: ids.len(),
                     snaps: true,
+                    frames: &[],
                 },
                 &reps,
             );
