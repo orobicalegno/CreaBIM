@@ -755,9 +755,12 @@ impl Snapper {
 
     fn hidden(&self, h: Option<ElementId>) -> bool {
         let found = h.is_some_and(|h| self.hidden_set.contains(&h));
-        // in tests, every lookup: the set says what the list says
+        // in tests, every lookup: the set says what the list says (not
+        // while a benchmark measures: it turns the checks off)
         #[cfg(test)]
-        assert_eq!(found, h.is_some_and(|h| self.hide.contains(&h)));
+        if creabim_core::verifying_index() {
+            assert_eq!(found, h.is_some_and(|h| self.hide.contains(&h)));
+        }
         found
     }
 
