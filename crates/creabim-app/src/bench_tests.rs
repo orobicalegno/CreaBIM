@@ -66,6 +66,11 @@ impl Bench {
     /// `model` open, its ground floor plan in the pane (the plan of the
     /// level nearest the ground when none has that name).
     fn new(model: creabim_core::Model) -> Self {
+        // measuring, the program as it ships: without the reference
+        // index's checks (on in tests; the short checking runs keep them)
+        if !CHECK_ONLY.with(|c| c.get()) {
+            creabim_core::model::set_verify_index(false);
+        }
         let mut app = test_app();
         app.load_model(model);
         let plan = app
@@ -1241,6 +1246,89 @@ fn bench_3d_scene() {
                 frames: &[],
             },
             &reps,
+        );
+    }
+}
+
+/// The reference index (`Model::dependents`): what it costs to build from
+/// scratch, its memory, a change that touches it (an element in and out),
+/// a copy of the model, and every wall's dependents looked up through it
+/// against a search of the model.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_reference_index() {
+    creabim_core::model::set_verify_index(false);
+    let time = |n: usize, mut f: Box<dyn FnMut() + '_>| {
+        let a = Instant::now();
+        for _ in 0..n {
+            f();
+        }
+        a.elapsed().as_secs_f64() * 1000.0 / n as f64
+    };
+    let mut lines = Bench::new(creabim_core::starter::starter_house());
+    add_lines(&mut lines.app, 10000);
+    for (name, model) in [
+        ("casa di esempio", creabim_core::starter::starter_house()),
+        ("casa + 10.000 linee", lines.app.doc.model().clone()),
+        ("progetto grande (24 copie)", big_bim(24)),
+    ] {
+        let walls: Vec<ElementId> = model
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .map(|e| e.id)
+            .collect();
+        let build = time(
+            5,
+            Box::new(|| {
+                std::hint::black_box(creabim_core::RefIndex::of_model(&model));
+            }),
+        );
+        let (referred, refs, bytes) = model.ref_index().size();
+        let indexed = time(
+            5,
+            Box::new(|| {
+                for w in &walls {
+                    std::hint::black_box(model.dependents(*w));
+                }
+            }),
+        );
+        let searched = time(
+            1,
+            Box::new(|| {
+                for w in &walls {
+                    std::hint::black_box(model.dependents_by_search(*w));
+                }
+            }),
+        );
+        let copy = time(
+            20,
+            Box::new(|| {
+                std::hint::black_box(model.clone());
+            }),
+        );
+        // a change through the index: a door into a wall and out again
+        let mut doc = creabim_core::Document::from_model(model.clone());
+        let door = model
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::Opening(_)))
+            .cloned()
+            .unwrap();
+        let change = time(
+            50,
+            Box::new(|| {
+                let mut e = Element::new("bench door", door.kind.clone());
+                if let ElementKind::Opening(o) = &mut e.kind {
+                    o.offset = 0.1;
+                }
+                doc.commit(Transaction::new("in").insert(e)).unwrap();
+                doc.undo();
+            }),
+        );
+        println!(
+            "BENCH Indice dei riferimenti, {name}: {} elementi, {} muri | costruzione da zero {build:.2} ms | memoria circa {:.0} kB ({referred} elementi riferiti, {refs} riferimenti) | dipendenti di tutti i muri: indice {indexed:.3} ms, ricerca {searched:.1} ms | copia del modello {copy:.2} ms | una porta dentro e fuori (2 transazioni) {change:.3} ms",
+            model.len(),
+            walls.len(),
+            bytes as f64 / 1024.0,
         );
     }
 }

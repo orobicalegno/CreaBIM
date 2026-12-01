@@ -54,6 +54,9 @@ mod gridvis;
 pub(crate) mod helpui;
 #[path = "importui.rs"]
 mod importui;
+#[cfg(test)]
+#[path = "index_tests.rs"]
+mod index_tests;
 #[path = "joinsui.rs"]
 mod joinsui;
 #[path = "levelcopy.rs"]

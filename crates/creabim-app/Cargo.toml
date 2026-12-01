@@ -31,3 +31,6 @@ winit = { version = "0.30", default-features = false, features = ["x11"] }
 # the .exe's icon (the logo's creabim.ico), embedded when built on Windows
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+[dev-dependencies]
+creabim-core = { workspace = true, features = ["verify-index"] }

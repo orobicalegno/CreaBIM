@@ -13,4 +13,5 @@ miniz_oxide = "0.8"
 rust_xlsxwriter = { version = "0.96", default-features = false }
 
 [dev-dependencies]
+creabim-core = { workspace = true, features = ["verify-index"] }
 serde_json.workspace = true

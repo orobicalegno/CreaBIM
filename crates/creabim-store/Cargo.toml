@@ -16,5 +16,6 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 
 [dev-dependencies]
+creabim-core = { workspace = true, features = ["verify-index"] }
 glam.workspace = true
 tempfile = "3"

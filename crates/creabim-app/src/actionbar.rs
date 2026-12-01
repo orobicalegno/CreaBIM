@@ -310,7 +310,7 @@ impl CreaBimApp {
                     .selection
                     .all()
                     .iter()
-                    .map(|id| self.doc.model().dependents(*id).len())
+                    .map(|id| self.doc.model().dependents_count(*id))
                     .sum();
                 let del = Act::new("bar.cmd:delete", "Delete", "trash-2")
                     .key("Del")

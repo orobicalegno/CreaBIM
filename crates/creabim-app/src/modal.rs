@@ -552,6 +552,22 @@ pub struct Modal {
     plane: Option<Workplane>,
     /// The grip a [`Mode::Grip`] edit drives.
     grip: Option<GripRun>,
+    /// The snap exclusion last worked out, and what it was worked out from.
+    exclude: std::cell::RefCell<Option<Exclusion>>,
+}
+
+/// The elements snaps leave out while things follow the pointer, worked out
+/// once and kept while what they come from is the same: the elements being
+/// edited, the project, and what refers to what in it
+/// ([`creabim_core::Model::refs_revision`], which a move or any change of
+/// shape leaves as it is, and an element added or removed, or one given
+/// another host, changes: Undo in the middle of a Move, a copy left behind).
+#[derive(Debug)]
+struct Exclusion {
+    ids: Vec<ElementId>,
+    doc: DocId,
+    refs: u64,
+    out: Vec<ElementId>,
 }
 
 /// The grip a [`Mode::Grip`] edit drives, and the walls joined to it.
@@ -710,6 +726,7 @@ impl Modal {
             push: None,
             plane,
             grip: None,
+            exclude: Default::default(),
         };
         if let (Some(f), ElementKind::FreeMesh(m)) = (face, &first.kind) {
             if f < m.mesh.faces.len() {
@@ -923,13 +940,44 @@ impl Modal {
             // still on the original, so nothing snaps to it moving (MU26)
             Stage::Follow if self.duplicated => vec![],
             Stage::Follow => {
-                let mut ids = self.ids();
-                for id in self.ids() {
-                    ids.extend(doc.model().dependents(id));
+                let ids = self.ids();
+                let (model, here) = (doc.model(), doc.id());
+                let mut kept = self.exclude.borrow_mut();
+                let same = kept.as_ref().is_some_and(|k| {
+                    k.ids == ids && k.doc == here && k.refs == model.refs_revision()
+                });
+                if !same {
+                    *kept = Some(Exclusion {
+                        out: Self::excluded(model, &ids),
+                        ids,
+                        doc: here,
+                        refs: model.refs_revision(),
+                    });
                 }
-                ids
+                let out = kept.as_ref().map(|k| k.out.clone()).unwrap_or_default();
+                // in tests, every frame: what was kept is what working it
+                // out again now gives
+                #[cfg(test)]
+                if creabim_core::verifying_index() {
+                    assert_eq!(
+                        out,
+                        Self::excluded(model, &self.ids()),
+                        "the kept snap exclusion is out of date"
+                    );
+                }
+                out
             }
         })
+    }
+
+    /// The elements `ids` and those that refer to them, in that order (an
+    /// element can come twice: snaps only look it up).
+    fn excluded(model: &creabim_core::Model, ids: &[ElementId]) -> Vec<ElementId> {
+        let mut out = ids.to_vec();
+        for id in ids {
+            out.extend(model.dependents(*id));
+        }
+        out
     }
 
     /// Snaps stay as they were while things follow the pointer.
@@ -2903,6 +2951,79 @@ mod tests {
         )
         .unwrap()
         .with_flow(Flow::Tool)
+    }
+
+    /// A wall's door, as a new element (a fresh id) on the wall `host`.
+    fn a_door_on(doc: &Document, host: ElementId) -> Element {
+        let door = doc
+            .model()
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::Opening(_)))
+            .unwrap();
+        let mut e = Element::new("Test door", door.kind.clone());
+        if let ElementKind::Opening(o) = &mut e.kind {
+            o.host = host;
+            o.offset = 0.3;
+        }
+        e
+    }
+
+    #[test]
+    fn the_snap_exclusion_is_kept_while_nothing_it_comes_from_changes() {
+        let mut doc = Document::from_model(sample_house());
+        let (id, _) = first_wall(&doc);
+        let mut m = tool(&doc, Mode::Move, id);
+        with_map(&[], |map| {
+            m.step(&mut doc, &click(at(1.0, 1.0)), map);
+            assert_eq!(m.stage(), Stage::Follow);
+            m.step(&mut doc, &pointer(at(2.0, 1.5)), map);
+        });
+        let first = m.snap_exclude(&doc).unwrap();
+        assert_eq!(first[0], id);
+        assert!(
+            first.len() > 1,
+            "the wall and what refers to it: its doors, tags, joins"
+        );
+        let kept = |m: &Modal| m.exclude.borrow().as_ref().unwrap().out.as_ptr();
+        let at_first = kept(&m);
+        // the wall follows the pointer: the model changes every frame, its
+        // references do not; the exclusion is not worked out again
+        let refs = doc.model().refs_revision();
+        with_map(&[], |map| {
+            for k in 0..5 {
+                m.step(&mut doc, &pointer(at(3.0 + f64::from(k), 2.0)), map);
+                assert_eq!(m.snap_exclude(&doc).unwrap(), first);
+            }
+        });
+        assert_eq!(
+            doc.model().refs_revision(),
+            refs,
+            "moving changes no reference"
+        );
+        assert_eq!(kept(&m), at_first, "kept, not worked out again");
+    }
+
+    #[test]
+    fn the_snap_exclusion_follows_a_change_of_references_during_a_move() {
+        let mut doc = Document::from_model(sample_house());
+        let (id, _) = first_wall(&doc);
+        let mut m = tool(&doc, Mode::Move, id);
+        with_map(&[], |map| {
+            m.step(&mut doc, &click(at(1.0, 1.0)), map);
+            m.step(&mut doc, &pointer(at(2.0, 1.5)), map);
+        });
+        let before = m.snap_exclude(&doc).unwrap();
+        // something else puts a door on the moving wall (as Undo in the
+        // middle of a Move can bring one back): it must not be snapped to
+        let door = a_door_on(&doc, id);
+        let door_id = door.id;
+        doc.commit(Transaction::new("door").insert(door)).unwrap();
+        let after = m.snap_exclude(&doc).unwrap();
+        assert!(!before.contains(&door_id));
+        assert!(after.contains(&door_id), "the new door is left out too");
+        // and taken away again: no longer left out
+        assert!(doc.undo());
+        assert_eq!(m.snap_exclude(&doc).unwrap(), before);
     }
 
     #[test]
