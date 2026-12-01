@@ -1670,7 +1670,10 @@ pub fn show(
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         selection.active.hash(&mut h);
-        selection.others.hash(&mut h);
+        selection.len().hash(&mut h);
+        for id in selection.others() {
+            id.hash(&mut h);
+        }
         state.spotlight.len().hash(&mut h);
         (xray, ghost).hash(&mut h);
         (view, doc.model().revision(), plan.items.len(), h.finish())

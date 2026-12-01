@@ -16,7 +16,7 @@ use creabim_core::ElementId;
 use creabim_geom::{PlanItem, SceneItem};
 use eframe::egui::{self, Color32, Painter, Pos2, Stroke};
 use glam::{DVec2, DVec3};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapKind {
@@ -715,8 +715,12 @@ struct Point {
 pub struct Snapper {
     segments: Vec<Segment>,
     /// Elements left out when snapping (the selection being moved), so a
-    /// selection change needs no rebuild (MU39: a click took 60 ms here).
+    /// selection change needs no rebuild (MU39: a click took 60 ms here):
+    /// as given, and as a set to look each candidate's element up in at
+    /// once (a list searched through for every point and edge cost
+    /// points × hidden: P-2).
     hide: Vec<ElementId>,
+    hidden_set: HashSet<ElementId>,
     /// Corner, middle and centre candidates.
     points: Vec<Point>,
     /// Distance between grid points; 0 turns the grid off.
@@ -745,11 +749,16 @@ impl Snapper {
     pub fn hide(&mut self, ids: &[ElementId]) {
         if self.hide != ids {
             self.hide = ids.to_vec();
+            self.hidden_set = ids.iter().copied().collect();
         }
     }
 
     fn hidden(&self, h: Option<ElementId>) -> bool {
-        h.is_some_and(|h| self.hide.contains(&h))
+        let found = h.is_some_and(|h| self.hidden_set.contains(&h));
+        // in tests, every lookup: the set says what the list says
+        #[cfg(test)]
+        assert_eq!(found, h.is_some_and(|h| self.hide.contains(&h)));
+        found
     }
 
     /// An edge, with its ends and middle; a guide is only a line.
@@ -822,6 +831,7 @@ impl Snapper {
 
     /// Every sketch's lines and arcs, in model coordinates, for the 3D view.
     pub fn add_sketches(&mut self, model: &creabim_core::Model, exclude: &[ElementId]) {
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
         for e in model.iter() {
             let creabim_core::ElementKind::Sketch(sk) = &e.kind else {
                 continue;
@@ -925,6 +935,7 @@ impl Snapper {
         use creabim_geom::plan::Pen;
         let mut s = Self::new();
         let p3 = |p: DVec2| p.extend(0.0);
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
         for it in items {
             let id = it.id();
             if exclude.contains(&id) {
@@ -981,6 +992,7 @@ impl Snapper {
     /// triangulation's inner diagonals.
     pub fn from_scene(scene: &[SceneItem], exclude: &[ElementId]) -> Self {
         let mut s = Self::new();
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
         for item in scene {
             if exclude.contains(&item.id) {
                 continue;
