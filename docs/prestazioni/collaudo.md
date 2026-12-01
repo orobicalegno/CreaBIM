@@ -34,6 +34,37 @@ Il pannello mostra in alto lo stato:
   da fare. È normale: non è lentezza;
 - **Working** = Volumen sta lavorando (stai muovendo qualcosa).
 
+## Le prove dopo l'indice dei riferimenti (P-1, dicembre 2026)
+
+Tre prove, sempre con questa sequenza. **Ripeti ciascuna due volte: una
+con OSNAP spento e una con OSNAP acceso** (il tasto OSNAP nella barra in
+basso, oppure F3).
+
+1. Nel pannello della diagnostica clicca il **progetto di prova** della
+   tabella. Si apre come progetto nuovo.
+2. Clicca dentro la **pianta**.
+3. Clicca la **selezione** della tabella.
+4. Clicca **Record 30 s**.
+5. Avvia **Sposta**: icona con le quattro frecce, oppure `M` e Invio.
+6. Clicca un punto base e **muovi il mouse con continuità** fino alla fine
+   dei 30 secondi.
+7. Alla fine premi **Esc** due volte (il primo Esc torna al punto base, il
+   secondo chiude il comando).
+
+| Prova | Progetto di prova | Selezione |
+|---|---|---|
+| L160 | **Empty + 160 lines** | *Select test lines* › **160** |
+| L640 | **Empty + 640 lines** | *Select test lines* › **640** |
+| M | **Starter house** | *Select BIM* › **walls + doors + windows** (i muri del piano terra con porte e finestre) |
+
+Le prove L160 e L640 riproducono le tue registrazioni del 30/11 (un
+progetto con sole linee, tutte selezionate). Il rapporto di ognuna dice
+nella sezione **[Fasi]** gli FPS e la latenza interna del solo
+trascinamento, e per ogni fotogramma se OSNAP era acceso: non serve
+annotarlo.
+
+Facoltativa, per i muri da soli: *Starter house*, *Select BIM* › **walls**.
+
 ## La prova principale: Sposta 1.000 linee
 
 1. Nel pannello, sotto *Test project*, clicca **Starter house + 1,000 lines**.
@@ -100,9 +131,10 @@ un po' in ritardo, molto in ritardo.
 
 | Voce | Significato |
 |---|---|
-| FPS while working (measured) | Fotogrammi al secondo mentre lavori. 60 = fluido su un monitor a 60 Hz |
-| ms between frames (measured) | Tempo tra un fotogramma e il successivo (mediana / p95 / p99 / massimo) |
-| ms CPU per frame = internal latency (measured) | Tempo che Volumen impiega a preparare un fotogramma, dalla lettura del mouse alla consegna alla scheda grafica |
+| Drag: FPS (frames / time) | Fotogrammi al secondo **mentre qualcosa segue il mouse** (fotogrammi diviso tempo). 60 = fluido su un monitor a 60 Hz |
+| Drag: internal latency, mouse moving | Tempo che Volumen impiega a preparare un fotogramma del trascinamento, dalla lettura del mouse alla consegna alla scheda grafica (mediana / p95 / p99 / massimo) |
+| All work: ms between frames | Tempo tra un fotogramma e il successivo, tutte le fasi insieme |
+| All work: internal latency | Come sopra, tutte le fasi insieme |
 | ms waiting for the screen (estimate) | Attesa dello schermo e della coda: **stimata**, non misurata |
 | GPU time | Non disponibile: il motore grafico non lo fornisce |
 | Model updates with nothing moving | Lavoro fatto col mouse fermo: dovrebbe essere 0 |
