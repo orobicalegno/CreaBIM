@@ -6,13 +6,46 @@
 
 use super::*;
 
-/// The test projects: (label, extra lines in the ground floor plan, the
-/// small sample instead of the starter house).
-pub(super) const TEST_PROJECTS: &[(&str, usize, bool)] = &[
-    ("Starter house", 0, false),
-    ("Starter house + 1,000 lines", 1000, false),
-    ("Starter house + 10,000 lines", 10000, false),
-    ("Small house + 10,000 lines", 10000, true),
+/// What a test project starts from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Base {
+    /// The starter house (walls, layered walls, doors, windows, slabs,
+    /// roof, stairs, drawings).
+    Starter,
+    /// The small sample house.
+    Small,
+    /// An empty project: two levels, as File › New project.
+    Empty,
+}
+
+/// The test projects: (label, extra lines in the first plan, what they
+/// start from).
+pub(super) const TEST_PROJECTS: &[(&str, usize, Base)] = &[
+    ("Starter house", 0, Base::Starter),
+    ("Starter house + 1,000 lines", 1000, Base::Starter),
+    ("Starter house + 10,000 lines", 10000, Base::Starter),
+    ("Small house + 10,000 lines", 10000, Base::Small),
+    ("Empty + 160 lines", 160, Base::Empty),
+    ("Empty + 640 lines", 640, Base::Empty),
+];
+
+/// The test selections of BIM elements, on the level of the plan in front.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum BimSet {
+    /// Its walls.
+    Walls,
+    /// Its walls with their doors, windows and openings.
+    WallsOpenings,
+    /// Everything built on it: walls with their openings, slabs, columns,
+    /// beams, roofs, stairs, railings, ceilings with an outline of their
+    /// own, footings, objects.
+    Mixed,
+}
+
+pub(super) const BIM_SETS: &[(&str, BimSet)] = &[
+    ("walls", BimSet::Walls),
+    ("walls + doors + windows", BimSet::WallsOpenings),
+    ("mixed", BimSet::Mixed),
 ];
 
 /// The name the test lines carry, to select them.
@@ -28,6 +61,25 @@ pub(super) fn reports_dir() -> Option<std::path::PathBuf> {
         return Some(std::env::temp_dir().join("volumen-diagnostics-test"));
     }
     crate::files::settings_dir().map(|d| d.join("diagnostics"))
+}
+
+/// The plan of the level nearest the ground (elevation 0: the ground
+/// floor, not the foundations below it), the first one made.
+pub(super) fn first_plan(model: &creabim_core::Model) -> Option<ElementId> {
+    model
+        .iter()
+        .filter_map(|e| match &e.kind {
+            ElementKind::View(v) => match v.kind {
+                ViewKind::Plan { level, .. } => {
+                    let z = model.level(level).map_or(0.0, |l| l.elevation);
+                    Some((z.abs(), e.id))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|p| p.1)
 }
 
 /// Something the panel asked for, done once the panel is drawn.
@@ -53,22 +105,32 @@ impl CreaBimApp {
 
     /// Open test project `i` of [`TEST_PROJECTS`], as a new project.
     pub(super) fn open_test_project(&mut self, i: usize) {
-        let Some(&(label, lines, small)) = TEST_PROJECTS.get(i) else {
+        let Some(&(label, lines, base)) = TEST_PROJECTS.get(i) else {
             return;
         };
-        let model = if small {
-            creabim_core::sample::sample_house()
-        } else {
-            creabim_core::starter::starter_house()
+        let model = match base {
+            Base::Small => creabim_core::sample::sample_house(),
+            Base::Starter => creabim_core::starter::starter_house(),
+            Base::Empty => {
+                // as File › New project: two levels, in metres
+                let mut d = Document::new();
+                let mut tx = Transaction::new("New project");
+                for (name, z) in [("Level 0", 0.0), ("Level 1", 3.0)] {
+                    tx = tx.insert(Element::new(
+                        name,
+                        ElementKind::Level(creabim_core::Level {
+                            elevation: z,
+                            height: 3.0,
+                        }),
+                    ));
+                }
+                let _ = d.commit(tx);
+                d.model().clone()
+            }
         };
         self.load_model(model);
         self.path.clear();
-        let plan = self
-            .doc
-            .model()
-            .iter()
-            .find(|e| e.name == "Ground Floor plan")
-            .map(|e| e.id);
+        let plan = first_plan(self.doc.model());
         if let (Some(v), true) = (plan, lines > 0) {
             let mut tx = Transaction::new("Diagnostics: test lines");
             for k in 0..lines {
@@ -112,6 +174,69 @@ impl CreaBimApp {
         ids.len()
     }
 
+    /// Select test set `set` on the level of the plan in front (the
+    /// lowest level's plan otherwise); how many were selected.
+    pub(super) fn select_test_bim(&mut self, set: BimSet) -> usize {
+        let model = self.doc.model();
+        let level_of = |v: ElementId| match model.get(v).map(|e| &e.kind) {
+            Some(ElementKind::View(View {
+                kind: ViewKind::Plan { level, .. },
+                ..
+            })) => Some(*level),
+            _ => None,
+        };
+        let Some(level) = self
+            .active_view
+            .and_then(level_of)
+            .or_else(|| first_plan(model).and_then(level_of))
+        else {
+            return 0;
+        };
+        let built = |k: &ElementKind| match set {
+            BimSet::Walls | BimSet::WallsOpenings => matches!(k, ElementKind::Wall(_)),
+            BimSet::Mixed => matches!(
+                k,
+                ElementKind::Wall(_)
+                    | ElementKind::Slab(_)
+                    | ElementKind::Column(_)
+                    | ElementKind::Beam(_)
+                    | ElementKind::Roof(_)
+                    | ElementKind::Stair(_)
+                    | ElementKind::Railing(_)
+                    | ElementKind::Ceiling(_)
+                    | ElementKind::Footing(_)
+                    | ElementKind::Object(_)
+            ),
+        };
+        // a ceiling with no outline of its own follows its room: it is not
+        // moved by itself
+        let own_shape = |k: &ElementKind| !matches!(k, ElementKind::Ceiling(c) if c.boundary.is_empty() && c.room.is_some());
+        let mut ids: Vec<ElementId> = model
+            .iter()
+            .filter(|e| built(&e.kind) && own_shape(&e.kind) && e.references().contains(&level))
+            .map(|e| e.id)
+            .collect();
+        if set != BimSet::Walls {
+            let hosts: Vec<ElementId> = ids.clone();
+            ids.extend(
+                model
+                    .iter()
+                    .filter(
+                        |e| matches!(&e.kind, ElementKind::Opening(o) if hosts.contains(&o.host)),
+                    )
+                    .map(|e| e.id),
+            );
+        }
+        self.selection.clear();
+        self.selection.extend(ids.iter().copied(), false);
+        self.face = None;
+        self.status = format!(
+            "{} elements selected for the test. Move them with Move (M).",
+            self.selection.len()
+        );
+        ids.len()
+    }
+
     /// What is at work now, in a word, for the panel and the report.
     pub(super) fn diag_command(&self) -> String {
         if let Some(m) = &self.plan.modal {
@@ -133,6 +258,25 @@ impl CreaBimApp {
             || self.handle_drag.is_some()
             || self.plan.has_input()
             || self.pending_3d.is_some()
+    }
+
+    /// What the app is doing now, for the frame's record.
+    pub(super) fn diag_doing(&self) -> crate::diag::Doing {
+        let following = self.plan.modal.as_ref().is_some_and(|m| m.freezes_snaps())
+            || self.plan.grip.is_some()
+            || self.handle_drag.is_some()
+            || self.plan.has_input();
+        crate::diag::Doing {
+            command: self.diag_command(),
+            active: following
+                || self.plan.modal.is_some()
+                || self.cmd.running.is_some()
+                || self.plan.tool != Tool::Select
+                || self.pending_3d.is_some(),
+            following,
+            osnap: self.plan.snap.on,
+            selected: self.selection.len(),
+        }
     }
 
     /// The report's context: no names, no paths.
@@ -237,10 +381,12 @@ impl CreaBimApp {
                     "{state}. Last {PANEL_SECONDS:.0} s: {} frames, {} while working.",
                     s.frames, s.interactive
                 ));
+                let now = self.diag_doing();
                 ui.label(format!(
-                    "Command: {} · selected: {}",
-                    self.diag_command(),
-                    self.selection.len()
+                    "Command: {} · selected: {} · OSNAP {}",
+                    now.command,
+                    now.selected,
+                    if now.osnap { "on" } else { "off" }
                 ));
                 ui.horizontal(|ui| match crate::diag::recording_left() {
                     Some(left) => {
@@ -289,7 +435,7 @@ impl CreaBimApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Select test lines:");
-                    for n in [1usize, 10, 100, 1000, 10000] {
+                    for n in [1usize, 10, 100, 160, 640, 1000, 10000] {
                         if ui.small_button(format!("{n}")).clicked() {
                             action = Some(Box::new(move |app: &mut Self, _: &egui::Context| {
                                 app.select_test_lines(n);
@@ -297,16 +443,37 @@ impl CreaBimApp {
                         }
                     }
                 });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Select BIM:");
+                    for &(label, set) in BIM_SETS {
+                        if ui.small_button(label).clicked() {
+                            action = Some(Box::new(move |app: &mut Self, _: &egui::Context| {
+                                app.select_test_bim(set);
+                            }));
+                        }
+                    }
+                });
                 ui.separator();
+                let drag = s
+                    .phases
+                    .iter()
+                    .find(|p| p.phase == crate::diag::Phase::Dragging);
                 egui::Grid::new("diag-grid").num_columns(2).show(ui, |ui| {
-                    ui.label("FPS while working (measured)");
-                    ui.label(s.fps.map_or("-".into(), |f| format!("{f:.1}")));
+                    ui.label("Drag: FPS (frames / time)")
+                        .on_hover_text("While something follows the pointer (Move after its base point, a grip, a wall being drawn): frames over the time they took.");
+                    ui.label(
+                        drag.and_then(|d| d.fps)
+                            .map_or("-".into(), |f| format!("{f:.1}")),
+                    );
                     ui.end_row();
-                    ui.label("ms between frames (measured)");
+                    ui.label("Drag: internal latency, mouse moving")
+                        .on_hover_text("From the frame's start, when its input is read, to its rendering handed to the graphics card. Not the time to the light on the monitor.");
+                    ui.label(ms(drag.and_then(|d| d.cpu_moving)));
+                    ui.end_row();
+                    ui.label("All work: ms between frames");
                     ui.label(ms(s.interval));
                     ui.end_row();
-                    ui.label("ms CPU per frame = internal latency (measured)")
-                        .on_hover_text("From the frame's start, when its input is read, to its rendering handed to the graphics card. Not the time to the light on the monitor.");
+                    ui.label("All work: internal latency");
                     ui.label(ms(s.cpu));
                     ui.end_row();
                     ui.label("ms waiting for the screen (estimate)")
@@ -320,14 +487,27 @@ impl CreaBimApp {
                     ui.label(s.idle_updates.to_string());
                     ui.end_row();
                 });
-                ui.small("Times: median / p95 / p99 / max, while working.");
+                ui.small("Times: median / p95 / p99 / max. Frames by phase:");
+                ui.small(
+                    s.phases
+                        .iter()
+                        .map(|p| format!("{} {}", p.phase.english(), p.frames))
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                );
                 ui.separator();
+                // the drag's own sections when there was one, else all work
+                let (title, stats) = if drag.is_some() {
+                    ("Section, while dragging", &s.drag_sections)
+                } else {
+                    ("Section, all work", &s.sections)
+                };
                 egui::Grid::new("diag-sections").num_columns(3).show(ui, |ui| {
-                    ui.small("Section");
+                    ui.small(title);
                     ui.small("ms per frame (median / max)");
                     ui.small("times");
                     ui.end_row();
-                    for (name, _what, frames, sp, times) in &s.sections {
+                    for (name, _what, frames, sp, times) in stats {
                         if *frames == 0 {
                             continue;
                         }
@@ -397,6 +577,83 @@ mod tests {
     }
 
     #[test]
+    fn the_empty_test_projects_hold_only_their_lines_and_select_them() {
+        for (i, n) in [(4usize, 160usize), (5, 640)] {
+            let mut app = crate::app::test_app();
+            app.open_test_project(i);
+            let model = app.doc.model();
+            let lines = model.iter().filter(|e| e.name == TEST_LINE).count();
+            assert_eq!(lines, n);
+            assert!(
+                !model
+                    .iter()
+                    .any(|e| matches!(e.kind, ElementKind::Wall(_) | ElementKind::Slab(_))),
+                "an empty project, as the user's"
+            );
+            let plan = app.active_view.expect("its plan in front");
+            assert!(model
+                .iter()
+                .filter(|e| e.name == TEST_LINE)
+                .all(|e| matches!(&e.kind, ElementKind::Detail(d) if d.view == plan)));
+            assert_eq!(app.select_test_lines(n), n);
+            assert_eq!(app.selection.len(), n);
+        }
+    }
+
+    #[test]
+    fn the_bim_test_sets_select_what_they_say_on_the_plan_in_front() {
+        let mut app = crate::app::test_app();
+        app.open_test_project(0);
+        let walls = app.select_test_bim(BimSet::Walls);
+        assert!(walls > 0);
+        let model = app.doc.model();
+        let level = |id: ElementId| {
+            model.get(id).and_then(|e| match &e.kind {
+                ElementKind::Wall(w) => Some(w.level),
+                _ => None,
+            })
+        };
+        let first = level(app.selection.all()[0]).unwrap();
+        assert!(app
+            .selection
+            .all()
+            .iter()
+            .all(|id| level(*id) == Some(first)));
+        let with_openings = app.select_test_bim(BimSet::WallsOpenings);
+        let model = app.doc.model();
+        let openings = app
+            .selection
+            .all()
+            .iter()
+            .filter(|id| {
+                matches!(
+                    model.get(**id).map(|e| &e.kind),
+                    Some(ElementKind::Opening(_))
+                )
+            })
+            .count();
+        assert!(openings > 0, "the ground floor's doors and windows");
+        assert_eq!(with_openings, walls + openings);
+        let mixed = app.select_test_bim(BimSet::Mixed);
+        let model = app.doc.model();
+        let kinds: std::collections::BTreeSet<&str> = app
+            .selection
+            .all()
+            .iter()
+            .filter_map(|id| model.get(*id))
+            .map(|e| crate::app::kind_word(&e.kind))
+            .collect();
+        assert!(
+            mixed > with_openings,
+            "more than walls and openings: {kinds:?}"
+        );
+        assert!(
+            kinds.contains("wall") && kinds.contains("slab"),
+            "{kinds:?}"
+        );
+    }
+
+    #[test]
     fn the_panel_draws_while_on_and_not_while_off() {
         let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = crate::app::test_app();
@@ -420,7 +677,7 @@ mod tests {
         for _ in 0..5 {
             crate::diag::frame_begin(1, true, false, Some(0.01));
             crate::diag::section("snap exclusion", 1.0);
-            crate::diag::frame_end(true, false);
+            crate::diag::frame_end(true, false, Default::default());
         }
         assert!(draw(&mut app, vec![]) > 0, "on: the panel shows");
         assert!(crate::diag::enabled());
@@ -452,7 +709,7 @@ mod tests {
         let mut frames = Vec::new();
         for _ in 0..3 {
             crate::diag::frame_begin(1, true, false, Some(0.01));
-            crate::diag::frame_end(true, false);
+            crate::diag::frame_end(true, false, Default::default());
             frames = crate::diag::recent(60.0);
         }
         crate::diag::set_enabled(false);

@@ -75,6 +75,75 @@ pub struct Frame {
     pub model_changed: bool,
     /// The timed sections of the frame: (name, ms, times).
     pub sections: Vec<(&'static str, f64, u32)>,
+    /// Something followed the pointer when the frame began (as the frame
+    /// before left things).
+    pub followed_before: bool,
+    /// What the app was doing when the frame ended.
+    pub doing: Doing,
+}
+
+/// What the app is doing, as a frame leaves it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Doing {
+    /// The command or tool, by its name only.
+    pub command: String,
+    /// A command or tool is at work: waiting for a point or following.
+    pub active: bool,
+    /// Something follows the pointer: Move and the other edits once their
+    /// base point is given, a grip or handle dragged, a line or wall being
+    /// drawn after its first point.
+    pub following: bool,
+    /// Object snaps (OSNAP) on.
+    pub osnap: bool,
+    pub selected: usize,
+}
+
+/// The part of a command a frame belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Phase {
+    /// No command: selecting, hovering, navigating.
+    Idle,
+    /// A command waits for its points (Move before its base point).
+    Waiting,
+    /// The frame something starts to follow the pointer (the base point's
+    /// click).
+    Starting,
+    /// Something follows the pointer, the frame before too.
+    Dragging,
+    /// The frame the following ends: the click that places, or Esc.
+    Ending,
+}
+
+impl Phase {
+    pub const ALL: [Phase; 5] = [
+        Phase::Idle,
+        Phase::Waiting,
+        Phase::Starting,
+        Phase::Dragging,
+        Phase::Ending,
+    ];
+
+    /// The report's word for it (Italian, as the report).
+    pub fn label(self) -> &'static str {
+        match self {
+            Phase::Idle => "fuori comando",
+            Phase::Waiting => "comando in attesa",
+            Phase::Starting => "avvio del trascinamento",
+            Phase::Dragging => "trascinamento",
+            Phase::Ending => "conclusione",
+        }
+    }
+
+    /// The panel's word for it.
+    pub fn english(self) -> &'static str {
+        match self {
+            Phase::Idle => "no command",
+            Phase::Waiting => "command waiting",
+            Phase::Starting => "drag starting",
+            Phase::Dragging => "dragging",
+            Phase::Ending => "ending",
+        }
+    }
 }
 
 impl Frame {
@@ -95,6 +164,29 @@ impl Frame {
             .iter()
             .find(|(n, _, _)| *n == name)
             .map(|(_, ms, n)| (*ms, *n))
+    }
+
+    /// The value of a measure: a section, or the difference of two.
+    fn measure(&self, m: Measure) -> Option<(f64, u32)> {
+        match m {
+            Measure::One(n) => self.section(n),
+            Measure::Diff(a, b) => {
+                let (x, k) = self.section(a)?;
+                let (y, _) = self.section(b)?;
+                Some(((x - y).max(0.0), k))
+            }
+        }
+    }
+
+    /// The part of a command this frame belongs to.
+    pub fn phase(&self) -> Phase {
+        match (self.followed_before, self.doing.following) {
+            (true, true) => Phase::Dragging,
+            (true, false) => Phase::Ending,
+            (false, true) => Phase::Starting,
+            (false, false) if self.doing.active => Phase::Waiting,
+            (false, false) => Phase::Idle,
+        }
     }
 }
 
@@ -178,6 +270,7 @@ pub fn frame_begin(events: u32, pointer_moved: bool, buttons_down: bool, prev_cp
             events,
             pointer_moved,
             buttons_down,
+            followed_before: s.frames.back().is_some_and(|f| f.doing.following),
             ..Default::default()
         };
         s.last_begin = Some(now);
@@ -185,8 +278,8 @@ pub fn frame_begin(events: u32, pointer_moved: bool, buttons_down: bool, prev_cp
     });
 }
 
-/// The frame's UI is done.
-pub fn frame_end(working: bool, model_changed: bool) {
+/// The frame's UI is done, leaving the app `doing` this.
+pub fn frame_end(working: bool, model_changed: bool, doing: Doing) {
     with(|s| {
         let Some((began, _, mut f)) = s.current.take() else {
             return;
@@ -194,6 +287,7 @@ pub fn frame_end(working: bool, model_changed: bool) {
         f.ui_ms = began.elapsed().as_secs_f64() * 1000.0;
         f.working = working;
         f.model_changed = model_changed;
+        f.doing = doing;
         if let Some((from, r)) = &mut s.recording {
             if f.t - *from <= RECORD_SECONDS {
                 r.push(f.clone());
@@ -274,37 +368,124 @@ pub fn spread(v: &[f64]) -> Option<Spread> {
     })
 }
 
-/// The timed sections the panel and the report show, grouped, with what
-/// each one is. Times include the sections inside them.
-pub const SECTIONS: &[(&str, &str)] = &[
+/// A measure the panel and the report show: one timed section, or the
+/// difference of two (a stretch of the frame between two timers that both
+/// run to the frame's end).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Measure {
+    One(&'static str),
+    Diff(&'static str, &'static str),
+}
+
+/// The measures the panel and the report show, with what each one is.
+/// Times include the sections inside them.
+pub const SECTIONS: &[(&str, Measure, &str)] = &[
     (
         "edit: model update",
+        Measure::One("edit: model update"),
         "Modello: modifica provvisoria applicata",
     ),
     (
         "snap exclusion",
+        Measure::One("snap exclusion"),
         "Snap: esclusione degli elementi in movimento",
     ),
-    ("plan snaps: guided", "Snap: ricerca vicino al cursore"),
-    ("plan snaps: build", "Snap: indice ricostruito"),
+    (
+        "plan snaps: guided",
+        Measure::One("plan snaps: guided"),
+        "Snap: ricerca vicino al cursore",
+    ),
+    (
+        "plan snaps: build",
+        Measure::One("plan snaps: build"),
+        "Snap: indice ricostruito",
+    ),
     (
         "drawing_live: build here",
+        Measure::One("drawing_live: build here"),
         "Geometria 2D: pianta ricostruita sul posto",
     ),
     (
         "worker: drawing started",
+        Measure::One("worker: drawing started"),
         "Geometria: disegni mandati in sottofondo (numero)",
     ),
     (
         "worker: scene started",
+        Measure::One("worker: scene started"),
         "Scena 3D: costruzioni in sottofondo (numero)",
     ),
-    ("3d rebuild", "Scena 3D: vertici ricostruiti e caricati"),
-    ("3d render", "Scena 3D: comandi di disegno (CPU)"),
-    ("frame: properties on", "Pannello proprietà"),
-    ("show_plan", "Vista 2D completa"),
-    ("frame", "Fotogramma: interfaccia (Volumen)"),
+    (
+        "3d rebuild",
+        Measure::One("3d rebuild"),
+        "Scena 3D: vertici ricostruiti e caricati",
+    ),
+    (
+        "3d render",
+        Measure::One("3d render"),
+        "Scena 3D: comandi di disegno (CPU)",
+    ),
+    (
+        "planview::show",
+        Measure::One("planview::show"),
+        "Vista 2D: disegno, snap e comando",
+    ),
+    (
+        "show_plan",
+        Measure::One("show_plan"),
+        "Vista 2D completa (con la pianta ricostruita)",
+    ),
+    (
+        "right column",
+        Measure::Diff("frame: properties on", "frame: areas on"),
+        "Colonna di destra: intestazione, azioni e scheda delle proprietà",
+    ),
+    (
+        "properties",
+        Measure::One("properties"),
+        "Proprietà: solo il contenuto della scheda",
+    ),
+    (
+        "web_panels",
+        Measure::One("web_panels"),
+        "Menu e barre (pannelli web)",
+    ),
+    (
+        "left_state",
+        Measure::One("left_state"),
+        "Colonna di sinistra: stato inviato ai pannelli",
+    ),
+    (
+        "frame",
+        Measure::One("frame"),
+        "Fotogramma: interfaccia di Volumen (senza triangolazione e disegno)",
+    ),
 ];
+
+/// One measure over a stretch of frames: (name, meaning, frames with it,
+/// ms per frame spread, times in all).
+pub type SectionStat = (&'static str, &'static str, usize, Option<Spread>, u32);
+
+/// One part of a command over a stretch of frames.
+#[derive(Clone, Debug)]
+pub struct PhaseStat {
+    pub phase: Phase,
+    pub frames: usize,
+    /// Of those, with the pointer moving.
+    pub moving: usize,
+    /// Time spent in it: the spans of its runs of frames, in s.
+    pub seconds: f64,
+    /// Frames a second within its runs: frames less one per run, over the
+    /// runs' spans (measured; for dragging, the drag's real frequency).
+    pub fps: Option<f64>,
+    /// Time between two frames both in it (measured).
+    pub interval: Option<Spread>,
+    /// eframe's CPU time per frame (measured): the internal latency.
+    pub cpu: Option<Spread>,
+    /// With the pointer moving only (for dragging: the frames that follow
+    /// the hand).
+    pub cpu_moving: Option<Spread>,
+}
 
 /// What a stretch of frames says.
 #[derive(Clone, Debug, Default)]
@@ -312,8 +493,9 @@ pub struct Summary {
     pub frames: usize,
     pub interactive: usize,
     pub seconds: f64,
-    /// Frames a second while frames followed one another in an interaction
-    /// (measured).
+    /// The method of the reports before 1/12/2026: 1000 over the median
+    /// time between interactive frames, every part of a command mixed.
+    /// Kept to compare with those reports; see [`Self::phases`].
     pub fps: Option<f64>,
     /// Time between frames in an interaction (measured).
     pub interval: Option<Spread>,
@@ -325,9 +507,81 @@ pub struct Summary {
     pub wait: Option<Spread>,
     /// Model changes with nothing moving.
     pub idle_updates: usize,
-    /// Per section: (name, meaning, frames with it, ms per frame spread,
-    /// times in all).
-    pub sections: Vec<(&'static str, &'static str, usize, Option<Spread>, u32)>,
+    /// Per measure, over every interactive frame.
+    pub sections: Vec<SectionStat>,
+    /// Per part of a command, those with frames, in [`Phase::ALL`]'s order.
+    pub phases: Vec<PhaseStat>,
+    /// Per measure, over the dragging frames with the pointer moving.
+    pub drag_sections: Vec<SectionStat>,
+    /// While dragging: frames with OSNAP on and off, the fewest and most
+    /// elements selected, and the commands.
+    pub drag_osnap: (usize, usize),
+    pub drag_selected: Option<(usize, usize)>,
+    pub drag_commands: Vec<String>,
+}
+
+fn section_stats<'a>(frames: impl Iterator<Item = &'a Frame> + Clone) -> Vec<SectionStat> {
+    SECTIONS
+        .iter()
+        .map(|(name, m, what)| {
+            let per: Vec<(f64, u32)> = frames.clone().filter_map(|f| f.measure(*m)).collect();
+            let times = per.iter().map(|p| p.1).sum();
+            let ms: Vec<f64> = per.iter().map(|p| p.0).collect();
+            (*name, *what, per.len(), spread(&ms), times)
+        })
+        .collect()
+}
+
+fn phase_stats(frames: &[Frame]) -> Vec<PhaseStat> {
+    Phase::ALL
+        .iter()
+        .filter_map(|&phase| {
+            let of: Vec<&Frame> = frames.iter().filter(|f| f.phase() == phase).collect();
+            if of.is_empty() {
+                return None;
+            }
+            // runs of consecutive frames in this phase
+            let (mut seconds, mut gaps, mut intervals) = (0.0, 0usize, vec![]);
+            let mut run: Option<(f64, f64, usize)> = None;
+            for w in frames.iter().map(|f| (f.phase() == phase, f)) {
+                match (w.0, run) {
+                    (true, None) => run = Some((w.1.t, w.1.t, 1)),
+                    (true, Some((a, _, n))) => {
+                        if let Some(i) = w.1.interval_ms {
+                            intervals.push(i);
+                        }
+                        run = Some((a, w.1.t, n + 1));
+                    }
+                    (false, Some((a, b, n))) => {
+                        seconds += b - a;
+                        gaps += n - 1;
+                        run = None;
+                    }
+                    (false, None) => {}
+                }
+            }
+            if let Some((a, b, n)) = run {
+                seconds += b - a;
+                gaps += n - 1;
+            }
+            let cpu: Vec<f64> = of.iter().filter_map(|f| f.cpu_ms).collect();
+            let cpu_moving: Vec<f64> = of
+                .iter()
+                .filter(|f| f.pointer_moved)
+                .filter_map(|f| f.cpu_ms)
+                .collect();
+            Some(PhaseStat {
+                phase,
+                frames: of.len(),
+                moving: of.iter().filter(|f| f.pointer_moved).count(),
+                seconds,
+                fps: (seconds > 0.0 && gaps > 0).then(|| gaps as f64 / seconds),
+                interval: spread(&intervals),
+                cpu: spread(&cpu),
+                cpu_moving: spread(&cpu_moving),
+            })
+        })
+        .collect()
 }
 
 pub fn summarize(frames: &[Frame]) -> Summary {
@@ -351,15 +605,20 @@ pub fn summarize(frames: &[Frame]) -> Summary {
     }
     let cpu: Vec<f64> = inter.iter().filter_map(|f| f.cpu_ms).collect();
     let interval = spread(&intervals);
-    let sections = SECTIONS
+    let drag = frames
         .iter()
-        .map(|(name, what)| {
-            let per: Vec<(f64, u32)> = inter.iter().filter_map(|f| f.section(name)).collect();
-            let times = per.iter().map(|p| p.1).sum();
-            let ms: Vec<f64> = per.iter().map(|p| p.0).collect();
-            (*name, *what, per.len(), spread(&ms), times)
-        })
+        .filter(|f| f.phase() == Phase::Dragging && f.pointer_moved);
+    let dragging: Vec<&Frame> = frames
+        .iter()
+        .filter(|f| f.phase() == Phase::Dragging)
         .collect();
+    let mut drag_commands: Vec<String> = vec![];
+    for f in &dragging {
+        if !drag_commands.contains(&f.doing.command) {
+            drag_commands.push(f.doing.command.clone());
+        }
+    }
+    let selected = dragging.iter().map(|f| f.doing.selected);
     Summary {
         frames: frames.len(),
         interactive: inter.len(),
@@ -372,7 +631,15 @@ pub fn summarize(frames: &[Frame]) -> Summary {
         cpu: spread(&cpu),
         wait: spread(&waits),
         idle_updates: frames.iter().filter(|f| f.idle_update()).count(),
-        sections,
+        sections: section_stats(inter.iter().copied()),
+        phases: phase_stats(frames),
+        drag_sections: section_stats(drag),
+        drag_osnap: (
+            dragging.iter().filter(|f| f.doing.osnap).count(),
+            dragging.iter().filter(|f| !f.doing.osnap).count(),
+        ),
+        drag_selected: selected.clone().min().zip(selected.max()),
+        drag_commands,
     }
 }
 
@@ -494,6 +761,7 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
         o.push('\n');
     };
     line("Volumen - rapporto di diagnostica delle prestazioni".into());
+    line(format!("Formato del rapporto: {REPORT_FORMAT}"));
     line(format!(
         "Versione {} · commit {} · compilata il {}",
         env!("CARGO_PKG_VERSION"),
@@ -521,7 +789,10 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
         line(format!("{k}: {v}"));
     }
     line(String::new());
-    line("[Progetto] (solo i conteggi, nessun nome né contenuto)".into());
+    line(
+        "[Progetto, alla fine della registrazione] (solo i conteggi, nessun nome né contenuto)"
+            .into(),
+    );
     for (k, n) in &ctx.elements {
         line(format!("{k}: {n}"));
     }
@@ -533,10 +804,42 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
         "Durata {:.1} s, {} fotogrammi, di cui {} durante un'interazione",
         s.seconds, s.frames, s.interactive
     ));
+    line(String::new());
+    line("[Fasi] (ogni fotogramma ha la sua fase; FPS reali = fotogrammi / durata dei tratti continui della fase)".into());
+    for p in &s.phases {
+        line(format!(
+            "{}: {} fotogrammi ({} col mouse in movimento), {:.1} s, FPS reali {}; latenza interna {}; col mouse in movimento {}; tempo tra fotogrammi {}",
+            p.phase.label(),
+            p.frames,
+            p.moving,
+            p.seconds,
+            p.fps.map_or("-".into(), |f| format!("{f:.1}")),
+            fmt_spread(p.cpu),
+            fmt_spread(p.cpu_moving),
+            fmt_spread(p.interval),
+        ));
+    }
+    if s.phases.iter().any(|p| p.phase == Phase::Dragging) {
+        line(format!(
+            "Durante il trascinamento: comando {}; OSNAP acceso in {} fotogrammi, spento in {}; elementi selezionati {}",
+            s.drag_commands.join(", "),
+            s.drag_osnap.0,
+            s.drag_osnap.1,
+            match s.drag_selected {
+                Some((a, b)) if a == b => a.to_string(),
+                Some((a, b)) => format!("da {a} a {b}"),
+                None => "-".into(),
+            }
+        ));
+    } else {
+        line("Nessun trascinamento registrato.".into());
+    }
+    line(String::new());
+    line("[Tutta l'interazione, fasi mescolate] (come nei rapporti di formato 1)".into());
     line(format!(
-        "FPS durante l'interazione (misurati): {}",
+        "FPS col metodo del formato 1 (1000 / mediana del tempo tra fotogrammi, fasi mescolate): {}",
         s.fps.map_or(
-            "nessun dato (servono fotogrammi d'interazione consecutivi, senza pause oltre 250 ms: muovere il mouse con continuità)".into(),
+            "nessun dato (servono fotogrammi d'interazione consecutivi, senza pause oltre 250 ms)".into(),
             |f| format!("{f:.1}")
         )
     ));
@@ -558,20 +861,30 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
         "Aggiornamenti del modello con il mouse fermo: {}",
         s.idle_updates
     ));
+    let mut sections = |title: &str, stats: &[SectionStat]| {
+        line(String::new());
+        line(title.into());
+        for (name, what, frames, sp, times) in stats {
+            line(if is_count(name) {
+                format!("{what} [{name}]: in {frames} fotogrammi, {times} volte")
+            } else {
+                format!(
+                    "{what} [{name}]: in {frames} fotogrammi, {times} volte; per fotogramma {}",
+                    fmt_spread(*sp)
+                )
+            });
+        }
+    };
+    sections(
+        "[Sezioni, trascinamento col mouse in movimento] (i tempi comprendono le sezioni interne)",
+        &s.drag_sections,
+    );
+    sections(
+        "[Sezioni, tutta l'interazione, fasi mescolate] (come nei rapporti di formato 1)",
+        &s.sections,
+    );
     line(String::new());
-    line("[Sezioni, durante l'interazione] (i tempi comprendono le sezioni interne)".into());
-    for (name, what, frames, sp, times) in &s.sections {
-        line(if is_count(name) {
-            format!("{what} [{name}]: in {frames} fotogrammi, {times} volte")
-        } else {
-            format!(
-                "{what} [{name}]: in {frames} fotogrammi, {times} volte; per fotogramma {}",
-                fmt_spread(*sp)
-            )
-        });
-    }
-    line(String::new());
-    line("[Fotogrammi] t_s;intervallo_ms;interfaccia_ms;cpu_ms;eventi;puntatore;tasti;lavoro;modello_cambiato;sezioni".into());
+    line("[Fotogrammi] t_s;intervallo_ms;interfaccia_ms;cpu_ms;eventi;puntatore;tasti;lavoro;modello_cambiato;sezioni;fase;osnap;selezionati;comando".into());
     for f in frames {
         let secs: Vec<String> = f
             .sections
@@ -579,7 +892,7 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
             .map(|(n, ms, k)| format!("{n}={ms:.2}x{k}"))
             .collect();
         line(format!(
-            "{:.4};{};{:.2};{};{};{};{};{};{};{}",
+            "{:.4};{};{:.2};{};{};{};{};{};{};{};{};{};{};{}",
             f.t,
             f.interval_ms.map_or("".into(), |v| format!("{v:.2}")),
             f.ui_ms,
@@ -589,11 +902,21 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
             u8::from(f.buttons_down),
             u8::from(f.working),
             u8::from(f.model_changed),
-            secs.join("|")
+            secs.join("|"),
+            f.phase().label(),
+            u8::from(f.doing.osnap),
+            f.doing.selected,
+            f.doing.command,
         ));
     }
     o
 }
+
+/// The report's format: 2 since 1/12/2026 (phases, drag FPS from frames
+/// over time, OSNAP, selection and command per frame, the right column
+/// measured as a difference); 1 before. What changed is in
+/// docs/prestazioni/diagnostica-formati.md.
+pub const REPORT_FORMAT: u32 = 2;
 
 /// The civil date (year, month, day) of a count of days since 1/1/1970
 /// (Howard Hinnant's algorithm).
@@ -728,16 +1051,16 @@ mod tests {
         set_enabled(false);
         frame_begin(1, true, false, None);
         section("snap exclusion", 3.0);
-        frame_end(true, true);
+        frame_end(true, true, Default::default());
         assert!(recent(60.0).is_empty(), "off: nothing kept");
         set_enabled(true);
         frame_begin(1, true, false, None);
         section("snap exclusion", 3.0);
         section("snap exclusion", 2.0);
         count("worker: drawing started");
-        frame_end(true, true);
+        frame_end(true, true, Default::default());
         frame_begin(0, false, false, Some(0.012));
-        frame_end(false, false);
+        frame_end(false, false, Default::default());
         let f = recent(60.0);
         assert_eq!(f.len(), 2);
         assert_eq!(f[0].section("snap exclusion"), Some((5.0, 2)));
@@ -758,7 +1081,7 @@ mod tests {
         assert!(recording_left().unwrap() > RECORD_SECONDS - 1.0);
         for _ in 0..5 {
             frame_begin(1, true, false, Some(0.004));
-            frame_end(true, false);
+            frame_end(true, false, Default::default());
         }
         assert!(take_recording(false).is_none(), "not before its time");
         let r = take_recording(true).unwrap();
@@ -812,6 +1135,143 @@ mod tests {
         ] {
             assert!(text.contains(want), "the report says {want:?}:\n{text}");
         }
+    }
+
+    /// A frame of a Move at `t` s, `interval` ms after the one before.
+    fn moving(t: f64, interval: f64, cpu: f64, before: bool, after: bool, active: bool) -> Frame {
+        let mut f = frame(t, Some(interval), Some(cpu), 1, active || after);
+        f.pointer_moved = true;
+        f.followed_before = before;
+        f.doing = Doing {
+            command: "Move".into(),
+            active,
+            following: after,
+            osnap: true,
+            selected: 640,
+        };
+        f
+    }
+
+    #[test]
+    fn each_frame_has_its_phase() {
+        let p = |before, after, active| moving(0.0, 16.0, 5.0, before, after, active).phase();
+        assert_eq!(p(false, false, false), Phase::Idle);
+        assert_eq!(p(false, false, true), Phase::Waiting);
+        assert_eq!(p(false, true, true), Phase::Starting);
+        assert_eq!(p(true, true, true), Phase::Dragging);
+        assert_eq!(p(true, false, false), Phase::Ending);
+    }
+
+    #[test]
+    fn a_frame_begins_followed_as_the_one_before_left_things() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        set_enabled(true);
+        let follow = Doing {
+            following: true,
+            active: true,
+            ..Default::default()
+        };
+        frame_begin(1, true, false, None);
+        frame_end(true, false, follow.clone());
+        frame_begin(1, true, false, None);
+        frame_end(true, true, follow);
+        frame_begin(1, false, true, None);
+        frame_end(false, true, Doing::default());
+        let f = recent(60.0);
+        let phases: Vec<Phase> = f.iter().map(Frame::phase).collect();
+        assert_eq!(phases, [Phase::Starting, Phase::Dragging, Phase::Ending]);
+        set_enabled(false);
+    }
+
+    #[test]
+    fn the_drag_fps_are_its_frames_over_its_time_not_the_mixed_median() {
+        // 30 frames of selection at 60 fps, then a drag at 20 fps for 2 s:
+        // the old figure, 1000 over the mixed median, said 60
+        let mut f = vec![];
+        let mut t = 0.0;
+        for _ in 0..90 {
+            f.push(moving(t, 16.0, 4.0, false, false, false));
+            t += 0.016;
+        }
+        f.push(moving(t, 16.0, 40.0, false, true, true));
+        for _ in 0..40 {
+            t += 0.050;
+            f.push(moving(t, 50.0, 45.0, true, true, true));
+        }
+        t += 0.050;
+        f.push(moving(t, 50.0, 30.0, true, false, false));
+        let s = summarize(&f);
+        assert!(s.fps.unwrap() > 55.0, "the old method: {:?}", s.fps);
+        let drag = s
+            .phases
+            .iter()
+            .find(|p| p.phase == Phase::Dragging)
+            .unwrap();
+        assert_eq!(drag.frames, 40);
+        assert!((drag.fps.unwrap() - 20.0).abs() < 0.01, "{:?}", drag.fps);
+        assert_eq!(drag.cpu_moving.unwrap().p50, 45.0);
+        assert_eq!(s.drag_osnap, (40, 0));
+        assert_eq!(s.drag_selected, Some((640, 640)));
+        assert_eq!(s.drag_commands, ["Move"]);
+        let order: Vec<Phase> = s.phases.iter().map(|p| p.phase).collect();
+        assert_eq!(
+            order,
+            [Phase::Idle, Phase::Starting, Phase::Dragging, Phase::Ending]
+        );
+    }
+
+    #[test]
+    fn the_right_column_is_the_difference_of_its_two_timers() {
+        let mut f = moving(0.0, 16.0, 30.0, true, true, true);
+        f.sections = vec![
+            ("frame: properties on", 41.3, 1),
+            ("frame: areas on", 27.3, 1),
+            ("properties", 0.08, 1),
+        ];
+        let s = summarize(&[f]);
+        let col = s
+            .drag_sections
+            .iter()
+            .find(|x| x.0 == "right column")
+            .unwrap();
+        assert!((col.3.unwrap().p50 - 14.0).abs() < 1e-9);
+        let props = s
+            .drag_sections
+            .iter()
+            .find(|x| x.0 == "properties")
+            .unwrap();
+        assert_eq!(props.3.unwrap().p50, 0.08, "the tab's content alone");
+        assert!(
+            !SECTIONS.iter().any(|x| x.2 == "Pannello proprietà"),
+            "the misleading label is gone"
+        );
+    }
+
+    #[test]
+    fn the_report_has_the_phases_and_each_frame_its_state() {
+        let ctx = Context::default();
+        let frames = [
+            moving(0.0, 16.0, 5.0, false, true, true),
+            moving(0.016, 16.0, 5.0, true, true, true),
+            moving(0.032, 16.0, 5.0, true, false, false),
+        ];
+        let text = report(&ctx, &frames);
+        assert!(text.contains(&format!("Formato del rapporto: {REPORT_FORMAT}")));
+        assert!(text.contains("[Fasi]"));
+        assert!(text.contains("trascinamento: 1 fotogrammi"));
+        assert!(text.contains("OSNAP acceso in 1 fotogrammi, spento in 0"));
+        let rows: Vec<&str> = text
+            .lines()
+            .skip_while(|l| !l.starts_with("[Fotogrammi]"))
+            .collect();
+        assert_eq!(rows[0].split(';').count(), 14);
+        assert!(
+            rows[2].ends_with(";trascinamento;1;640;Move"),
+            "{}",
+            rows[2]
+        );
+        // the columns of format 1 stay where they were: old scripts read them
+        assert_eq!(rows[2].split(';').nth(4), Some("1"));
     }
 
     #[test]

@@ -13,6 +13,7 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 | [collaudo.md](collaudo.md) | La prova della fluidità sul proprio PC, passo per passo, con la diagnostica |
 | [analisi-2-selezioni.md](analisi-2-selezioni.md) | Analisi dei rapporti dell'utente (160 e 640 linee), cause con selezioni grandi, correzioni alla diagnostica, piano incrementale |
 | [rapporti-utente/](rapporti-utente/) | I rapporti di diagnostica registrati dall'utente, originali |
+| [diagnostica-formati.md](diagnostica-formati.md) | Formati 1 e 2 dei rapporti: cosa è cambiato e come confrontarli |
 | [misure-grezze/](misure-grezze/) | Le uscite dei banchi di prova e i contatori `Perf` raccolti |
 | [prove/banco-prova-analisi.rs](prove/banco-prova-analisi.rs) | Il banco usato per l'analisi (storico; quello permanente è in `crates/creabim-app/src/bench_tests.rs`) |
 | [prove/modifiche-diagnostiche-solo-copia-isolata.diff](prove/modifiche-diagnostiche-solo-copia-isolata.diff) | Le modifiche fatte **solo in una copia isolata** per isolare le cause; mai nel programma |
@@ -152,7 +153,9 @@ Codice: `crates/creabim-app/src/diag.rs` (misure e rapporto) e `diagui.rs`
 | FPS e tempo tra fotogrammi durante l'interazione | misurato |
 | Tempo CPU per fotogramma, dalla lettura dell'input alla consegna alla GPU (latenza interna) | misurato da eframe |
 | Attesa dello schermo (VSync e coda) | stimato: intervallo meno CPU |
-| Sezioni: modifica provvisoria, esclusione e ricerca degli snap, pianta ricostruita, scena 3D, pannello proprietà, vista 2D | misurato (timer `Perf` già esistenti più tre nuovi) |
+| Fasi del comando, per fotogramma: fuori comando, in attesa, avvio, trascinamento (mouse in movimento o fermo), conclusione; FPS reali di ogni fase | misurato |
+| OSNAP, elementi selezionati, comando: per fotogramma | letto dall'app |
+| Sezioni: modifica provvisoria, esclusione e ricerca degli snap, pianta ricostruita, scena 3D, vista 2D, colonna di destra, contenuto delle proprietà, menu e barre, colonna di sinistra | misurato (timer `Perf` già esistenti più tre nuovi) |
 | Lavori in sottofondo avviati (disegni, scene 3D) | contati |
 | Aggiornamenti del modello col mouse fermo | contati |
 | Tempo GPU | non disponibile |

@@ -743,7 +743,7 @@ fn bench_diagnostics_overhead() {
                 let r = b.app.doc.model().revision();
                 crate::diag::frame_begin(1, true, false, Some(0.01));
                 let c = b.hover(pts[i % pts.len()]);
-                crate::diag::frame_end(true, b.app.doc.model().revision() != r);
+                crate::diag::frame_end(true, b.app.doc.model().revision() != r, Default::default());
                 c
             });
             assert!(b.app.plan.modal.is_some(), "the move is running");
@@ -787,13 +787,13 @@ fn bench_diagnostics_per_call() {
             crate::diag::section(std::hint::black_box("snap exclusion"), 0.1);
         }
         let section_ns = a.elapsed().as_secs_f64() * 1e9 / n as f64;
-        crate::diag::frame_end(true, false);
+        crate::diag::frame_end(true, false, Default::default());
         let k = 10_000;
         let a = Instant::now();
         for _ in 0..k {
             crate::diag::frame_begin(1, true, false, Some(0.01));
             crate::diag::section("snap exclusion", 0.1);
-            crate::diag::frame_end(true, true);
+            crate::diag::frame_end(true, true, Default::default());
         }
         let frame_us = a.elapsed().as_secs_f64() * 1e6 / k as f64;
         // the panel: the last 5 s summed up, every frame it is drawn

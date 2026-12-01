@@ -12098,7 +12098,11 @@ impl eframe::App for CreaBimApp {
         });
         self.ui_frame(ui, frame);
         if let Some(r) = diag_revision {
-            crate::diag::frame_end(self.diag_working(), self.doc.model().revision() != r);
+            crate::diag::frame_end(
+                self.diag_working(),
+                self.doc.model().revision() != r,
+                self.diag_doing(),
+            );
         }
     }
 }
