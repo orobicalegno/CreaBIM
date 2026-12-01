@@ -136,3 +136,46 @@ nell'altro verso.
 | Ruota il gruppo misto BIM | sì | 640 | 130 | 44.74 | 43.42 | ×1.0 | 0.97 → 0.02 | 16.84 → 15.65 |
 | Progetto grande (24 copie): 1 muro | sì | 3760 | 1 | 9159.27 | 9144.05 | ×1.0 | 0.76 → 0.52 | 48.38 → 46.84 |
 | Progetto grande (24 copie): gruppo misto di tutto il piano | sì | 3760 | 3250 | 18414.54 | 17947.39 | ×1.0 | 186.01 → 1.18 | 8238.33 → 8099.94 |
+
+## Collaudo dell'utente (1/12/2026, anteprima 71ca057 = b7d7322)
+
+Rapporti in [rapporti-utente/](rapporti-utente/) (file `20261201-*-p1-*`).
+Windows 11, i7-13620H, Intel UHD, 3840×2160 a 60 Hz, scala 1,5. Valori del
+solo trascinamento di Sposta col mouse in movimento, ricavati con
+`prove/analisi-rapporti/trascinamento_di_sposta.py` (vedi sotto il
+difetto del riepilogo).
+
+| Prova | Prima (30/11) | Dopo P-1 (1/12) |
+|---|---|---|
+| 640 linee, OSNAP spento: latenza interna mediana | 46,6 ms | **21,7 ms** (p95 24,9) |
+| 640 linee, OSNAP spento: FPS reali | 20,6 | **43,7** |
+| 640 linee, OSNAP acceso: latenza interna mediana | 60,3 ms | **34,8 ms** (p95 40,8) |
+| 640 linee, OSNAP acceso: FPS reali | 16,1 | **27,4** |
+| Muri con porte e finestre (188 elementi), OSNAP spento / acceso | — | 34,8 / 35,5 ms, 28 FPS |
+
+Dove va il tempo, per fotogramma (mediane):
+
+| Sezione | 640 linee spento | 640 linee acceso | Muri spento | Muri acceso |
+|---|---|---|---|---|
+| Esclusione degli snap (prima: 13,2 / 12,8 ms) | 0,05 | 0,05 | 0,01 | 0,01 |
+| Colonna di destra (prima: 14,0 / 14,2 ms) | 0,4 | 0,4 | **10,4** | **10,2** |
+| Ricerca degli snap | 1,0 | **7,3** | 0,2 | 0,5 |
+| Vista 2D (con la ricerca) | 10,0 | **23,2** | 2,3 | 3,3 |
+| Pianta ricostruita | 5,3 | 5,2 | **15,2** | **15,2** |
+| Menu e barre (pannelli web) | 2,8 | 3,0 | 5,1 | 4,9 |
+| Colonna di sinistra | 2,0 | 2,1 | 4,4 | 4,2 |
+| Fotogramma (interfaccia) | 19,4 | 32,6 | 33,6 | 34,1 |
+
+Le cause che restano sono quelle già misurate e non ancora autorizzate:
+con le linee e OSNAP acceso, le ricerche in liste (B-3, P-2: ricerca
+degli snap e disegno con la selezione); con i muri, la pianta
+ricostruita (B-6, P-7) e "Aggancia in alto" nella colonna di destra
+(B-2, P-4). Menu, barre e colonna di sinistra (7–9 ms con i muri) non
+erano ancora stati analizzati.
+
+**Difetto della diagnostica (formato 2):** lo stato "Sposta scelto da un
+pulsante, in attesa che il puntatore entri in una vista" (`armed`) è
+contato come trascinamento: nelle due prove 110 e 142 fotogrammi, circa
+2,5 s, con comando Select e 0 selezionati. Abbassa gli FPS del
+trascinamento nel riepilogo (44,8 contro 43,7 reali; 32,1 contro 28,0).
+Non cambia il resto. Da correggere: quello stato è "comando in attesa".
