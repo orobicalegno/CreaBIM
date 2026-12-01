@@ -1482,6 +1482,56 @@ fn the_diagnostics_give_every_command_its_phases() {
     assert!(!b.app.selection.is_empty(), "the window selected something");
 }
 
+/// The plan's Frame the selection button frames what is selected, worked
+/// out when it is clicked (P-4), as it was worked out every frame before:
+/// the same centre and scale; with nothing selected it does nothing.
+#[test]
+fn frame_the_selection_frames_it_when_clicked() {
+    CHECK_ONLY.with(|c| c.set(true));
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    let view = b.app.active_view.unwrap();
+    let w = b
+        .app
+        .doc
+        .model()
+        .iter()
+        .find(|e| e.name == "GF South")
+        .unwrap()
+        .id;
+    // the button: the fourth of the column at the plan's top right
+    let (size, rect) = (28.0, b.rect);
+    let button = egui::pos2(
+        rect.right() - size - 10.0 + size / 2.0,
+        rect.top() + 10.0 + 3.0 * size + size / 2.0,
+    );
+    let press = |b: &mut Bench| {
+        b.hover(button);
+        b.button(button, egui::PointerButton::Primary, true);
+        b.button(button, egui::PointerButton::Primary, false);
+        b.frame(vec![]);
+    };
+    // nothing selected: the camera stays
+    b.app.selection.clear();
+    let before = b.app.plan.cameras[&view];
+    press(&mut b);
+    assert_eq!(b.app.plan.cameras[&view], before, "nothing to frame");
+    // the wall selected: framed as the selection's drawing is
+    b.select(&[w]);
+    let drawing = b.app.drawing(view).unwrap();
+    let picked = creabim_geom::PlanView {
+        items: drawing
+            .items
+            .iter()
+            .filter(|i| i.id() == w)
+            .cloned()
+            .collect(),
+    };
+    assert!(!picked.items.is_empty());
+    let want = crate::planview::fit(&picked, rect);
+    press(&mut b);
+    assert_eq!(b.app.plan.cameras[&view], want, "framed on the wall");
+}
+
 /// The reference index (`Model::dependents`): what it costs to build from
 /// scratch, its memory, a change that touches it (an element in and out),
 /// a copy of the model, and every wall's dependents looked up through it

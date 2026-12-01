@@ -1380,16 +1380,20 @@ pub fn show(
     // zoom and pan buttons, for a mouse without a wheel button or a
     // trackpad (MU18): zoom in, zoom out, fit, and a hand dragged to pan
     if style.decorations && style.camera.is_none() {
-        // the selection, framed as the drawing is (MU24)
-        let picked = creabim_geom::PlanView {
-            items: plan
-                .items
-                .iter()
-                .filter(|i| selection.contains(i.id()))
-                .cloned()
-                .collect(),
+        // the selection, framed as the drawing is (MU24): worked out when
+        // the button is clicked (a copy of every selected item was made
+        // every frame, clicked or not: P-4)
+        let fit_sel = || {
+            let picked = creabim_geom::PlanView {
+                items: plan
+                    .items
+                    .iter()
+                    .filter(|i| selection.contains(i.id()))
+                    .cloned()
+                    .collect(),
+            };
+            (!picked.items.is_empty()).then(|| fit(&picked, rect))
         };
-        let fit_sel = (!picked.items.is_empty()).then(|| fit(&picked, rect));
         if let Some((c, k)) = nav_column(
             ui,
             rect,
@@ -6145,7 +6149,7 @@ pub(crate) fn nav_column(
     rect: Rect,
     view: ElementId,
     fit_to: impl Fn() -> (DVec2, f32),
-    fit_sel: Option<(DVec2, f32)>,
+    fit_sel: impl Fn() -> Option<(DVec2, f32)>,
     center: DVec2,
     scale: f32,
 ) -> Option<(DVec2, f32)> {
@@ -6172,7 +6176,7 @@ pub(crate) fn nav_input(
     rect: Rect,
     view: ElementId,
     fit_to: impl Fn() -> (DVec2, f32),
-    fit_sel: Option<(DVec2, f32)>,
+    fit_sel: impl Fn() -> Option<(DVec2, f32)>,
     center: DVec2,
     scale: f32,
 ) -> (Option<(DVec2, f32)>, Option<NavLook>) {
@@ -6236,7 +6240,7 @@ pub(crate) fn nav_input(
             0 if resp.clicked() => out = zoom(1.25),
             1 if resp.clicked() => out = zoom(1.0 / 1.25),
             2 if resp.clicked() => out = Some(fit_to()),
-            3 if resp.clicked() => out = fit_sel,
+            3 if resp.clicked() => out = fit_sel(),
             4 if resp.dragged() => {
                 let d = resp.drag_delta() / scale;
                 out = Some((center - DVec2::new(d.x as f64, -d.y as f64), scale));
@@ -6359,7 +6363,7 @@ fn fit_all(model: &creabim_core::Model, view: ElementId, d: &Drawing, rect: Rect
     fit_bounds(b, rect)
 }
 
-fn fit(d: &Drawing, rect: Rect) -> (DVec2, f32) {
+pub(crate) fn fit(d: &Drawing, rect: Rect) -> (DVec2, f32) {
     fit_bounds(d.bounds(), rect)
 }
 

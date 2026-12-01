@@ -288,6 +288,19 @@ pub struct CreaBimApp {
     /// Elements hidden from the 3D view and the 2D panes (not from sheets
     /// or exports), and a count of changes to them.
     hidden: std::collections::HashSet<ElementId>,
+    /// Attach top's state of the selected walls, and the project, revision
+    /// and walls it was worked out for (actionbar.rs, P-4).
+    #[allow(clippy::type_complexity)]
+    overhead: std::cell::RefCell<
+        Option<(
+            (creabim_core::DocId, u64, Vec<ElementId>),
+            std::collections::HashMap<ElementId, bool>,
+        )>,
+    >,
+    /// The marks shared by more than one element, and the project and
+    /// revision they were found for (marksui.rs, P-4).
+    #[allow(clippy::type_complexity)]
+    duplicate_marks: Option<((creabim_core::DocId, u64), Vec<(String, Vec<ElementId>)>)>,
     hidden_rev: u64,
     /// What the 3D view leaves out (categories, grid groups, elements).
     /// Its categories are kept in the settings, the rest for the session.
@@ -528,6 +541,8 @@ impl CreaBimApp {
             watch: Default::default(),
             live_reload: true,
             hidden: Default::default(),
+            overhead: Default::default(),
+            duplicate_marks: None,
             hidden_rev: 0,
             vis3d: Default::default(),
             clipboard: vec![],

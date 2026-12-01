@@ -1150,7 +1150,7 @@ impl CreaBimApp {
         });
         // the zoom column, as every view has (MU40), drawn last
         let (nav, look) =
-            crate::planview::nav_input(ui, body, ElementId::NIL, fit, picked_fit, center, scale);
+            crate::planview::nav_input(ui, body, ElementId::NIL, fit, || picked_fit, center, scale);
         if let Some((c, k)) = nav {
             center = c;
             scale = k;

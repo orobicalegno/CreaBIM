@@ -839,7 +839,7 @@ pub fn show(
     // read now, drawn once the paper is down so it never hides under it
     // (MU25)
     let (asked, nav_look) =
-        crate::planview::nav_input(ui, rect, sheet_id, fit, picked, center, zoom);
+        crate::planview::nav_input(ui, rect, sheet_id, fit, || picked, center, zoom);
     if let Some((c, z)) = asked {
         center = c;
         zoom = z;

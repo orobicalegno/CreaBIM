@@ -79,7 +79,48 @@ const SPLIT: f32 = 3.0;
 
 impl CreaBimApp {
     /// One element's own actions: what this kind of element can do.
-    fn own_actions(&self, id: ElementId, alone: bool) -> Vec<Act> {
+    /// Whether each selected wall has a roof, slab or ceiling over it, for
+    /// Attach top: worked out for all the walls at once, and kept while the
+    /// project, its revision and the walls are the same (P-4).
+    fn overhead_of(&self, ids: &[ElementId]) -> std::collections::HashMap<ElementId, bool> {
+        let model = self.doc.model();
+        let walls: Vec<ElementId> = ids
+            .iter()
+            .copied()
+            .filter(|id| matches!(model.get(*id).map(|e| &e.kind), Some(ElementKind::Wall(_))))
+            .collect();
+        let key = (self.doc.id(), model.revision(), walls.clone());
+        let mut kept = self.overhead.borrow_mut();
+        if kept.as_ref().is_none_or(|(k, _)| *k != key) {
+            let found = walls::attach_candidates_all(model, &walls);
+            let map = walls
+                .iter()
+                .zip(found)
+                .map(|(w, f)| (*w, !f.is_empty()))
+                .collect();
+            *kept = Some((key, map));
+        }
+        let map = kept.as_ref().map(|(_, m)| m.clone()).unwrap_or_default();
+        // in tests, every time: what is kept is what working it out now gives
+        #[cfg(test)]
+        if creabim_core::verifying_index() {
+            for w in &walls {
+                assert_eq!(
+                    map.get(w).copied(),
+                    Some(!walls::attach_candidates(model, *w).is_empty()),
+                    "the kept Attach top state is out of date"
+                );
+            }
+        }
+        map
+    }
+
+    fn own_actions(
+        &self,
+        id: ElementId,
+        alone: bool,
+        overhead: &std::collections::HashMap<ElementId, bool>,
+    ) -> Vec<Act> {
         let model = self.doc.model();
         let Some(e) = model.get(id) else {
             return vec![];
@@ -114,7 +155,7 @@ impl CreaBimApp {
                         .key("Space")
                         .hint("Swap its inside and outside faces"),
                 );
-                let overhead = !walls::attach_candidates(model, id).is_empty();
+                let overhead = overhead.get(&id).copied().unwrap_or(false);
                 out.push(
                     Act::new("wall.attach", "Attach top", "attach-top")
                         .enabled(overhead)
@@ -192,9 +233,10 @@ impl CreaBimApp {
         let ids = self.selection.all();
         let model = self.doc.model();
         let alone = ids.len() == 1;
+        let overhead = self.overhead_of(&ids);
         let mut own: Vec<Act> = vec![];
         for (i, id) in ids.iter().enumerate() {
-            let mine = self.own_actions(*id, alone);
+            let mine = self.own_actions(*id, alone, &overhead);
             if i == 0 {
                 own = mine;
             } else {
@@ -535,6 +577,89 @@ mod tests {
         let (own, _) = app.element_actions();
         assert_eq!(ids(&own), ["wall.flip"]);
         assert!(own[0].tip().contains("Space"));
+    }
+
+    /// Attach top is on exactly when a roof, slab or ceiling is over every
+    /// selected wall, as worked out wall by wall; worked out once for all
+    /// the walls and kept while the project and the walls are the same,
+    /// and again after a change, an undo, another project.
+    #[test]
+    fn attach_top_is_on_when_something_is_overhead_and_follows_changes() {
+        let attach = |app: &CreaBimApp| {
+            app.element_actions()
+                .0
+                .iter()
+                .find(|a| a.id == "wall.attach")
+                .map(|a| a.enabled)
+        };
+        let fresh = |app: &CreaBimApp| {
+            let model = app.doc.model();
+            app.selection
+                .all()
+                .iter()
+                .all(|w| !walls::attach_candidates(model, *w).is_empty())
+        };
+        let mut app = crate::app::test_app();
+        app.load_model(creabim_core::starter::starter_house());
+        let walls: Vec<ElementId> = app
+            .doc
+            .model()
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .map(|e| e.id)
+            .collect();
+        let (mut on, mut off) = (0, 0);
+        for w in &walls {
+            app.selection.only(*w);
+            let got = attach(&app).expect("a wall's own action");
+            assert_eq!(got, fresh(&app), "wall by wall");
+            if got {
+                on += 1;
+            } else {
+                off += 1;
+            }
+            // drawn again with nothing changed: the kept answer
+            assert_eq!(attach(&app), Some(got));
+        }
+        assert!(on > 0, "walls under the roof, the slabs and ceilings");
+        // all the walls at once: on only when every one is covered
+        app.selection.clear();
+        app.selection.extend(walls.iter().copied(), false);
+        assert_eq!(attach(&app), Some(fresh(&app)));
+        assert_eq!(fresh(&app), off == 0);
+        // a covered wall moved far from everything: off; undone: on
+        let covered = walls
+            .iter()
+            .copied()
+            .find(|w| !walls::attach_candidates(app.doc.model(), *w).is_empty())
+            .unwrap();
+        app.selection.only(covered);
+        assert_eq!(attach(&app), Some(true));
+        app.doc
+            .edit(covered, "Move away", |e| {
+                if let ElementKind::Wall(w) = &mut e.kind {
+                    w.start.x += 1000.0;
+                    w.end.x += 1000.0;
+                }
+            })
+            .unwrap();
+        assert_eq!(attach(&app), Some(false), "nothing over it there");
+        app.doc.undo();
+        assert_eq!(attach(&app), Some(true), "after the undo");
+        app.doc.redo();
+        assert_eq!(attach(&app), Some(false), "after the redo");
+        // another project: worked out for it, not read from this one
+        let mut other = crate::app::test_app();
+        other.load_model(creabim_core::sample::sample_house());
+        let w = other
+            .doc
+            .model()
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .unwrap()
+            .id;
+        other.selection.only(w);
+        assert_eq!(attach(&other), Some(fresh(&other)));
     }
 
     #[test]
