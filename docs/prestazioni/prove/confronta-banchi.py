@@ -4,8 +4,20 @@ Uso: python3 confronta-banchi.py prima.csv dopo.csv"""
 import csv, sys
 
 def load(p):
+    """The rows by (scenario, snaps). A scenario's name can hold commas
+    (the CSV does not quote it): the other columns are counted from the
+    ends of the line."""
     rows = {}
-    for r in csv.DictReader(open(p, encoding='utf-8')):
+    lines = open(p, encoding='utf-8').read().splitlines()
+    head = lines[0].split(',')
+    after = len(head) - head.index('scenario') - 1
+    for line in lines[1:]:
+        f = line.split(',')
+        if len(f) < len(head):
+            continue
+        r = dict(zip(head[-after:], f[-after:]))
+        r['commit'] = f[0]
+        r['scenario'] = ','.join(f[1:len(f) - after])
         rows[(r['scenario'], r['snaps'])] = r
     return rows
 

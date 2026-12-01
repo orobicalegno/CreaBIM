@@ -13,6 +13,7 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 | [collaudo.md](collaudo.md) | La prova della fluidità sul proprio PC, passo per passo, con la diagnostica |
 | [analisi-2-selezioni.md](analisi-2-selezioni.md) | Analisi dei rapporti dell'utente (160 e 640 linee), cause con selezioni grandi, correzioni alla diagnostica, piano incrementale |
 | [rapporti-utente/](rapporti-utente/) | I rapporti di diagnostica registrati dall'utente, originali |
+| [p0-p1-risultati.md](p0-p1-risultati.md) | Risultati di P-0 e P-1: prima e dopo, sezione per sezione, memoria e costi dell'indice, cause nuove |
 | [diagnostica-formati.md](diagnostica-formati.md) | Formati 1 e 2 dei rapporti: cosa è cambiato e come confrontarli |
 | [misure-grezze/](misure-grezze/) | Le uscite dei banchi di prova e i contatori `Perf` raccolti |
 | [prove/banco-prova-analisi.rs](prove/banco-prova-analisi.rs) | Il banco usato per l'analisi (storico; quello permanente è in `crates/creabim-app/src/bench_tests.rs`) |
