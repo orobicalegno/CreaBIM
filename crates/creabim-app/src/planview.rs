@@ -847,6 +847,25 @@ impl PlanState {
         self.temp = Default::default();
     }
 
+    /// Does something follow the pointer from the points given so far (a
+    /// wall or line after its first point, a dimension, an outline, a
+    /// window selection being dragged)? As [`Self::has_input`] without a
+    /// move armed from a button, which only waits for a view, and with
+    /// the window selection.
+    pub fn follows_input(&self) -> bool {
+        self.boxsel.is_some()
+            || self.pending.is_some()
+            || !self.dim.is_empty()
+            || self.anno.has_input()
+            || self.tag_host.is_some()
+            || self.sketch.is_some()
+            || self.guide_edge.is_some()
+            || self.outline.is_some()
+            || !self.members.path.is_empty()
+            || self.align.has_input()
+            || !self.details.path.is_empty()
+    }
+
     /// Is a tool part way through, with clicks to undo?
     pub fn has_input(&self) -> bool {
         self.pending.is_some()

@@ -1250,6 +1250,238 @@ fn bench_3d_scene() {
     }
 }
 
+/// The phase the diagnostics give each frame, as the app leaves it: the
+/// frame before's "following" carried over, as `diag::frame_begin` does.
+struct Phases {
+    following: bool,
+    seen: Vec<crate::diag::Phase>,
+}
+
+impl Phases {
+    fn new() -> Self {
+        Self {
+            following: false,
+            seen: vec![],
+        }
+    }
+
+    /// A frame of `b` with `events`; its phase.
+    fn frame(&mut self, b: &mut Bench, events: Vec<egui::Event>) -> crate::diag::Phase {
+        b.frame(events);
+        let f = crate::diag::Frame {
+            followed_before: self.following,
+            doing: b.app.diag_doing(),
+            ..Default::default()
+        };
+        self.following = f.doing.following;
+        let p = f.phase();
+        self.seen.push(p);
+        p
+    }
+
+    fn hover(&mut self, b: &mut Bench, p: egui::Pos2) -> crate::diag::Phase {
+        self.frame(b, vec![egui::Event::PointerMoved(p)])
+    }
+
+    fn button(&mut self, b: &mut Bench, p: egui::Pos2, pressed: bool) -> crate::diag::Phase {
+        self.frame(
+            b,
+            vec![egui::Event::PointerButton {
+                pos: p,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            }],
+        )
+    }
+
+    /// A click: the phases of its press and release frames, and of the
+    /// frame after.
+    fn click(&mut self, b: &mut Bench, p: egui::Pos2) -> Vec<crate::diag::Phase> {
+        self.hover(b, p);
+        vec![
+            self.button(b, p, true),
+            self.button(b, p, false),
+            self.frame(b, vec![]),
+        ]
+    }
+}
+
+/// Every interactive command's frames get the phase they are in: waiting
+/// (a command waiting for its points, a move armed from a button before
+/// the pointer is over a view: counted as dragging in format 2), the
+/// frame something starts to follow the pointer, dragging, and the end.
+#[test]
+fn the_diagnostics_give_every_command_its_phases() {
+    use crate::diag::Phase::{Dragging, Ending, Idle, Starting, Waiting};
+    // a check, not a measurement: the reference index's checks stay on
+    // (a bench turns them off for the whole process)
+    CHECK_ONLY.with(|c| c.set(true));
+    let house = || Bench::new(creabim_core::starter::starter_house());
+    let wall_of = |b: &Bench| {
+        b.app
+            .doc
+            .model()
+            .iter()
+            .find(|e| e.name == "GF South")
+            .unwrap()
+            .id
+    };
+    let base = egui::Pos2::new(600.0, 500.0);
+    let away = egui::Pos2::new(700.0, 560.0);
+    // Move from its button, nothing selected yet: armed, waiting for a view
+    // and then for what to move: waiting, never dragging
+    let mut b = house();
+    let mut ph = Phases::new();
+    b.app.selection.clear();
+    let ctx = b.ctx.clone();
+    b.app
+        .run_command(&ctx, crate::commands::Command::Move, None);
+    for _ in 0..5 {
+        assert_eq!(
+            ph.frame(&mut b, vec![]),
+            Waiting,
+            "Move armed, nothing selected"
+        );
+    }
+    assert!(
+        b.app.plan.armed.is_some() || b.app.plan.modal.is_some(),
+        "Move is armed or picking"
+    );
+    assert_eq!(b.app.diag_doing().command, "Move");
+    // Move from its button with a wall selected: waiting, then the base
+    // point starts the drag, the place ends it
+    let mut b = house();
+    let mut ph = Phases::new();
+    let w = wall_of(&b);
+    b.select(&[w]);
+    let ctx = b.ctx.clone();
+    b.app
+        .run_command(&ctx, crate::commands::Command::Move, None);
+    assert_eq!(ph.frame(&mut b, vec![]), Waiting, "Move armed");
+    assert_eq!(
+        ph.hover(&mut b, base),
+        Waiting,
+        "Move waits for its base point"
+    );
+    let c = ph.click(&mut b, base);
+    assert!(
+        c.contains(&Starting),
+        "the base point starts the drag: {c:?}"
+    );
+    for k in 0..4 {
+        assert_eq!(
+            ph.hover(&mut b, base + egui::vec2(10.0 * k as f32, 5.0)),
+            Dragging
+        );
+    }
+    let c = ph.click(&mut b, away);
+    assert!(c.contains(&Ending), "the click that places ends it: {c:?}");
+    assert!(
+        matches!(ph.frame(&mut b, vec![]), Idle | Waiting),
+        "after the move"
+    );
+    // Rotate: the centre and the reference wait, the turn drags, Esc ends
+    let mut b = house();
+    let mut ph = Phases::new();
+    let w = wall_of(&b);
+    b.select(&[w]);
+    let ctx = b.ctx.clone();
+    b.app
+        .run_command(&ctx, crate::commands::Command::Rotate, None);
+    let c = ph.click(&mut b, base);
+    assert!(
+        c.iter().all(|p| *p == Waiting),
+        "the centre given, the reference waits: {c:?}"
+    );
+    let c = ph.click(&mut b, base + egui::vec2(100.0, 0.0));
+    assert!(
+        c.contains(&Starting),
+        "the reference starts the turn: {c:?}"
+    );
+    assert_eq!(ph.hover(&mut b, base + egui::vec2(80.0, 60.0)), Dragging);
+    let mut end = vec![];
+    for _ in 0..4 {
+        if b.app.plan.modal.is_none() {
+            break;
+        }
+        end.push(ph.frame(&mut b, vec![key(egui::Key::Escape)]));
+        end.push(ph.frame(&mut b, vec![]));
+    }
+    assert!(end.contains(&Ending), "Esc ends the turn: {end:?}");
+    // a wall drawn: the first point starts the rubber band
+    let mut b = house();
+    let mut ph = Phases::new();
+    let i = crate::planview::Tool::ALL
+        .iter()
+        .position(|x| *x == crate::planview::Tool::Wall)
+        .unwrap();
+    let ctx = b.ctx.clone();
+    b.app.run_action(&ctx, &format!("tool:{i}"));
+    assert_eq!(ph.hover(&mut b, base), Waiting, "the Wall tool waits");
+    let c = ph.click(&mut b, base);
+    assert!(c.contains(&Starting), "the first point starts it: {c:?}");
+    assert_eq!(ph.hover(&mut b, base + egui::vec2(60.0, 0.0)), Dragging);
+    // a grip dragged: pressed on the wall, it drags; released, it ends
+    let mut b = house();
+    let mut ph = Phases::new();
+    let w = wall_of(&b);
+    b.select(&[w]);
+    let mid = match &b.app.doc.model().get(w).unwrap().kind {
+        ElementKind::Wall(x) => x.start + (x.end - x.start) * 0.3,
+        _ => unreachable!(),
+    };
+    let at = b.on_screen(mid);
+    ph.hover(&mut b, at);
+    ph.button(&mut b, at, true);
+    let mut drag = vec![];
+    for k in 1..6 {
+        drag.push(ph.hover(&mut b, at + egui::vec2(6.0 * k as f32, 0.0)));
+    }
+    assert!(b.app.plan.grip.is_some(), "the wall is dragged");
+    assert!(drag.contains(&Dragging), "{drag:?}");
+    let up = ph.button(&mut b, at + egui::vec2(30.0, 0.0), false);
+    let after = ph.frame(&mut b, vec![]);
+    assert!(
+        up == Ending || after == Ending,
+        "the release ends it: {up:?} {after:?}"
+    );
+    // Duplicate: the copy follows the pointer at once, a click places it
+    let mut b = house();
+    let mut ph = Phases::new();
+    let w = wall_of(&b);
+    b.select(&[w]);
+    let ctx = b.ctx.clone();
+    b.app
+        .run_command(&ctx, crate::commands::Command::Duplicate, None);
+    let mut follow = vec![];
+    for k in 0..4 {
+        follow.push(ph.hover(&mut b, base + egui::vec2(8.0 * k as f32, 3.0)));
+    }
+    assert!(follow.contains(&Dragging), "the copy follows: {follow:?}");
+    let c = ph.click(&mut b, away);
+    assert!(c.contains(&Ending), "placed: {c:?}");
+    // a window selection: dragging from the press to the release
+    let mut b = house();
+    let mut ph = Phases::new();
+    b.app.selection.clear();
+    let p1 = egui::Pos2::new(300.0, 200.0);
+    ph.hover(&mut b, p1);
+    ph.button(&mut b, p1, true);
+    let mut drag = vec![];
+    for k in 1..6 {
+        drag.push(ph.hover(&mut b, p1 + egui::vec2(40.0 * k as f32, 25.0 * k as f32)));
+    }
+    assert!(drag.contains(&Dragging), "the window follows: {drag:?}");
+    let up = ph.button(&mut b, p1 + egui::vec2(200.0, 125.0), false);
+    let after = ph.frame(&mut b, vec![]);
+    assert!(
+        up == Ending || after == Ending,
+        "the release ends it: {up:?} {after:?}"
+    );
+    assert!(!b.app.selection.is_empty(), "the window selected something");
+}
+
 /// The reference index (`Model::dependents`): what it costs to build from
 /// scratch, its memory, a change that touches it (an element in and out),
 /// a copy of the model, and every wall's dependents looked up through it

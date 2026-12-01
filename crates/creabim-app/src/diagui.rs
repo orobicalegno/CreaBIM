@@ -242,6 +242,9 @@ impl CreaBimApp {
         if let Some(m) = &self.plan.modal {
             return format!("{:?}", m.mode);
         }
+        if let Some((m, _)) = &self.plan.armed {
+            return format!("{m:?}");
+        }
         if self.plan.grip.is_some() || self.handle_drag.is_some() {
             return "Drag".into();
         }
@@ -262,13 +265,17 @@ impl CreaBimApp {
 
     /// What the app is doing now, for the frame's record.
     pub(super) fn diag_doing(&self) -> crate::diag::Doing {
+        // a move armed from a button only waits for a view to start in: it
+        // is waiting, not following (it was counted as following in
+        // format 2)
         let following = self.plan.modal.as_ref().is_some_and(|m| m.freezes_snaps())
             || self.plan.grip.is_some()
             || self.handle_drag.is_some()
-            || self.plan.has_input();
+            || self.plan.follows_input();
         crate::diag::Doing {
             command: self.diag_command(),
             active: following
+                || self.plan.armed.is_some()
                 || self.plan.modal.is_some()
                 || self.cmd.running.is_some()
                 || self.plan.tool != Tool::Select

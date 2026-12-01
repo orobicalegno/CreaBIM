@@ -1,9 +1,31 @@
 # Formati dei rapporti di diagnostica
 
-Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: 2`.
+Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: N` (2 dal 1/12, 3 dal 2/12/2026).
 I rapporti senza quella riga sono di formato 1 (anteprime da 3d42c70 a
 0df182a, cioè quelli in [rapporti-utente/](rapporti-utente/)). Restano
 validi: questa pagina dice come confrontarli.
+
+## Cosa è cambiato nel formato 3 (2/12/2026)
+
+Solo la fase di alcuni fotogrammi:
+- **Sposta (o Ruota, Scala, Duplica) scelto da un pulsante, in attesa che
+  il puntatore entri in una vista** (lo stato `armed`): nel formato 2
+  risultava "trascinamento" (comando Select, 0 selezionati); ora è
+  **comando in attesa**, col nome del comando. Nelle prove dell'utente del
+  1/12 erano 110 e 142 fotogrammi (circa 2,5 s), che abbassavano gli FPS
+  del trascinamento nel riepilogo (44,8 invece di 43,7; 32,1 invece di
+  28,0).
+- **Una selezione a finestra mentre si trascina** ora è trascinamento
+  (comando Select): qualcosa segue il mouse.
+
+Tutto il resto, colonne comprese, è come nel formato 2. Per confrontare un
+rapporto di formato 2 col formato 3: `python3
+prove/analisi-rapporti/trascinamento_di_sposta.py rapporto.txt` dà il
+trascinamento del solo Sposta in tutti e due, contando come il formato 3.
+Il test `bench_tests::the_diagnostics_give_every_command_its_phases`
+controlla le fasi di Sposta (dal pulsante, con e senza selezione), Ruota,
+disegno di un muro, trascinamento di una maniglia, Duplica e selezione a
+finestra.
 
 ## Cosa è cambiato nel formato 2
 

@@ -91,7 +91,8 @@ pub struct Doing {
     pub active: bool,
     /// Something follows the pointer: Move and the other edits once their
     /// base point is given, a grip or handle dragged, a line or wall being
-    /// drawn after its first point.
+    /// drawn after its first point, a window selection being dragged. Not
+    /// a move armed from a button, which waits for a view.
     pub following: bool,
     /// Object snaps (OSNAP) on.
     pub osnap: bool,
@@ -912,11 +913,13 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
     o
 }
 
-/// The report's format: 2 since 1/12/2026 (phases, drag FPS from frames
-/// over time, OSNAP, selection and command per frame, the right column
-/// measured as a difference); 1 before. What changed is in
+/// The report's format: 3 since 2/12/2026 (a move armed from a button,
+/// waiting for a view, is "command waiting", not dragging; a window
+/// selection being dragged is dragging); 2 from 1/12/2026 (phases, drag
+/// FPS from frames over time, OSNAP, selection and command per frame, the
+/// right column measured as a difference); 1 before. What changed is in
 /// docs/prestazioni/diagnostica-formati.md.
-pub const REPORT_FORMAT: u32 = 2;
+pub const REPORT_FORMAT: u32 = 3;
 
 /// The civil date (year, month, day) of a count of days since 1/1/1970
 /// (Howard Hinnant's algorithm).
