@@ -19,8 +19,43 @@ const NAV_W: f32 = 420.0;
 const NAV_H: f32 = 34.0;
 
 thread_local! {
-    static LEFT_CACHE: std::cell::RefCell<Option<(String, Value)>> =
+    static LEFT_CACHE: std::cell::RefCell<Option<LeftCache>> =
         const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times the left column's tree was built (tests).
+    static LEFT_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The left column's tree as last built, and what it was built from.
+struct LeftCache {
+    /// The project, how its elements were listed, and the app's own part
+    /// (selection, active view, folded, theme, profile).
+    key: (creabim_core::document::DocId, u64, String),
+    /// The model's revision it was last checked at.
+    revision: u64,
+    /// The marks it shows: numbered by place, a move can change them
+    /// while the listing stays.
+    marks: Marks,
+    value: Value,
+}
+
+/// The marks the tree shows: the numbered ones, and the objects' types'.
+#[derive(PartialEq)]
+struct Marks {
+    numbered: std::collections::HashMap<ElementId, String>,
+    types: std::collections::HashMap<ElementId, String>,
+}
+
+impl Marks {
+    fn of(model: &creabim_core::Model) -> Self {
+        Marks {
+            numbered: creabim_core::marks::marks(model),
+            types: creabim_core::marks::object_marks(model),
+        }
+    }
 }
 
 pub(super) struct Shell {
@@ -4615,37 +4650,76 @@ impl CreaBimApp {
         ]
     }
 
+    /// The left column's tree, built again only when what it shows can
+    /// have changed (W-1): the elements listed (in or out, renamed, of
+    /// another class or type: [`creabim_core::Model::listing_revision`]),
+    /// their marks, the selection, the active view and the column's own
+    /// settings. A move, a drag, a new height leave it as it was, unless
+    /// a mark numbered by place changes with them.
     fn left_state(&self) -> Value {
-        let key = format!(
-            "{}|{:?}|{:?}|{}|{}|{:?}",
-            self.doc.model().revision(),
-            self.selection,
-            self.active_view,
-            self.shell.settings.left_folded,
-            self.theme(),
-            self.profiles.current,
+        let model = self.doc.model();
+        let key = (
+            self.doc.id(),
+            model.listing_revision(),
+            format!(
+                "{:?}|{:?}|{}|{}|{:?}",
+                self.selection,
+                self.active_view,
+                self.shell.settings.left_folded,
+                self.theme(),
+                self.profiles.current,
+            ),
         );
-        LEFT_CACHE.with(|c| {
-            if let Some((k, v)) = c.borrow().as_ref() {
-                // the tree holds still through a drag: the model changes
-                // each frame, its names and rows don't (5 ms a frame)
-                if *k == key || self.dragging() {
-                    return v.clone();
+        let v = LEFT_CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            if let Some(l) = c.as_mut().filter(|l| l.key == key) {
+                if l.revision == model.revision() {
+                    return l.value.clone();
                 }
+                // the same listing: only the marks numbered by place can
+                // have changed
+                let marks = Marks::of(model);
+                if marks == l.marks {
+                    l.revision = model.revision();
+                    return l.value.clone();
+                }
+                l.marks = marks;
+                #[cfg(test)]
+                LEFT_BUILT.with(|b| b.set(b.get() + 1));
+                l.value = self.left_state_now(&l.marks);
+                l.revision = model.revision();
+                return l.value.clone();
             }
-            let v = self.left_state_now();
-            *c.borrow_mut() = Some((key, v.clone()));
-            v
-        })
+            let marks = Marks::of(model);
+            #[cfg(test)]
+            LEFT_BUILT.with(|b| b.set(b.get() + 1));
+            let value = self.left_state_now(&marks);
+            *c = Some(LeftCache {
+                key,
+                revision: model.revision(),
+                marks,
+                value: value.clone(),
+            });
+            value
+        });
+        // in tests, what was kept is what building it again gives (benches
+        // turn the check off, as the reference index's)
+        #[cfg(test)]
+        if creabim_core::model::verifying_index() {
+            let fresh = self.left_state_now(&Marks::of(model));
+            assert!(v == fresh, "the left column kept is out of date");
+        }
+        v
     }
 
-    fn left_state_now(&self) -> Value {
+    fn left_state_now(&self, marks: &Marks) -> Value {
         let model = self.doc.model();
-        // the search finds elements by their marks (D01, W05) too
-        let marks = creabim_core::marks::marks(model);
+        // the search finds elements by their marks (D01, W05) too; objects
+        // share their type's mark, the types numbered once, not once per
+        // object row (W-1: 25 ms of the 28 with 10,000 lines)
         let mark = |e: &Element| match &e.kind {
-            ElementKind::Object(_) => creabim_core::marks::mark_of(model, e.id),
-            _ => marks.get(&e.id).cloned(),
+            ElementKind::Object(_) => creabim_core::marks::object_mark_among(&marks.types, e),
+            _ => marks.numbered.get(&e.id).cloned(),
         };
         let row = |e: &Element, opens: bool| {
             json!({
@@ -5958,6 +6032,215 @@ mod tests {
             .textures_delta
             .clear();
         assert_eq!(scale, Some((crate::modal::Mode::Scale, false)));
+    }
+
+    /// Every row's mark, by id, as the left column shows it.
+    fn row_marks(left: &Value) -> std::collections::HashMap<String, Value> {
+        left["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g["rows"].as_array().unwrap())
+            .map(|r| (r["id"].as_str().unwrap().to_string(), r["mark"].clone()))
+            .collect()
+    }
+
+    /// W-1: the left column is built again only when what it shows can
+    /// have changed, and is then always what building it from scratch
+    /// gives (`left_state` checks that itself in tests, on every call):
+    /// moves of drafting lines, walls and slabs leave it; a mark numbered
+    /// by place that a move changes, a name, a level's height, a door
+    /// made a window, an element in or out, undo, redo, the selection,
+    /// the active view and another project each build it again.
+    #[test]
+    fn the_left_column_is_built_again_exactly_when_what_it_shows_changes() {
+        use creabim_core::{
+            marks::{MarkClass, MarkOrder, MarkRules},
+            DetailItem, DetailKind, DraftShape, OpeningKind, Transaction,
+        };
+        let mut app = crate::app::test_app();
+        let built = || LEFT_BUILT.with(|b| b.get());
+        // what changed it: (step, built again?)
+        let mut seen: Vec<(&str, bool)> = vec![];
+        let mut look = |app: &CreaBimApp, step: &'static str| {
+            let n = built();
+            let left = app.left_state();
+            assert_eq!(app.left_state(), left, "{step}: asked again, the same");
+            seen.push((step, built() > n));
+            left
+        };
+        look(&app, "start");
+        look(&app, "nothing changed");
+        let m = app.doc.model().clone();
+        let walls: Vec<_> = m
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .cloned()
+            .collect();
+        let plan = crate::app::diagui::first_plan(&m).expect("a plan");
+        let line = Element::new(
+            "Line",
+            ElementKind::Detail(DetailItem::new(
+                plan,
+                DetailKind::draft(DraftShape::Line),
+                vec![DVec2::ZERO, DVec2::new(1.0, 0.0)],
+            )),
+        );
+        app.doc
+            .commit(Transaction::new("Line").insert(line.clone()))
+            .unwrap();
+        look(&app, "a line added");
+        let shift = |e: &Element, d: DVec2| {
+            let mut e = e.clone();
+            match &mut e.kind {
+                ElementKind::Wall(w) => {
+                    w.start += d;
+                    w.end += d;
+                }
+                ElementKind::Detail(x) => x.points.iter_mut().for_each(|p| *p += d),
+                _ => unreachable!(),
+            }
+            e
+        };
+        let now = |app: &CreaBimApp, id| app.doc.model().get(id).unwrap().clone();
+        let l = now(&app, line.id);
+        app.doc
+            .commit(Transaction::new("Move").replace(l.clone(), shift(&l, DVec2::new(3.0, 1.0))))
+            .unwrap();
+        look(&app, "the line moved");
+        let w = now(&app, walls[0].id);
+        app.doc
+            .commit(Transaction::new("Move").replace(w.clone(), shift(&w, DVec2::new(0.5, 0.0))))
+            .unwrap();
+        look(&app, "a wall moved, marks by model order");
+        // walls numbered clockwise: a wall moved across the plan takes
+        // another number
+        let mut rules = MarkRules::default();
+        for r in &mut rules.rules {
+            if r.class == MarkClass::Wall {
+                r.auto = true;
+                r.order = MarkOrder::Clockwise;
+            }
+        }
+        let tx = creabim_core::marks::set_rules(app.doc.model(), rules);
+        app.doc.commit(tx).unwrap();
+        let before = row_marks(&look(&app, "walls numbered clockwise"));
+        let w = now(&app, walls[0].id);
+        let far = DVec2::new(-60.0, -60.0);
+        app.doc
+            .commit(Transaction::new("Move").replace(w.clone(), shift(&w, far)))
+            .unwrap();
+        let after = row_marks(&look(&app, "a wall moved, marks clockwise"));
+        assert_ne!(before, after, "the move renumbered the walls");
+        let w = now(&app, walls[1].id);
+        let mut renamed = w.clone();
+        renamed.name.push_str(" (renamed)");
+        app.doc
+            .commit(Transaction::new("Rename").replace(w, renamed))
+            .unwrap();
+        look(&app, "a wall renamed");
+        let (lid, _) = app
+            .doc
+            .model()
+            .levels()
+            .next()
+            .map(|(e, l)| (e.id, l.clone()))
+            .unwrap();
+        let mut lv = now(&app, lid);
+        if let ElementKind::Level(l) = &mut lv.kind {
+            l.elevation += 0.25;
+        }
+        app.doc
+            .commit(Transaction::new("Level").replace(now(&app, lid), lv))
+            .unwrap();
+        look(&app, "a level raised");
+        let door = app
+            .doc
+            .model()
+            .iter()
+            .find(|e| matches!(&e.kind, ElementKind::Opening(o) if o.kind == OpeningKind::Door))
+            .unwrap()
+            .clone();
+        let mut window = door.clone();
+        if let ElementKind::Opening(o) = &mut window.kind {
+            o.kind = OpeningKind::Window;
+        }
+        app.doc
+            .commit(Transaction::new("Window").replace(door, window))
+            .unwrap();
+        look(&app, "a door made a window");
+        app.doc
+            .commit(Transaction::new("Delete").remove_cascade(app.doc.model(), line.id))
+            .unwrap();
+        look(&app, "the line deleted");
+        assert!(app.doc.undo());
+        look(&app, "undo");
+        assert!(app.doc.redo());
+        look(&app, "redo");
+        app.selection.extend([walls[2].id], false);
+        look(&app, "a wall selected");
+        let other = app
+            .doc
+            .model()
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::View(_)) && Some(e.id) != app.active_view)
+            .map(|e| e.id);
+        app.active_view = other;
+        look(&app, "a view opened");
+        app.load_model(app.doc.model().clone());
+        look(&app, "the same project opened again");
+        // two projects just read, both never changed (revisions 0)
+        let read = |m: creabim_core::Model| {
+            serde_json::from_str::<creabim_core::Model>(&m.to_json()).unwrap()
+        };
+        let a = read(creabim_core::sample::sample_house());
+        let b = read(creabim_core::sample::furnished_house());
+        assert_eq!((a.listing_revision(), b.listing_revision()), (0, 0));
+        app.active_view = None;
+        app.selection.clear();
+        app.doc = creabim_core::Document::from_model(a);
+        look(&app, "a project read");
+        app.doc = creabim_core::Document::from_model(b);
+        look(&app, "another project read");
+        let want = [
+            ("start", true),
+            ("nothing changed", false),
+            ("a line added", true),
+            ("the line moved", false),
+            ("a wall moved, marks by model order", false),
+            ("walls numbered clockwise", true),
+            ("a wall moved, marks clockwise", true),
+            ("a wall renamed", true),
+            ("a level raised", true),
+            ("a door made a window", true),
+            ("the line deleted", true),
+            ("undo", true),
+            ("redo", true),
+            ("a wall selected", true),
+            ("a view opened", true),
+            ("the same project opened again", true),
+            ("a project read", true),
+            ("another project read", true),
+        ];
+        assert_eq!(seen, want);
+    }
+
+    /// W-1: every row's mark is the element's own, objects their type's.
+    #[test]
+    fn every_row_shows_its_elements_mark() {
+        let mut app = crate::app::test_app();
+        app.load_model(creabim_core::sample::furnished_house());
+        let model = app.doc.model();
+        let marks = row_marks(&app.left_state());
+        let mut objects = 0;
+        for e in model.iter() {
+            if let Some(m) = marks.get(&e.id.0.to_string()) {
+                let want = creabim_core::marks::mark_of(model, e.id);
+                assert_eq!(*m, serde_json::json!(want), "{}", e.name);
+                objects += usize::from(matches!(e.kind, ElementKind::Object(_)));
+            }
+        }
+        assert!(objects > 0, "the furnished house has objects listed");
     }
 
     #[test]

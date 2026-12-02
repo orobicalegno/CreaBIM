@@ -30,6 +30,10 @@ pub struct Model {
     /// one, leaves it (MU23), so sheets don't redraw their views for them.
     #[serde(skip)]
     drawn: u64,
+    /// The revision of the last change to how elements are listed (see
+    /// [`Model::listing_revision`]).
+    #[serde(skip)]
+    listed: u64,
 }
 
 /// Who refers to each element: for every element referred to, the
@@ -140,6 +144,50 @@ fn refs_of(e: &Element) -> Vec<ElementId> {
     v
 }
 
+/// Is `b` listed as `a` was: the same name, mark, type, class and
+/// numbering class, in a kind whose other fields only place or shape it?
+/// What orders or names other elements (levels, views, sheets, crop
+/// boxes, numbering rules, types, materials, assemblies, styles…) never
+/// is. The marks numbered by place are not looked at: lists check those
+/// apart ([`Model::listing_revision`]).
+pub fn listed_alike(a: &Element, b: &Element) -> bool {
+    use ElementKind as K;
+    a.name == b.name
+        && a.mark == b.mark
+        && a.of_type == b.of_type
+        && std::mem::discriminant(&a.kind) == std::mem::discriminant(&b.kind)
+        && a.ifc_class() == b.ifc_class()
+        && crate::marks::MarkClass::of(&a.kind) == crate::marks::MarkClass::of(&b.kind)
+        && matches!(
+            b.kind,
+            K::Grid(_)
+                | K::Wall(_)
+                | K::Slab(_)
+                | K::Opening(_)
+                | K::FreeMesh(_)
+                | K::Dimension(_)
+                | K::Tag(_)
+                | K::Sketch(_)
+                | K::Note(_)
+                | K::Cut(_)
+                | K::Guide(_)
+                | K::Column(_)
+                | K::Beam(_)
+                | K::Roof(_)
+                | K::Stair(_)
+                | K::Railing(_)
+                | K::Shaft(_)
+                | K::Object(_)
+                | K::Footing(_)
+                | K::Part(_)
+                | K::Room(_)
+                | K::RoomSeparator(_)
+                | K::Ceiling(_)
+                | K::Detail(_)
+                | K::Symbol(_)
+        )
+}
+
 /// The next revision handed out, to any model.
 static NEXT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -194,6 +242,18 @@ impl Model {
         if drawn {
             self.drawn = self.revision;
         }
+    }
+
+    /// As [`Model::revision`], but left by a change that only places or
+    /// shapes an element (see [`listed_alike`]): an element in or out,
+    /// renamed, marked, typed, of another class, and any change to an
+    /// element that orders or names others (a level, a view, a sheet, a
+    /// crop box, the numbering rules, a type…) moves it. Lists of the
+    /// elements (the browser's tree) key on it, with the marks numbered
+    /// by place (which a move can change) checked apart. 0 is a model
+    /// never changed through these methods.
+    pub fn listing_revision(&self) -> u64 {
+        self.listed
     }
 
     pub fn len(&self) -> usize {
@@ -259,6 +319,7 @@ impl Model {
         self.index = Arc::new(RefIndex::of(&self.elements));
         self.refs_changed();
         self.bump(true);
+        self.listed = self.revision;
         self.verify_index("retain");
     }
 
@@ -409,6 +470,7 @@ impl Model {
         }
         self.refs_changed();
         self.bump(drawn);
+        self.listed = self.revision;
         Ok(())
     }
 
@@ -429,6 +491,7 @@ impl Model {
         }
         self.refs_changed();
         self.bump(drawn);
+        self.listed = self.revision;
         Ok(e)
     }
 
@@ -453,6 +516,9 @@ impl Model {
             self.refs_changed();
         }
         self.bump(drawn);
+        if !listed_alike(&old, self.elements.get(&id).expect("just put")) {
+            self.listed = self.revision;
+        }
         Ok(old)
     }
 
@@ -804,5 +870,72 @@ mod index_tests {
             .or_default()
             .push(ElementId::new());
         assert!(m.check_index().is_err(), "a dependent that is not there");
+    }
+}
+
+#[cfg(test)]
+mod listing_tests {
+    use super::*;
+    use crate::{Document, Transaction};
+
+    /// W-1: moving or reshaping an element leaves how elements are listed;
+    /// a new name, a new mark, another class, a level's height, an element
+    /// in or out each move the listing revision, and so does undoing them.
+    #[test]
+    fn the_listing_revision_moves_only_for_what_lists_show() {
+        let mut doc = Document::from_model(crate::sample::sample_house());
+        let listed = |d: &Document| d.model().listing_revision();
+        let first = |d: &Document, f: &dyn Fn(&ElementKind) -> bool| {
+            d.model().iter().find(|e| f(&e.kind)).unwrap().clone()
+        };
+        let wall = first(&doc, &|k| matches!(k, ElementKind::Wall(_)));
+        let change = |doc: &mut Document, e: &Element, f: &dyn Fn(&mut Element)| {
+            let mut n = e.clone();
+            f(&mut n);
+            doc.commit(Transaction::new("Change").replace(e.clone(), n))
+                .unwrap();
+            let r = doc.model().revision();
+            (doc.model().get(e.id).unwrap().clone(), r)
+        };
+        let l0 = listed(&doc);
+        let (wall, r) = change(&mut doc, &wall, &|e| {
+            if let ElementKind::Wall(w) = &mut e.kind {
+                w.start.x += 1.0;
+                w.end.x += 1.0;
+                w.height += 0.5;
+            }
+        });
+        assert_ne!(r, l0, "the model changed");
+        assert_eq!(
+            listed(&doc),
+            l0,
+            "a wall moved and raised: listed as it was"
+        );
+        let (wall, _) = change(&mut doc, &wall, &|e| e.name.push('!'));
+        let l1 = listed(&doc);
+        assert_ne!(l1, l0, "renamed");
+        let (wall, _) = change(&mut doc, &wall, &|e| e.mark = Some("X1".into()));
+        let l2 = listed(&doc);
+        assert_ne!(l2, l1, "marked");
+        let (_, _) = change(&mut doc, &wall, &|e| {
+            if let ElementKind::Wall(w) = &mut e.kind {
+                w.curtain = Some(Default::default());
+            }
+        });
+        let l3 = listed(&doc);
+        assert_ne!(l3, l2, "a curtain wall now: another class");
+        let level = first(&doc, &|k| matches!(k, ElementKind::Level(_)));
+        change(&mut doc, &level, &|e| {
+            if let ElementKind::Level(l) = &mut e.kind {
+                l.elevation += 0.1;
+            }
+        });
+        let l4 = listed(&doc);
+        assert_ne!(l4, l3, "a level raised: levels are listed by height");
+        assert!(doc.undo());
+        assert_ne!(listed(&doc), l4, "undone");
+        let e = Element::new("Mark numbering", ElementKind::MarkRules(Default::default()));
+        doc.commit(Transaction::new("Add").insert(e)).unwrap();
+        assert_ne!(listed(&doc), l4, "an element in");
     }
 }
