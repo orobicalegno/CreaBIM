@@ -56,6 +56,21 @@ distribuito non ha mai avuto quel controllo.
 | Progetto grande, tutto il piano (3.250) | 6.744 → 42 ms | 15,3 → 8,5 s |
 | Linee, solai e coperture, muri semplici | invariata (0,2–2,5 ms) | invariato entro il rumore |
 
+## Collaudo dell'utente (2/12/2026, Windows, anteprima c31149e)
+
+Rapporti `rapporti-utente/20261202-*-p2p4-*` (formato 3), trascinamento di
+Sposta col mouse in movimento:
+
+| 640 linee | 30/11 | 1/12 (P-1) | 2/12 (P-2, P-4) |
+|---|---|---|---|
+| OSNAP spento: latenza interna mediana / FPS reali | 46,6 ms / 20,6 | 21,7 ms / 43,7 | 16,6 ms / 56,3 |
+| OSNAP acceso: latenza interna mediana / FPS reali | 60,3 ms / 16,1 | 34,8 ms / 27,4 | 18,5 ms / 52,2 |
+
+Per fotogramma (spento / acceso): vista 2D 5,5 / 7,2 ms (ricerca snap
+0,5 / 1,4), pianta ricostruita 5,1, menu e barre 2,4 / 2,6 (colonna di
+sinistra 1,7 / 1,9), modifica 1,7 / 1,4, colonna di destra 0,3 / 0,4,
+esclusione snap 0,05. La prova con i muri non è ancora arrivata.
+
 ## Cosa resta, misurato
 
 - **Pianta ricostruita a ogni fotogramma** (B-6, P-7): nel progetto grande
