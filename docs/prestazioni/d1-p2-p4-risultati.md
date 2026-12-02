@@ -69,7 +69,32 @@ Sposta col mouse in movimento:
 Per fotogramma (spento / acceso): vista 2D 5,5 / 7,2 ms (ricerca snap
 0,5 / 1,4), pianta ricostruita 5,1, menu e barre 2,4 / 2,6 (colonna di
 sinistra 1,7 / 1,9), modifica 1,7 / 1,4, colonna di destra 0,3 / 0,4,
-esclusione snap 0,05. La prova con i muri non è ancora arrivata.
+esclusione snap 0,05.
+
+Tutte le prove del 2/12, isolando il trascinamento di Sposta a selezione
+costante (`prove/analisi-rapporti/trascinamento_a_selezione_costante.py`,
+uscita in `misure-grezze/10-trascinamento-a-selezione-costante-rapporti-utente.txt`):
+
+| Prova | Selezionati | Latenza interna (mediana / p95) | FPS reali | Interfaccia | Vista 2D | Pianta ricostruita | Modifica | Colonna destra | Menu e barre (sinistra) |
+|---|---|---|---|---|---|---|---|---|---|
+| 640 linee, OSNAP spento | 640 | 16,7 / 18,4 ms | 56,1 | 14,5 | 5,5 | 5,1 | 1,7 | 0,3 | 2,4 (1,7) |
+| 640 linee, OSNAP acceso | 640 | 18,6 / 20,6 ms | 51,8 | 16,5 | 7,3 | 5,1 | 1,4 | 0,4 | 2,7 (1,9) |
+| Muri con porte e finestre, spento | 188 | 26,4 / 28,1 ms | 36,8 | 24,7 | 1,8 | 15,8 | 0,2 | 1,5 | 4,7 (3,9) |
+| Muri con porte e finestre, acceso | 188 | 26,8 / 28,5 ms | 36,1 | 25,0 | 2,5 | 15,7 | 0,2 | 1,6 | 4,4 (3,7) |
+| Casa + 10.000 linee, spento | 10.188 | 173,2 / 184,6 ms | 5,7 | 168,6 | 36,9 | 101,5 | 24,8 | 3,0 | 25,7 (24,7) |
+| Casa + 10.000 linee, acceso | 10.188 | 181,7 / 197,1 ms | 5,5 | 176,6 | 44,5 | 101,9 | 29,2 | 3,2 | 28,7 (27,7) |
+
+Note:
+- Con 10.188 elementi il riepilogo del rapporto dava 7,9 FPS: contava anche
+  fotogrammi in cui la selezione stava cambiando. A selezione costante sono
+  5,7 FPS, coerenti con 173 ms per fotogramma.
+- I muri: colonna di destra da 10,4 (1/12) a 1,5 ms (P-4); restano la
+  pianta ricostruita (15,8 ms) e la colonna di sinistra (3,9 ms).
+- In ogni prova quasi tutti i fotogrammi senza input hanno cambiato il
+  modello (135 su 138, 188 su 190, 86 su 89, 80 su 80, 9 su 9, 4 su 5):
+  è il ciclo continuo col mouse fermo (P-3).
+- L'eseguibile delle prove (commit `72133f9`) è il commit di unione della
+  PR di `c31149e` col ramo base: stesso albero di file, `git diff` vuoto.
 
 ## Cosa resta, misurato
 
