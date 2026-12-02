@@ -1,9 +1,101 @@
 # Formati dei rapporti di diagnostica
 
-Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: N` (2 dal 1/12, 3 dal 2/12/2026).
+Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: N` (2 dal 1/12, 3 dal 2/12, 4 dal 3/12/2026).
 I rapporti senza quella riga sono di formato 1 (anteprime da 3d42c70 a
 0df182a, cioè quelli in [rapporti-utente/](rapporti-utente/)). Restano
 validi: questa pagina dice come confrontarli.
+
+## Cosa è cambiato nel formato 4 (3/12/2026): i pannelli web
+
+Tutto ciò che c'era nel formato 3 resta, con gli stessi nomi e lo
+stesso calcolo. Si aggiungono:
+
+1. **Tre blocchi nuovi**, prima della tabella dei fotogrammi.
+   - **[Pannelli web: menu, barre, finestre].** "Menu e barre"
+     (`web_panels`) diviso in parti, ognuna col tempo e col tempo CPU del
+     thread di Volumen. Attesa = tempo meno CPU: è il tempo passato ad
+     aspettare WebView2 (Windows) o WebKitGTK (Linux), o il sistema.
+     | Parte | Cosa misura |
+     |---|---|
+     | `web: pump` | eventi delle pagine elaborati da Volumen: solo Linux (GTK), su Windows nulla |
+     | `web: messages` | ricezione e gestione dei messaggi delle pagine |
+     | `web: menu build` | costruzione del contenuto di menu e finestre |
+     | `web: serialize` | scrittura in testo JSON e confronto con l'ultimo inviato |
+     | `web: send` | invio dei contenuti e degli script alle pagine |
+     | `web: move` | un pannello spostato, stessa misura |
+     | `web: resize` | un pannello che cambia misura |
+     | `web: show` | chiusura di un popup (svuotarne la pagina; lo spostamento è in `move`/`resize`) |
+     | `web: focus` | focus dato a un pannello o restituito alle viste |
+     Poi:
+     - il **resto non diviso in parti** (Menu e barre meno le parti, la
+       barra in alto e la colonna di sinistra);
+     - i **conteggi**:
+       - messaggi ricevuti per tipo (`size`, `tip`, `popup`, `act`…);
+       - contenuti inviati per pannello;
+       - **contenuti non inviati perché identici** all'ultimo inviato;
+       - script;
+       - pannelli spostati e ridimensionati, e richieste con posizione e
+         misura già in uso;
+       - **misure chieste dalle pagine uguali a quella in uso**;
+       - focus;
+     - i fotogrammi con un **popup aperto, per tipo**: menu della barra,
+       menu contestuale, colonna ripiegata, tavolozza, finestra di
+       dialogo, aiuto rapido, altri menu. Anche i **suggerimenti**
+       (tooltip) delle pagine. Per ognuno, "Menu e barre" per fotogramma.
+   - **[Cause dei fotogrammi].** Chi ha chiesto ogni fotogramma, dalle
+     richieste che egui registra (file e riga di ogni chiamata), e se
+     almeno una era **immediata**:
+     - input sulla finestra di Volumen;
+     - messaggio di una pagina;
+     - richiesta immediata di Volumen, di egui o del pannello della
+       diagnostica;
+     - seconda passata di egui (il fotogramma in più che egui fa sempre
+       dopo una richiesta immediata);
+     - richiesta ritardata (un timer: salvataggio automatico, pannello
+       della diagnostica, attesa di un suggerimento, su Linux il ciclo
+       GTK).
+
+     egui non dice quale richiesta fosse quella immediata. Le chiamate
+     viste chiedere solo fotogrammi ritardati non vengono contate come
+     immediate. L'elenco delle richieste per file e riga resta nel
+     rapporto, per controllo.
+   - **[Latenza misurata nelle pagine].** Solo con la diagnostica accesa,
+     le pagine misurano sul loro orologio due cose:
+     - **locale**: dall'input ricevuto dalla pagina (mouse, tastiera,
+       rotellina) al suo fotogramma successivo;
+     - **andata e ritorno**: da un messaggio a Volumen al fotogramma
+       della pagina dopo la risposta (un contenuto nuovo; per `size`, il
+       ridimensionamento della pagina).
+
+     Non misurano: i messaggi senza risposta propria (`tip`, `focus`,
+     `ready`) e le risposte arrivate dopo oltre 3 s. La luce sul
+     monitor arriva dopo questi tempi. Le misure viaggiano in un
+     messaggio `diag` circa una volta al secondo, che non chiede
+     fotogrammi.
+   - **Verifica del tempo CPU** su quel computer: 5 ms di calcolo e 5 ms
+     di attesa, misurati. Su Linux il tempo CPU del thread è esatto. Su
+     Windows è stimato dai cicli del thread (`QueryThreadCycleTime`)
+     tarati sull'orologio del processore: se la verifica non torna, CPU
+     e attesa delle parti non sono affidabili, mentre i tempi sì.
+2. **Due colonne in fondo** alla tabella dei fotogrammi:
+   - `causa`: per esempio `input+pagina web:webui.rs:245`, oppure
+     `ritardata+…`;
+   - `latenze_pagina_ms`: per esempio `locale 12.0 popup 133.0`.
+
+   Le prime 14 colonne sono quelle del formato 3: gli script esistenti le
+   leggono come prima.
+
+**Costo.** Con la diagnostica spenta, ogni chiamata nuova fa una lettura
+atomica e niente altro. Le pagine non misurano nulla finché Volumen non
+dice loro che la diagnostica è accesa. Le misure del costo sono in
+`bench_tests::bench_diagnostics_per_call` e in
+[misure-grezze/diagnostica-formato-4-costo.txt](misure-grezze/diagnostica-formato-4-costo.txt).
+
+**Strumento:** `python3 prove/analisi-rapporti/pannelli_web.py
+rapporto.txt` legge i rapporti dal formato 1 al 4. Per tutti dà "Menu e
+barre" con e senza input e le raffiche di fotogrammi senza input. Per il
+formato 4 aggiunge parti, conteggi, cause e latenze, rifatti dalla
+tabella dei fotogrammi.
 
 ## Cosa è cambiato nel formato 3 (2/12/2026)
 

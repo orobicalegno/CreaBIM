@@ -34,6 +34,33 @@ Il pannello mostra in alto lo stato:
   da fare. È normale: non è lentezza;
 - **Working** = Volumen sta lavorando (stai muovendo qualcosa).
 
+## Le prove dei menu (diagnostica di formato 4, 3 dicembre 2026)
+
+Servono a capire dove va il tempo quando si usano menu, finestre e
+suggerimenti. Il rapporto ora divide "Menu e barre" in parti (messaggi,
+costruzione, testo, invio, spostamento, ridimensionamento, chiusura,
+focus) e dice perché è partito ogni fotogramma. Le pagine stesse
+misurano quanto tempo passa da un tuo gesto al loro aggiornamento.
+
+Il menu **non cambia** con questa versione: misuriamo e basta.
+
+Per ogni prova: Help › Performance diagnostics, poi **Record 30 s**, poi
+la sequenza, poi aspetta la fine dei 30 secondi (o **Stop and save**).
+Una prova per registrazione, sulla **Starter house** (pulsante nel
+pannello). Il pannello della diagnostica può restare aperto.
+
+| Prova | Sequenza |
+|---|---|
+| **MB, barra dei menu** | Clic su **File**. Senza cliccare, scorri piano col mouse sui nomi dei menu fino a **Help** e torna indietro, fermandoti un attimo su ciascuno. Poi apri **View** e scendi sulle voci con la freccia ›, così da aprire alcuni sottomenu (Render, Camera, Ground grid). Esc per chiudere. Ripeti fino alla fine dei 30 s |
+| **MC, menu contestuale** | Nella pianta **tieni premuto il tasto destro** per mezzo secondo e lascialo (il clic destro breve ripete l'ultimo comando): si apre il menu. Scorri sulle voci, poi Esc. Ripeti 5-6 volte, anche nella vista 3D |
+| **MT, suggerimenti** | Fermati col mouse un secondo su un pulsante dopo l'altro della barra degli strumenti in alto, poi su alcune righe della colonna di sinistra. Non cliccare |
+| **MF, finestre e tavolozza** | **File › New project…** apre la finestra "New project": guardala, poi **Esc** o **Cancel** (non crea nulla). **View › Command palette** (in fondo al menu; oppure Ctrl+K) apre la tavolozza dei comandi: scrivi `move`, poi cancella con Backspace, poi Esc. Ripeti 3-4 volte |
+
+Scrivi accanto a ogni rapporto la lettera della prova, e se qualcosa ti è
+sembrato lento: per esempio un menu che si apre in ritardo, un
+sottomenu che tarda, l'evidenziazione di una voce che segue il mouse a
+scatti.
+
 ## Le prove dopo P-3, W-1, W-2 e W-3 (2 dicembre 2026)
 
 Le stesse sei prove del collaudo precedente (L640, muri, casa + 10.000
