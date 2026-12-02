@@ -43,6 +43,32 @@ pub struct LiveEdit {
     step: Option<StepId>,
     /// Nothing else follows: a wall end dragged free of its joins.
     free: bool,
+    /// What the last update was asked to show (and whether free), in
+    /// which project, and the model's revision just after it showed it: asked the same again with
+    /// the model as it left it, the preview is already what it would make
+    /// (P-3: it was taken back and made again every frame, the mouse
+    /// still, the model a new revision each time, and the app drew again
+    /// for it, round and round).
+    shown: Option<(DocId, u64, bool, Vec<Element>)>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests turn off keeping what is shown (P-3), to compare with it on.
+    pub static ALWAYS_UPDATE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Is what is shown kept when asked again (always, except in tests that
+/// compare with it off)?
+fn keeps_shown() -> bool {
+    #[cfg(test)]
+    {
+        !ALWAYS_UPDATE.with(|a| a.get())
+    }
+    #[cfg(not(test))]
+    {
+        true
+    }
 }
 
 impl LiveEdit {
@@ -53,6 +79,7 @@ impl LiveEdit {
             doc: None,
             step: None,
             free: false,
+            shown: None,
         }
     }
 
@@ -87,6 +114,20 @@ impl LiveEdit {
             ));
         }
         self.doc = Some(doc.id());
+        // asked to show what it shows, nothing else having changed: the
+        // same preview would be made again
+        if keeps_shown()
+            && self.shown.as_ref().is_some_and(|(d, rev, free, asked)| {
+                *d == doc.id()
+                    && *free == self.free
+                    && *rev == doc.model().revision()
+                    && (self.step.is_none() || self.step == doc.last_step_id())
+                    && *asked == changed
+            })
+        {
+            return Ok(());
+        }
+        let asked = changed.clone();
         if !self.cancel(doc) {
             return Err(ModelError::Invalid(
                 first,
@@ -120,11 +161,11 @@ impl LiveEdit {
         for (o, n) in follow {
             tx = tx.replace(o, n);
         }
-        if tx.ops.is_empty() {
-            return Ok(());
+        if !tx.ops.is_empty() {
+            doc.commit(tx)?;
+            self.step = doc.last_step_id();
         }
-        doc.commit(tx)?;
-        self.step = doc.last_step_id();
+        self.shown = Some((doc.id(), doc.model().revision(), self.free, asked));
         Ok(())
     }
 
@@ -133,6 +174,7 @@ impl LiveEdit {
     /// last step any more (taken back, or something came after it): then
     /// nothing is touched.
     pub fn cancel(&mut self, doc: &mut Document) -> bool {
+        self.shown = None;
         let Some(step) = self.step.take() else {
             return true;
         };
@@ -385,6 +427,10 @@ struct CopyPreview {
     moves: Vec<bool>,
     /// The project and the step of the copies shown, while they show.
     step: Option<(DocId, StepId)>,
+    /// What the copies shown were made for (the edit's own figures), in
+    /// which project, and the model's revision just after: asked the same
+    /// again with the model as they left it, they stay (P-3).
+    shown: Option<(DocId, u64, String)>,
 }
 
 impl CopyPreview {
@@ -422,10 +468,24 @@ impl CopyPreview {
             copies,
             moves,
             step: None,
+            shown: None,
         })
     }
 
-    fn update(&mut self, doc: &mut Document, f: &Change) -> Result<(), String> {
+    /// Show the copies changed by `f`; `key` says what `f` does (the
+    /// edit's own figures), so that asked the same again, nothing else
+    /// having changed, the copies shown stay as they are.
+    fn update(&mut self, doc: &mut Document, key: String, f: &Change) -> Result<(), String> {
+        if keeps_shown()
+            && self
+                .step
+                .is_some_and(|(d, s)| d == doc.id() && doc.last_step_id() == Some(s))
+            && self.shown.as_ref().is_some_and(|(d, rev, k)| {
+                *d == doc.id() && *rev == doc.model().revision() && *k == key
+            })
+        {
+            return Ok(());
+        }
         if !self.cancel(doc) {
             return Err("the copies shown were taken back meanwhile".into());
         }
@@ -440,11 +500,13 @@ impl CopyPreview {
         }
         doc.commit(tx).map_err(|e| e.to_string())?;
         self.step = doc.last_step_id().map(|s| (doc.id(), s));
+        self.shown = Some((doc.id(), doc.model().revision(), key));
         Ok(())
     }
 
     /// Its own copies taken away, only while they are the last step.
     fn cancel(&mut self, doc: &mut Document) -> bool {
+        self.shown = None;
         match self.step.take() {
             None => true,
             Some((d, s)) => d == doc.id() && doc.discard_step(s),
@@ -453,6 +515,7 @@ impl CopyPreview {
 
     /// The copies shown stay, placed: true when there were some.
     fn keep(&mut self) -> bool {
+        self.shown = None;
         self.step.take().is_some()
     }
 }
@@ -2092,7 +2155,9 @@ impl Modal {
     fn apply(&mut self, doc: &mut Document, t: &Xform) -> Result<(), String> {
         if let (true, Some(c), Xform::Move(d)) = (self.copy, &mut self.copies, t) {
             let d = *d;
-            return c.update(doc, &|m, e| transform::transformed(m, e, &Xform::Move(d)));
+            return c.update(doc, format!("move {d:?}"), &|m, e| {
+                transform::transformed(m, e, &Xform::Move(d))
+            });
         }
         let originals = self.edit.originals().to_vec();
         if let (Some(vs), ElementKind::FreeMesh(m)) = (&self.verts, &originals[0].kind) {
@@ -2170,11 +2235,12 @@ impl Modal {
         self.edit.update(doc, changed).map_err(|e| e.to_string())
     }
 
-    /// Show every element (or its copy) changed by `f`.
-    fn apply_with(&mut self, doc: &mut Document, f: &Change) -> Result<(), String> {
+    /// Show every element (or its copy) changed by `f`; `key` says what
+    /// `f` does (for copies kept while it does the same).
+    fn apply_with(&mut self, doc: &mut Document, key: String, f: &Change) -> Result<(), String> {
         if self.copy {
             if let Some(c) = &mut self.copies {
-                return c.update(doc, f);
+                return c.update(doc, key, f);
             }
         }
         let originals = self.edit.originals().to_vec();
@@ -2249,7 +2315,9 @@ impl Modal {
         } else {
             self.target = Some(base + d);
             let n = d.normalize().cross(w).normalize();
-            if let Err(e) = self.apply_with(doc, &|m, e| transform::mirrored(m, e, base, n)) {
+            if let Err(e) = self.apply_with(doc, format!("mirror {base:?} {n:?}"), &|m, e| {
+                transform::mirrored(m, e, base, n)
+            }) {
                 self.shown = format!("Can't mirror that: {e}");
             } else {
                 let what = match (&self.copies, self.copy) {
@@ -2312,8 +2380,9 @@ impl Modal {
                 "{}: move the pointer to the side to offset to",
                 self.edit.label()
             );
-        } else if let Err(e) = self.apply_with(doc, &|_, e| creabim_core::offset::offset(e, by, w))
-        {
+        } else if let Err(e) = self.apply_with(doc, format!("offset {by:?} {w:?}"), &|_, e| {
+            creabim_core::offset::offset(e, by, w)
+        }) {
             self.shown = format!("Can't offset that far: {e}");
         } else {
             let what = match (&self.copies, self.copy) {
@@ -2789,6 +2858,78 @@ mod tests {
         assert_eq!(doc.last_step_id(), a_step, "move A's step stays");
     }
 
+    /// P-3: asked again for what it shows, a live edit keeps it only while
+    /// nothing else has touched the project: taken back, or with another
+    /// step on top, the same request fails as any other would (and
+    /// touches nothing); left alone, it is kept, the model as it was.
+    #[test]
+    fn a_live_edit_asked_the_same_again_keeps_it_only_if_nothing_else_changed() {
+        let (mut doc, w) = wall_doc();
+        let ask = || vec![shifted(&w, 1.0)];
+        // left alone: kept, no new step, no new revision
+        let mut edit = LiveEdit::new("Move Wall", vec![w.clone()]);
+        edit.update(&mut doc, ask()).unwrap();
+        let (rev, step) = (doc.model().revision(), doc.last_step_id());
+        edit.update(&mut doc, ask()).unwrap();
+        assert_eq!(doc.model().revision(), rev, "kept as it is");
+        assert_eq!(doc.last_step_id(), step);
+        // taken back by something else
+        assert!(doc.undo());
+        let undone = doc.model().clone();
+        assert!(
+            edit.update(&mut doc, ask()).is_err(),
+            "taken back meanwhile"
+        );
+        assert_eq!(doc.model(), &undone, "nothing touched");
+        // shown again, then another step on top of it
+        let mut edit = LiveEdit::new("Move Wall", vec![w.clone()]);
+        edit.update(&mut doc, ask()).unwrap();
+        let other = doc.model().iter().find(|e| e.id != w.id).unwrap().clone();
+        let mut renamed = other.clone();
+        renamed.name.push_str(" (renamed)");
+        doc.commit(Transaction::new("Rename").replace(other, renamed))
+            .unwrap();
+        let after = doc.model().clone();
+        assert!(edit.update(&mut doc, ask()).is_err(), "a step on top");
+        assert_eq!(doc.model(), &after, "the other step stays");
+        assert_eq!(doc.undo_label(), Some("Rename"));
+        // taken back and given back (Redo): shown again as asked
+        let (mut doc, w) = wall_doc();
+        let ask = || vec![shifted(&w, 1.0)];
+        let before = doc.model().clone();
+        let mut edit = LiveEdit::new("Move Wall", vec![w.clone()]);
+        edit.update(&mut doc, ask()).unwrap();
+        let shown = doc.model().clone();
+        assert!(doc.undo() && doc.redo());
+        edit.update(&mut doc, ask()).unwrap();
+        assert_eq!(doc.model(), &shown, "as asked");
+        assert!(edit.cancel(&mut doc));
+        assert_eq!(doc.model(), &before, "taken back, the project as it was");
+        // asked the same but free of its joins now: the joined walls
+        // stay where they were
+        let mut edit = LiveEdit::new("Move Wall", vec![w.clone()]);
+        edit.update(&mut doc, ask()).unwrap();
+        let joined = doc.model().clone();
+        assert!(
+            joined
+                .iter()
+                .filter(|e| before.get(e.id) != Some(*e))
+                .count()
+                > 1,
+            "the walls joined to it follow"
+        );
+        edit.free = true;
+        edit.update(&mut doc, ask()).unwrap();
+        assert_eq!(
+            doc.model()
+                .iter()
+                .filter(|e| before.get(e.id) != Some(*e))
+                .count(),
+            1,
+            "free, it alone moves"
+        );
+    }
+
     /// V-10: a live edit belongs to the project it began in: in another
     /// one, a copy with the same elements, it changes nothing.
     #[test]
@@ -2837,14 +2978,14 @@ mod tests {
             transform::transformed(m, e, &Xform::Move(DVec3::new(0.0, 3.0, 0.0)))
         };
         let mut first = CopyPreview::new(&doc, std::slice::from_ref(&w)).unwrap();
-        first.update(&mut doc, &f).unwrap();
+        first.update(&mut doc, "3 m".into(), &f).unwrap();
         assert!(first.keep(), "the first copy left behind");
         let after = doc.model().clone();
         let step = doc.last_step_id();
         let mut next = CopyPreview::new(&doc, std::slice::from_ref(&w)).unwrap();
-        next.update(&mut doc, &f).unwrap();
+        next.update(&mut doc, "3 m".into(), &f).unwrap();
         assert!(doc.undo(), "its copies taken back by something else");
-        assert!(next.update(&mut doc, &f).is_err());
+        assert!(next.update(&mut doc, "3 m".into(), &f).is_err());
         next.cancel(&mut doc);
         assert_eq!(doc.model(), &after, "the copy left behind stays");
         assert_eq!(doc.last_step_id(), step);

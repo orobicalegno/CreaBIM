@@ -35,6 +35,8 @@ struct Cost {
     /// does every frame (from 2/12/2026; part of `ui`).
     panels: f64,
     verts: usize,
+    /// The frame asked for the next one at once (not later, nor never).
+    repaint_now: bool,
 }
 
 struct Bench {
@@ -107,6 +109,18 @@ impl Bench {
     }
 
     fn frame(&mut self, events: Vec<egui::Event>) -> Cost {
+        self.frame_inner(events)
+    }
+
+    /// A frame where the modifiers held (Shift, Ctrl…) become `modifiers`
+    /// (and stay so until changed again).
+    fn frame_with(&mut self, events: Vec<egui::Event>, modifiers: egui::Modifiers) -> Cost {
+        let mut all = vec![egui::Event::ModifiersChanged(modifiers)];
+        all.extend(events);
+        self.frame_inner(all)
+    }
+
+    fn frame_inner(&mut self, events: Vec<egui::Event>) -> Cost {
         self.t += 1.0 / 60.0;
         let mut raw = egui::RawInput {
             screen_rect: Some(self.rect),
@@ -178,12 +192,17 @@ impl Bench {
             })
             .sum();
         out.textures_delta.clear();
+        let repaint_now = out
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .is_some_and(|v| v.repaint_delay.is_zero());
         Cost {
             ui,
             tess,
             right,
             panels,
             verts,
+            repaint_now,
         }
     }
 
@@ -1368,6 +1387,7 @@ fn bench_3d_scene() {
                     right: 0.0,
                     panels: 0.0,
                     verts: 0,
+                    repaint_now: false,
                 });
             }
             reps.push(r);
@@ -1764,8 +1784,6 @@ fn benches_do_what_they_say() {
     bench_move("verifica: Sposta 20 polilinee", b, &ids, false);
 }
 
-/// The BIM benches check what they measure (see [`bim_scenarios`]; the
-/// large project with 2 copies), in three parts that run side by side.
 /// The mouse-still and typed-length bench checks the typed length moves
 /// the preview exactly (in ordinary test runs).
 #[test]
@@ -1776,6 +1794,8 @@ fn still_bench_does_what_it_says() {
     bench_still("verifica: 20 linee", b, &ids, true);
 }
 
+/// The BIM benches check what they measure (see [`bim_scenarios`]; the
+/// large project with 2 copies), in three parts that run side by side.
 #[test]
 fn bim_benches_do_what_they_say_1() {
     CHECK_ONLY.with(|c| c.set(true));
@@ -1895,4 +1915,475 @@ fn bench_diagnostics_per_call() {
         );
     }
     crate::diag::set_enabled(false);
+}
+
+/// P-3: what an edit shows, step by step, the mouse still between the
+/// steps, and the same with every preview made again each frame (as
+/// before P-3): the two must not differ in anything.
+mod still_preview {
+    use super::*;
+    use crate::commands::Command;
+
+    /// What a step leaves: the model, the undo and redo stacks' sizes, the
+    /// edit's move and whether it copies.
+    #[derive(Debug, PartialEq)]
+    struct Seen {
+        step: String,
+        model: Vec<String>,
+        undo: usize,
+        redo: usize,
+        delta: Option<DVec3>,
+        copy: Option<bool>,
+    }
+
+    /// The model with each element as JSON, the ids of the elements not
+    /// in `base` (copies: their ids are new every time) named by their
+    /// order, so that two runs from the same project compare.
+    fn canon(m: &creabim_core::Model, base: &creabim_core::Model) -> Vec<String> {
+        let new: Vec<String> = m
+            .iter()
+            .filter(|e| base.get(e.id).is_none())
+            .map(|e| e.id.0.to_string())
+            .collect();
+        m.iter()
+            .map(|e| {
+                let mut j = serde_json::to_string(e).unwrap();
+                for (k, id) in new.iter().enumerate() {
+                    j = j.replace(id, &format!("new-{k}"));
+                }
+                j
+            })
+            .collect()
+    }
+
+    thread_local! {
+        /// The project every run starts from (the same ids each time).
+        static HOUSE: (creabim_core::Model, Vec<ElementId>) = {
+            let mut b = Bench::new(creabim_core::starter::starter_house());
+            let ids = add_lines(&mut b.app, 20);
+            (b.app.doc.model().clone(), ids)
+        };
+    }
+
+    /// The starter house, 20 lines, one wall's end point (unselected) to
+    /// snap to; the lines and the south wall selected (its joined walls
+    /// follow it, its door and window go with it). The same project, ids
+    /// and all, every time in a thread.
+    fn house() -> (Bench, Vec<ElementId>, DVec2) {
+        let (model, mut ids) = HOUSE.with(|h| h.clone());
+        let mut b = Bench::new(model);
+        let m = b.app.doc.model();
+        let wall = |n: &str| m.iter().find(|e| e.name == n).unwrap().id;
+        let south = wall("GF South");
+        let corner = match &m.get(wall("GF North")).unwrap().kind {
+            ElementKind::Wall(w) => w.start,
+            _ => unreachable!(),
+        };
+        ids.push(south);
+        let hosted: Vec<_> = m
+            .iter()
+            .filter(|e| matches!(&e.kind, ElementKind::Opening(o) if o.host == south))
+            .map(|e| e.id)
+            .collect();
+        assert!(!hosted.is_empty(), "the south wall has its openings");
+        ids.extend(hosted);
+        b.select(&ids);
+        (b, ids, corner)
+    }
+
+    fn shift() -> egui::Modifiers {
+        egui::Modifiers {
+            shift: true,
+            ..Default::default()
+        }
+    }
+
+    fn ctrl() -> egui::Modifiers {
+        egui::Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        }
+    }
+
+    fn text(t: &str) -> egui::Event {
+        egui::Event::Text(t.into())
+    }
+
+    /// Frames with nothing new until the app asks for no more (egui draws
+    /// one more after a change; zoom glides a little; what shows fades
+    /// in): how many of them changed the model, if any did.
+    /// At most `most` frames (made again every frame it never rests).
+    fn rest(b: &mut Bench, most: usize) -> Option<usize> {
+        let mut changed = 0;
+        for _ in 0..most {
+            let r = b.app.doc.model().revision();
+            let c = b.frame(vec![]);
+            changed += usize::from(b.app.doc.model().revision() != r);
+            if !c.repaint_now {
+                break;
+            }
+        }
+        (changed > 0).then_some(changed)
+    }
+
+    /// The app, at rest, stays so: three more frames with nothing new
+    /// ask for none.
+    fn settled(b: &mut Bench) -> bool {
+        (0..3).all(|_| {
+            let r = b.app.doc.model().revision();
+            !b.frame(vec![]).repaint_now && b.app.doc.model().revision() == r
+        })
+    }
+
+    /// Move driven by everything that changes its preview without the
+    /// pointer moving, each step followed by frames with nothing new;
+    /// what every step leaves, the steps after which frames with nothing
+    /// new changed the model, and those after which the app did not come
+    /// to rest (asking for frame after frame).
+    fn moved(always: bool) -> (Vec<Seen>, Vec<String>, Vec<String>) {
+        crate::modal::ALWAYS_UPDATE.with(|a| a.set(always));
+        let (mut b, _, corner) = house();
+        let base_model = b.app.doc.model().clone();
+        b.app.plan.snap.on = false;
+        let ctx = b.ctx.clone();
+        let mut seen = vec![];
+        let (mut changed, mut repaints) = (vec![], vec![]);
+        let mut step = |b: &mut Bench, name: &str, f: &mut dyn FnMut(&mut Bench)| {
+            f(b);
+            if let Some(n) = rest(b, if always { 3 } else { 30 }) {
+                changed.push(format!("{name} ({n} frames)"));
+            }
+            if !settled(b) {
+                repaints.push(name.to_string());
+            }
+            let m = b.app.plan.modal.as_ref();
+            seen.push(Seen {
+                step: name.into(),
+                model: canon(b.app.doc.model(), &base_model),
+                undo: b.app.doc.undo_steps().len(),
+                redo: b.app.doc.redo_steps().len(),
+                delta: m.map(|m| m.delta()),
+                copy: m.map(|m| m.copy),
+            });
+        };
+        let base = egui::Pos2::new(600.0, 500.0);
+        // near the corner, not on it: only a snap takes the pointer there
+        let near = b.on_screen(corner) + egui::vec2(3.0, 2.0);
+        step(&mut b, "base", &mut |b| {
+            b.app.run_command(&ctx, Command::Move, None);
+            b.click(base);
+        });
+        step(&mut b, "pointer", &mut |b| {
+            b.hover(near);
+        });
+        step(&mut b, "Shift down", &mut |b| {
+            b.frame_with(vec![], shift());
+        });
+        step(&mut b, "Shift up", &mut |b| {
+            b.frame_with(vec![], Default::default());
+        });
+        step(&mut b, "X axis", &mut |b| {
+            b.frame(vec![text("x")]);
+        });
+        step(&mut b, "X axis off", &mut |b| {
+            b.frame(vec![text("x")]);
+        });
+        step(&mut b, "typed 2", &mut |b| {
+            b.frame(vec![text("2")]);
+        });
+        step(&mut b, "typed 2.5m", &mut |b| {
+            b.frame(vec![text(".5m")]);
+        });
+        step(&mut b, "Backspace", &mut |b| {
+            b.frame(vec![key(egui::Key::Backspace)]);
+        });
+        step(&mut b, "Esc clears the typed length", &mut |b| {
+            b.frame(vec![key(egui::Key::Escape)]);
+        });
+        step(&mut b, "OSNAP on", &mut |b| {
+            b.app.plan.snap.on = true;
+            b.frame(vec![]);
+        });
+        step(&mut b, "OSNAP off", &mut |b| {
+            b.app.plan.snap.on = false;
+            b.frame(vec![]);
+        });
+        step(&mut b, "Ctrl: copies", &mut |b| {
+            b.frame_with(vec![], ctrl());
+            b.frame_with(vec![], Default::default());
+        });
+        step(&mut b, "copies, typed 1m", &mut |b| {
+            b.frame(vec![text("1m")]);
+        });
+        step(&mut b, "copies, Esc", &mut |b| {
+            b.frame(vec![key(egui::Key::Escape)]);
+        });
+        step(&mut b, "Ctrl: no copies", &mut |b| {
+            b.frame_with(vec![], ctrl());
+            b.frame_with(vec![], Default::default());
+        });
+        step(&mut b, "zoom", &mut |b| {
+            b.frame(vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, 2.0),
+                modifiers: Default::default(),
+                phase: egui::TouchPhase::Move,
+            }]);
+        });
+        step(&mut b, "pan", &mut |b| {
+            let view = b.app.active_view.unwrap();
+            b.app.plan.cameras.get_mut(&view).unwrap().0 += DVec2::new(0.7, -0.3);
+            b.frame(vec![]);
+        });
+        step(&mut b, "Undo meanwhile", &mut |b| {
+            b.app.run_command(&ctx, Command::Undo, None);
+        });
+        step(&mut b, "Redo meanwhile", &mut |b| {
+            b.app.run_command(&ctx, Command::Redo, None);
+        });
+        step(&mut b, "pointer again", &mut |b| {
+            b.hover(base + egui::vec2(-30.0, 45.0));
+        });
+        step(&mut b, "Esc", &mut |b| {
+            b.frame(vec![key(egui::Key::Escape)]);
+        });
+        step(&mut b, "Esc again", &mut |b| {
+            b.frame(vec![key(egui::Key::Escape)]);
+            b.frame(vec![key(egui::Key::Escape)]);
+        });
+        crate::modal::ALWAYS_UPDATE.with(|a| a.set(false));
+        (seen, changed, repaints)
+    }
+
+    /// With the mouse still Move shows what it showed and asks for no
+    /// new frame; Shift, an axis, a typed length, Backspace, Esc, OSNAP,
+    /// Ctrl's copies, zoom, pan, Undo and Redo meanwhile all change the
+    /// preview exactly as when it was made again every frame; Esc gives
+    /// back the project as it was.
+    #[test]
+    fn a_still_mouse_shows_the_same_and_every_change_shows() {
+        CHECK_ONLY.with(|c| c.set(true));
+        let (want, changed_before, busy_before) = moved(true);
+        let (seen, changed, repaints) = moved(false);
+        assert!(
+            !changed_before.is_empty(),
+            "made again every frame, the model changes with the mouse still: {changed_before:?}"
+        );
+        assert!(
+            !busy_before.is_empty(),
+            "made again every frame, the app never rests: {busy_before:?}"
+        );
+        assert!(
+            changed.is_empty(),
+            "the model changed with nothing new: {changed:?}"
+        );
+        assert!(
+            repaints.is_empty(),
+            "the app does not rest after: {repaints:?}"
+        );
+        assert_eq!(seen.len(), want.len());
+        for (s, w) in seen.iter().zip(&want) {
+            assert!(
+                s == w,
+                "after {:?}: not as made again every frame\n{s:#?}\n{w:#?}",
+                w.step
+            );
+        }
+        let at = |n: &str| seen.iter().position(|s| s.step == n).unwrap();
+        // every change of these shows
+        for (a, b) in [
+            ("pointer", "Shift down"),
+            ("Shift down", "Shift up"),
+            ("Shift up", "X axis"),
+            ("X axis", "X axis off"),
+            ("X axis off", "typed 2"),
+            ("typed 2", "typed 2.5m"),
+            ("typed 2.5m", "Backspace"),
+            ("Backspace", "Esc clears the typed length"),
+            ("Esc clears the typed length", "OSNAP on"),
+            ("OSNAP on", "OSNAP off"),
+            ("OSNAP off", "Ctrl: copies"),
+            ("Ctrl: copies", "copies, typed 1m"),
+            ("copies, typed 1m", "copies, Esc"),
+            ("copies, Esc", "Ctrl: no copies"),
+            // zoom keeps the point under the pointer where it is: the
+            // preview stays; a pan moves it
+            ("zoom", "pan"),
+        ] {
+            assert!(
+                seen[at(a)].model != seen[at(b)].model,
+                "{b} changes the preview"
+            );
+        }
+        let d = seen[at("typed 2.5m")].delta.unwrap();
+        assert!((d.length() - 2.5).abs() < 1e-9, "typed 2.5 m: {d}");
+        let d = seen[at("X axis")].delta.unwrap();
+        assert!(d.y.abs() < 1e-12 && d.x.abs() > 0.0, "X keeps to X: {d}");
+        assert_eq!(seen[at("Ctrl: copies")].copy, Some(true));
+        assert!(
+            seen[at("copies, typed 1m")].model.len() > seen[at("base")].model.len(),
+            "the copies are there"
+        );
+        assert_eq!(
+            seen[at("Esc again")].model,
+            seen[0].model,
+            "Esc gives back the project"
+        );
+        assert_eq!(seen.last().unwrap().delta, None, "the move is over");
+    }
+
+    /// A move placed, then undone and redone: as made again every frame.
+    fn placed(always: bool) -> Vec<Vec<String>> {
+        crate::modal::ALWAYS_UPDATE.with(|a| a.set(always));
+        let (mut b, _, _) = house();
+        let ctx = b.ctx.clone();
+        let before = b.app.doc.model().clone();
+        b.app.run_command(&ctx, Command::Move, None);
+        let base = egui::Pos2::new(600.0, 500.0);
+        b.click(base);
+        let to = base + egui::vec2(80.0, 30.0);
+        b.hover(to);
+        b.frame(vec![]);
+        b.frame(vec![]);
+        b.click(to);
+        b.frame(vec![]);
+        assert!(b.app.plan.modal.is_none(), "placed");
+        let after = b.app.doc.model().clone();
+        assert!(after != before, "it moved");
+        b.app.run_command(&ctx, Command::Undo, None);
+        b.frame(vec![]);
+        let undone = b.app.doc.model().clone();
+        assert_eq!(undone, before, "Undo gives back the project");
+        b.app.run_command(&ctx, Command::Redo, None);
+        b.frame(vec![]);
+        let redone = b.app.doc.model().clone();
+        assert_eq!(redone, after, "Redo the move");
+        crate::modal::ALWAYS_UPDATE.with(|a| a.set(false));
+        [after, undone, redone]
+            .iter()
+            .map(|m| canon(m, &before))
+            .collect()
+    }
+
+    #[test]
+    fn a_placed_move_undoes_and_redoes_as_before() {
+        CHECK_ONLY.with(|c| c.set(true));
+        assert!(placed(false) == placed(true), "as made again every frame");
+    }
+
+    /// Every edit that follows the pointer, with the mouse still: the
+    /// model stays as it is, the app comes to rest, and the preview the
+    /// same as made again every frame. `busy_before`: made again every
+    /// frame (before P-3) it changed the model with the mouse still.
+    /// `asks_anyway`: it asks for frame after frame for a reason of its
+    /// own, not the model (a grip's drag: handles.rs, left as it was).
+    fn still_after(name: &str, busy_before: bool, asks_anyway: bool, start: &dyn Fn(&mut Bench)) {
+        let run = |always: bool| {
+            crate::modal::ALWAYS_UPDATE.with(|a| a.set(always));
+            let (mut b, _, _) = house();
+            let base = b.app.doc.model().clone();
+            start(&mut b);
+            let shown = canon(b.app.doc.model(), &base);
+            let changed = rest(&mut b, 30).unwrap_or(0);
+            let rests = settled(&mut b);
+            crate::modal::ALWAYS_UPDATE.with(|a| a.set(false));
+            (shown, canon(b.app.doc.model(), &base), changed, rests)
+        };
+        let (shown0, still0, changed0, rests0) = run(true);
+        let (shown, still, changed, rests) = run(false);
+        assert_eq!(
+            changed0 > 0,
+            busy_before,
+            "{name}: made again every frame, the model changes"
+        );
+        assert_eq!(
+            !rests0,
+            busy_before || asks_anyway,
+            "{name}: made again every frame, never at rest"
+        );
+        assert!(
+            shown == shown0 && still == still0,
+            "{name}: as made again every frame"
+        );
+        assert!(still == shown, "{name}: still, it shows the same");
+        assert_eq!(changed, 0, "{name}: the model changed with nothing new");
+        assert_eq!(rests, !asks_anyway, "{name}: the app comes to rest");
+    }
+
+    #[test]
+    fn every_edit_that_follows_the_pointer_rests_with_it() {
+        CHECK_ONLY.with(|c| c.set(true));
+        let base = egui::Pos2::new(600.0, 500.0);
+        let wall = |b: &Bench| {
+            b.app
+                .doc
+                .model()
+                .iter()
+                .find(|e| e.name == "GF South")
+                .unwrap()
+                .id
+        };
+        let run = |b: &mut Bench, cmd: Command| {
+            let ctx = b.ctx.clone();
+            b.app.run_command(&ctx, cmd, None);
+        };
+        still_after("Move, copies", true, false, &|b| {
+            run(b, Command::Move);
+            b.click(base);
+            b.frame_with(vec![], ctrl());
+            b.frame_with(vec![], Default::default());
+            b.hover(base + egui::vec2(50.0, 20.0));
+            assert_eq!(b.app.plan.modal.as_ref().map(|m| m.copy), Some(true));
+        });
+        still_after("Rotate", true, false, &|b| {
+            run(b, Command::Rotate);
+            b.click(base);
+            b.click(base + egui::vec2(100.0, 0.0));
+            b.hover(base + egui::vec2(80.0, 60.0));
+        });
+        still_after("Scale", true, false, &|b| {
+            run(b, Command::Scale);
+            b.hover(base);
+            b.hover(base + egui::vec2(5.0, 0.0));
+            b.hover(base + egui::vec2(60.0, 0.0));
+        });
+        still_after("Duplicate", false, false, &|b| {
+            let w = wall(b);
+            b.select(&[w]);
+            run(b, Command::Duplicate);
+            b.hover(base);
+            b.hover(base + egui::vec2(40.0, 10.0));
+            assert!(b.app.plan.modal.as_ref().is_some_and(|m| m.duplicated));
+        });
+        // Mirror leaves copies unless Ctrl says not to
+        still_after("Mirror, copies", true, false, &|b| {
+            run(b, Command::Mirror);
+            b.click(base);
+            b.hover(base + egui::vec2(60.0, 90.0));
+            assert_eq!(b.app.plan.modal.as_ref().map(|m| m.copy), Some(true));
+        });
+        still_after("Mirror, no copies", true, false, &|b| {
+            run(b, Command::Mirror);
+            b.click(base);
+            b.frame_with(vec![], ctrl());
+            b.frame_with(vec![], Default::default());
+            b.hover(base + egui::vec2(60.0, 90.0));
+            assert_eq!(b.app.plan.modal.as_ref().map(|m| m.copy), Some(false));
+        });
+        still_after("grip drag", true, true, &|b| {
+            let w = wall(b);
+            b.select(&[w]);
+            let mid = match &b.app.doc.model().get(w).unwrap().kind {
+                ElementKind::Wall(x) => x.start + (x.end - x.start) * 0.3,
+                _ => unreachable!(),
+            };
+            let at = b.on_screen(mid);
+            b.hover(at);
+            b.button(at, egui::PointerButton::Primary, true);
+            b.hover(at + egui::vec2(20.0, 0.0));
+            b.hover(at + egui::vec2(40.0, 3.0));
+            assert!(b.app.plan.grip.is_some(), "the wall is being dragged");
+        });
+    }
 }
