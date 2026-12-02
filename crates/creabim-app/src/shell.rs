@@ -5,8 +5,9 @@
 use super::*;
 use crate::theme::Theme;
 use crate::ui_model::{self, Item};
-use crate::webui::{Msg, Pane, WebUi};
+use crate::webui::{Msg, Pane, PaneState, WebUi};
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// Height of the top bar (menus, tools and the tool options strip) and the
 /// status bar, in points.
@@ -40,6 +41,22 @@ struct LeftCache {
     /// while the listing stays.
     marks: Marks,
     value: Value,
+    /// `value` written out, for its pane.
+    text: Arc<str>,
+    /// New whenever `value` is made again.
+    version: u64,
+}
+
+impl LeftCache {
+    /// `value` made again: written out once, under a new version.
+    fn made(&mut self, value: Value) {
+        static VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        #[cfg(test)]
+        LEFT_BUILT.with(|b| b.set(b.get() + 1));
+        self.text = Arc::from(value.to_string());
+        self.value = value;
+        self.version = VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// The marks the tree shows: the numbered ones, and the objects' types'.
@@ -4629,24 +4646,24 @@ impl CreaBimApp {
         options
     }
 
-    /// The browser's state, built again only when what it shows changed:
-    /// building its rows (every element, marks and hints) took ~5 ms a
-    /// frame, every frame (MU39: the app felt a tad slower).
     /// The states of the bands drawn by web panes every frame: the top
-    /// band, the left column, the status bar and the 3D view's navigation
-    /// buttons (in that order).
-    pub(crate) fn pane_states(&self, ctx: &egui::Context) -> [Value; 4] {
+    /// band, the left column (kept, see [`CreaBimApp::left_state`]), the
+    /// status bar and the 3D view's navigation buttons (in that order).
+    pub(crate) fn pane_states(&self, ctx: &egui::Context) -> [PaneState; 4] {
         [
             {
                 let _p = crate::app::Perf::new("top_state");
-                self.top_state(ctx)
+                PaneState::Made(self.top_state(ctx))
             },
             {
                 let _p = crate::app::Perf::new("left_state");
-                self.left_state()
+                self.left_cached(|l| PaneState::Kept {
+                    version: l.version,
+                    text: l.text.clone(),
+                })
             },
-            self.status_state(),
-            self.nav_state(),
+            PaneState::Made(self.status_state()),
+            PaneState::Made(self.nav_state()),
         ]
     }
 
@@ -4657,6 +4674,14 @@ impl CreaBimApp {
     /// settings. A move, a drag, a new height leave it as it was, unless
     /// a mark numbered by place changes with them.
     fn left_state(&self) -> Value {
+        self.left_cached(|l| l.value.clone())
+    }
+
+    /// `f` of the left column's tree kept, made again first if what it
+    /// shows changed (see [`CreaBimApp::left_state`]). Whenever it is
+    /// made again it is written out once, with a new version (W-2): the
+    /// pane is sent it only when the version is new and the text too.
+    fn left_cached<R>(&self, f: impl FnOnce(&LeftCache) -> R) -> R {
         let model = self.doc.model();
         let key = (
             self.doc.id(),
@@ -4670,46 +4695,50 @@ impl CreaBimApp {
                 self.profiles.current,
             ),
         );
-        let v = LEFT_CACHE.with(|c| {
+        LEFT_CACHE.with(|c| {
             let mut c = c.borrow_mut();
-            if let Some(l) = c.as_mut().filter(|l| l.key == key) {
-                if l.revision == model.revision() {
-                    return l.value.clone();
-                }
-                // the same listing: only the marks numbered by place can
-                // have changed
-                let marks = Marks::of(model);
-                if marks == l.marks {
+            let kept = c.as_ref().is_some_and(|l| l.key == key);
+            match c.as_mut() {
+                Some(l) if kept && l.revision == model.revision() => {}
+                Some(l) if kept => {
+                    // the same listing: only the marks numbered by place
+                    // can have changed
+                    let marks = Marks::of(model);
+                    if marks != l.marks {
+                        l.marks = marks;
+                        l.made(self.left_state_now(&l.marks));
+                    }
                     l.revision = model.revision();
-                    return l.value.clone();
                 }
-                l.marks = marks;
-                #[cfg(test)]
-                LEFT_BUILT.with(|b| b.set(b.get() + 1));
-                l.value = self.left_state_now(&l.marks);
-                l.revision = model.revision();
-                return l.value.clone();
+                _ => {
+                    let marks = Marks::of(model);
+                    let value = self.left_state_now(&marks);
+                    let mut l = LeftCache {
+                        key,
+                        revision: model.revision(),
+                        marks,
+                        value: Value::Null,
+                        text: Arc::from(""),
+                        version: 0,
+                    };
+                    l.made(value);
+                    *c = Some(l);
+                }
             }
-            let marks = Marks::of(model);
+            let l = c.as_ref().expect("made above");
+            // in tests, what was kept is what building it again gives
+            // (benches turn the check off, as the reference index's)
             #[cfg(test)]
-            LEFT_BUILT.with(|b| b.set(b.get() + 1));
-            let value = self.left_state_now(&marks);
-            *c = Some(LeftCache {
-                key,
-                revision: model.revision(),
-                marks,
-                value: value.clone(),
-            });
-            value
-        });
-        // in tests, what was kept is what building it again gives (benches
-        // turn the check off, as the reference index's)
-        #[cfg(test)]
-        if creabim_core::model::verifying_index() {
-            let fresh = self.left_state_now(&Marks::of(model));
-            assert!(v == fresh, "the left column kept is out of date");
-        }
-        v
+            if creabim_core::model::verifying_index() {
+                let fresh = self.left_state_now(&Marks::of(model));
+                assert!(l.value == fresh, "the left column kept is out of date");
+                assert!(
+                    l.text.as_ref() == fresh.to_string().as_str(),
+                    "its text is out of date"
+                );
+            }
+            f(l)
+        })
     }
 
     fn left_state_now(&self, marks: &Marks) -> Value {
@@ -5692,12 +5721,12 @@ impl CreaBimApp {
         };
         for (pane, rect, state) in states {
             web.place(pane, rect, ppp);
-            web.send(pane, &state);
+            web.send_state(pane, &state);
         }
         match nav {
             Some(rect) => {
                 web.place(Pane::Nav, rect, ppp);
-                web.send(Pane::Nav, &nav_state);
+                web.send_state(Pane::Nav, &nav_state);
             }
             None => web.park(Pane::Nav),
         }
@@ -6223,6 +6252,82 @@ mod tests {
             ("another project read", true),
         ];
         assert_eq!(seen, want);
+    }
+
+    /// W-2: the left pane is sent its tree only when it changed: frames
+    /// with nothing new, or only lines moved, send nothing; a rename and a
+    /// selection send the new tree, exactly as built from scratch.
+    #[test]
+    fn the_left_pane_is_sent_only_what_changed() {
+        use creabim_core::Transaction;
+        let mut app = crate::app::test_app();
+        let ctx = egui::Context::default();
+        let mut sent = crate::webui::Sent::default();
+        let mut frame = |app: &CreaBimApp| {
+            let [_, left, _, _] = app.pane_states(&ctx);
+            sent.update(Pane::Left, &left).map(|t| t.to_string())
+        };
+        let fresh = |app: &CreaBimApp| app.left_state().to_string();
+        assert_eq!(frame(&app), Some(fresh(&app)), "the first frame");
+        assert_eq!(frame(&app), None, "nothing new");
+        let wall = app
+            .doc
+            .model()
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .unwrap()
+            .clone();
+        let mut moved = wall.clone();
+        if let ElementKind::Wall(w) = &mut moved.kind {
+            w.start.x += 0.3;
+            w.end.x += 0.3;
+        }
+        app.doc
+            .commit(Transaction::new("Move").replace(wall, moved.clone()))
+            .unwrap();
+        assert_eq!(frame(&app), None, "a wall moved: the tree is the same");
+        let mut renamed = moved.clone();
+        renamed.name = "Renamed wall".into();
+        app.doc
+            .commit(Transaction::new("Rename").replace(moved, renamed.clone()))
+            .unwrap();
+        let text = frame(&app).expect("renamed: sent");
+        assert!(text.contains("Renamed wall"));
+        assert_eq!(text, fresh(&app));
+        assert_eq!(frame(&app), None, "and once");
+        app.selection.extend([renamed.id], false);
+        assert_eq!(frame(&app), Some(fresh(&app)), "selected: sent");
+        assert!(app.doc.undo());
+        assert_eq!(frame(&app), Some(fresh(&app)), "undone: sent");
+        assert!(!fresh(&app).contains("Renamed wall"));
+        // walls numbered clockwise: a wall moved across the plan changes
+        // only marks, and they are sent
+        let mut rules = creabim_core::marks::MarkRules::default();
+        for r in &mut rules.rules {
+            if r.class == creabim_core::marks::MarkClass::Wall {
+                r.auto = true;
+                r.order = creabim_core::marks::MarkOrder::Clockwise;
+            }
+        }
+        let tx = creabim_core::marks::set_rules(app.doc.model(), rules);
+        app.doc.commit(tx).unwrap();
+        assert_eq!(frame(&app), Some(fresh(&app)), "numbered: sent");
+        let w = app.doc.model().get(renamed.id).unwrap().clone();
+        let mut far = w.clone();
+        if let ElementKind::Wall(x) = &mut far.kind {
+            x.start += DVec2::new(-60.0, -60.0);
+            x.end += DVec2::new(-60.0, -60.0);
+        }
+        let listed = app.doc.model().listing_revision();
+        app.doc
+            .commit(Transaction::new("Move").replace(w, far))
+            .unwrap();
+        assert_eq!(app.doc.model().listing_revision(), listed, "only moved");
+        assert_eq!(
+            frame(&app),
+            Some(fresh(&app)),
+            "renumbered by the move: sent"
+        );
     }
 
     /// W-1: every row's mark is the element's own, objects their type's.

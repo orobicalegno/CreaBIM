@@ -31,15 +31,44 @@ const PANES: usize = 6;
 /// same work the app does every frame.
 #[derive(Default)]
 pub struct Sent {
-    text: [String; PANES],
+    text: [Arc<str>; PANES],
+    /// The version of a kept state last sent (see [`PaneState::Kept`]).
+    version: [Option<u64>; PANES],
+}
+
+/// A pane's state as worked out this frame.
+pub enum PaneState {
+    /// Made this frame: written out and compared with what was sent.
+    Made(Value),
+    /// Kept from an earlier frame, already written out, with a number
+    /// that changes whenever it is made again (W-2): the same number as
+    /// last sent, it is neither written out nor compared again.
+    Kept { version: u64, text: Arc<str> },
 }
 
 impl Sent {
     /// The state to send `pane`, as text, or `None` when it is what was
     /// sent last.
-    pub fn update(&mut self, pane: Pane, state: &Value) -> Option<String> {
-        let text = state.to_string();
+    pub fn update(&mut self, pane: Pane, state: &PaneState) -> Option<Arc<str>> {
         let i = pane as usize;
+        match state {
+            PaneState::Kept { version, .. } if self.version[i] == Some(*version) => None,
+            PaneState::Kept { version, text } => {
+                self.version[i] = Some(*version);
+                self.put(i, text.clone())
+            }
+            PaneState::Made(v) => self.update_value(pane, v),
+        }
+    }
+
+    /// As [`Sent::update`], for a state made this frame.
+    pub fn update_value(&mut self, pane: Pane, state: &Value) -> Option<Arc<str>> {
+        let i = pane as usize;
+        self.version[i] = None;
+        self.put(i, Arc::from(state.to_string()))
+    }
+
+    fn put(&mut self, i: usize, text: Arc<str>) -> Option<Arc<str>> {
         if self.text[i] == text {
             return None;
         }
@@ -50,7 +79,9 @@ impl Sent {
     /// Send `pane` its state next time, whatever it is (after its page
     /// reloads).
     pub fn forget(&mut self, pane: Pane) {
-        self.text[pane as usize].clear();
+        let i = pane as usize;
+        self.text[i] = Arc::from("");
+        self.version[i] = None;
     }
 }
 
@@ -231,7 +262,19 @@ impl WebUi {
 
     /// Send a pane its state, if it changed since last time.
     pub fn send(&mut self, pane: Pane, state: &Value) {
-        let Some(text) = self.sent.update(pane, state) else {
+        let text = self.sent.update_value(pane, state);
+        self.evaluate(pane, text);
+    }
+
+    /// Send a pane its state, made this frame or kept, if it changed
+    /// since last time.
+    pub fn send_state(&mut self, pane: Pane, state: &PaneState) {
+        let text = self.sent.update(pane, state);
+        self.evaluate(pane, text);
+    }
+
+    fn evaluate(&self, pane: Pane, text: Option<Arc<str>>) {
+        let Some(text) = text else {
             return;
         };
         let _ = self
@@ -539,6 +582,51 @@ mod approved_icons {
         assert!(
             between.contains("</div></div>"),
             "the part closes before the buttons"
+        );
+    }
+
+    /// W-2: a kept state is sent when its version is new and its text
+    /// too; the same version is not looked at again (not even its text);
+    /// a state made this frame is compared by its text; after `forget`
+    /// (a page reloaded) the next is sent whatever it is.
+    #[test]
+    fn a_kept_state_is_sent_once_per_version_and_text() {
+        use super::{Pane, PaneState, Sent};
+        let kept = |version, text: &str| PaneState::Kept {
+            version,
+            text: std::sync::Arc::from(text),
+        };
+        let mut sent = Sent::default();
+        let mut send = |s: &PaneState| sent.update(Pane::Left, s).map(|t| t.to_string());
+        assert_eq!(send(&kept(1, "a")).as_deref(), Some("a"), "the first");
+        assert_eq!(send(&kept(1, "a")), None, "the same version");
+        assert_eq!(send(&kept(1, "b")), None, "the same version: not even read");
+        assert_eq!(
+            send(&kept(2, "b")).as_deref(),
+            Some("b"),
+            "made again, new text"
+        );
+        assert_eq!(send(&kept(3, "b")), None, "made again, the same text");
+        let made = PaneState::Made(serde_json::json!({"x": 1}));
+        assert_eq!(send(&made).as_deref(), Some("{\"x\":1}"), "made this frame");
+        assert_eq!(send(&made), None, "made again, the same");
+        assert_eq!(
+            send(&kept(3, "b")).as_deref(),
+            Some("b"),
+            "kept after made: compared"
+        );
+        drop(send);
+        sent.forget(Pane::Left);
+        assert_eq!(
+            sent.update(Pane::Left, &kept(3, "b")).as_deref(),
+            Some("b"),
+            "after a reload, sent again"
+        );
+        // panes are apart
+        assert_eq!(
+            sent.update(Pane::Top, &kept(3, "b")).as_deref(),
+            Some("b"),
+            "another pane"
         );
     }
 }
