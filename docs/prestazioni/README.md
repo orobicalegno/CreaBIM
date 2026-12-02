@@ -118,6 +118,11 @@ Scenari:
   aperture, solai, pilastri, travi, tetti, scale, ringhiere, fondazioni,
   oggetti), rotazione del gruppo misto, progetto grande (casa più 24 copie
   del piano terra) con 1 muro e con tutto il piano spostati;
+- Sposta col mouse fermo, poi una lunghezza digitata col mouse fermo
+  (`bench_move_still_and_typed`): costo di ogni fotogramma senza input e
+  quante volte cambia il modello, e la lunghezza digitata che deve
+  spostare la selezione esattamente (linee, muri con porte e finestre,
+  casa con 10.000 linee);
 - Ruota, Scala, Copia (Duplica);
 - trascinamento di un muro;
 - elastico del muro e della polilinea;
@@ -150,6 +155,10 @@ Regole dei banchi:
   vista 2D e colonna di destra (colonne in più nel CSV); la colonna di
   destra è disegnata accanto alla pianta come nell'app, per cui i totali
   non si confrontano con le misure precedenti senza sottrarla.
+  Dal 2/12/2026 ogni fotogramma del banco fa anche il lavoro dei pannelli
+  web (stati di barra in alto, colonna di sinistra, barra di stato,
+  navigazione, confrontati con l'ultimo invio con la stessa funzione
+  dell'app, `webui::Sent`): colonna `web_panels_ms`, compresa nel totale.
 - **Nessuna soglia di tempo nella CI.** I tempi variano troppo da una
   macchina all'altra: i confronti si fanno prima e dopo, sulla stessa
   macchina.

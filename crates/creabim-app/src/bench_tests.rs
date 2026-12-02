@@ -30,11 +30,17 @@ struct Cost {
     ui: f64,
     tess: f64,
     right: f64,
+    /// The web panes' bands (top, left column, status bar, navigation):
+    /// their states worked out and compared with what was sent, as the app
+    /// does every frame (from 2/12/2026; part of `ui`).
+    panels: f64,
     verts: usize,
 }
 
 struct Bench {
     app: CreaBimApp,
+    /// What the web panes were last sent (see [`Cost::panels`]).
+    sent: crate::webui::Sent,
     ctx: egui::Context,
     t: f64,
     rect: Rect,
@@ -88,6 +94,7 @@ impl Bench {
         ctx.set_pixels_per_point(ppp);
         let mut b = Bench {
             app,
+            sent: Default::default(),
             ctx,
             t: 0.0,
             rect: Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w / ppp, h / ppp)),
@@ -114,6 +121,7 @@ impl Bench {
             .native_pixels_per_point = Some(self.ppp);
         let rect = self.rect;
         let app = &mut self.app;
+        let sent = &mut self.sent;
         let a = Instant::now();
         let diag = crate::diag::enabled();
         if diag {
@@ -121,7 +129,23 @@ impl Bench {
         }
         let revision = app.doc.model().revision();
         let mut right = 0.0;
+        let mut panels = 0.0;
         let mut out = self.ctx.run_ui(raw, |ui| {
+            // the web panes' bands, as the app works them out every frame
+            let w = Instant::now();
+            let states = app.pane_states(ui.ctx());
+            for (pane, state) in [
+                crate::webui::Pane::Top,
+                crate::webui::Pane::Left,
+                crate::webui::Pane::Status,
+                crate::webui::Pane::Nav,
+            ]
+            .into_iter()
+            .zip(&states)
+            {
+                std::hint::black_box(sent.update(pane, state));
+            }
+            panels = w.elapsed().as_secs_f64() * 1000.0;
             // the right column as the app draws it beside the views: tabs,
             // the selection's header with its actions, the tab's content
             let r = Instant::now();
@@ -158,6 +182,7 @@ impl Bench {
             ui,
             tess,
             right,
+            panels,
             verts,
         }
     }
@@ -280,6 +305,7 @@ fn report(r: Report, reps: &[Vec<Cost>]) {
     let tess = all.iter().map(|c| c.tess).sum::<f64>() / all.len() as f64;
     let verts = all.iter().map(|c| c.verts).max().unwrap_or(0);
     let right = quantile(&all.iter().map(|c| c.right).collect::<Vec<_>>(), 0.5);
+    let panels = quantile(&all.iter().map(|c| c.panels).collect::<Vec<_>>(), 0.5);
     // the sections' medians, when the diagnostics recorded the frames
     let sections = crate::diag::summarize(r.frames).sections;
     let sec = |name: &str| {
@@ -296,6 +322,7 @@ fn report(r: Report, reps: &[Vec<Cost>]) {
         ("modifica", sec("edit: model update")),
         ("vista 2D", sec("planview::show")),
         ("colonna destra", right),
+        ("pannelli web", panels),
     ];
     let (w, h, ppp) = screen();
     println!(
@@ -326,7 +353,7 @@ fn report(r: Report, reps: &[Vec<Cost>]) {
             .open(&path)
             .unwrap();
         if new {
-            writeln!(f, "commit,scenario,elements,selected,snaps,screen,frames,p50_ms,p95_ms,p99_ms,max_ms,tess_ms,vertices,snap_exclusion_ms,snap_search_ms,plan_rebuild_ms,edit_ms,plan_view_ms,right_column_ms").unwrap();
+            writeln!(f, "commit,scenario,elements,selected,snaps,screen,frames,p50_ms,p95_ms,p99_ms,max_ms,tess_ms,vertices,snap_exclusion_ms,snap_search_ms,plan_rebuild_ms,edit_ms,plan_view_ms,right_column_ms,web_panels_ms").unwrap();
         }
         writeln!(
             f,
@@ -953,6 +980,113 @@ fn bench_move_bim_scenarios() {
     }
 }
 
+/// Move following the pointer, then the mouse still: what each frame
+/// costs with no input, and how many of them changed the model (none
+/// should: P-3); then a length typed with the mouse still, which must move
+/// the selection exactly that far (the preview follows the keyboard).
+fn bench_still(name: &str, mut b: Bench, ids: &[ElementId], snaps: bool) {
+    let record = !CHECK_ONLY.with(|c| c.get());
+    let _one = record.then(|| crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner()));
+    b.app.plan.snap.on = snaps;
+    b.select(ids);
+    let ctx = b.ctx.clone();
+    b.app
+        .run_command(&ctx, crate::commands::Command::Move, None);
+    let base = egui::Pos2::new(600.0, 500.0);
+    b.click(base);
+    let at = base + egui::vec2(40.0, 25.0);
+    b.hover(at);
+    b.hover(at);
+    assert!(
+        b.app.diag_doing().following,
+        "{name}: the move follows the pointer"
+    );
+    if record {
+        crate::diag::set_enabled(true);
+    }
+    let mut changed = 0usize;
+    let mut frames = 0usize;
+    let reps = measure(&mut b, 40, |b, _| {
+        let r = b.app.doc.model().revision();
+        let c = b.frame(vec![]);
+        frames += 1;
+        changed += usize::from(b.app.doc.model().revision() != r);
+        c
+    });
+    let report_frames = if record {
+        crate::diag::recent(1e9)
+    } else {
+        vec![]
+    };
+    if record {
+        crate::diag::set_enabled(false);
+    }
+    println!(
+        "BENCH-FERMO {name}: col mouse fermo il modello è cambiato in {changed} fotogrammi su {frames}"
+    );
+    // a length typed with the mouse still: the selection goes exactly that
+    // far, along the pointer's direction
+    let before = b.app.doc.model().clone();
+    b.frame(vec![egui::Event::Text("2m".into())]);
+    let m = b.app.plan.modal.as_ref().expect("the move goes on");
+    assert!(
+        (m.delta().length() - 2.0).abs() < 1e-9,
+        "{name}: typed 2 m, moved {}",
+        m.delta().length()
+    );
+    assert!(
+        b.app.doc.model() != &before,
+        "{name}: the typed length moves the preview"
+    );
+    for _ in 0..4 {
+        if b.app.plan.modal.is_none() {
+            break;
+        }
+        b.frame(vec![key(egui::Key::Escape)]);
+        b.frame(vec![]);
+    }
+    report(
+        Report {
+            scenario: &format!("{name}, mouse fermo"),
+            elements: b.elements(),
+            selected: ids.len(),
+            snaps,
+            frames: &report_frames,
+        },
+        &reps,
+    );
+}
+
+/// Move with the mouse still and a length typed: lines in an empty
+/// project, walls with their doors and windows, the starter house with
+/// 10,000 more lines (all of them and the walls selected).
+fn still_scenarios(snaps: bool) {
+    use super::diagui::BimSet;
+    let mut b = Bench::new(empty_project());
+    let ids = add_lines(&mut b.app, 640);
+    bench_still("Sposta 640 linee, progetto vuoto", b, &ids, snaps);
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    let set = bim(&mut b, BimSet::WallsOpenings);
+    bench_still("Muri con porte e finestre", b, &set, snaps);
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    let mut ids = add_lines(&mut b.app, 10000);
+    ids.extend(bim(&mut b, BimSet::WallsOpenings));
+    bench_still(
+        "Casa + 10.000 linee, linee e muri selezionati",
+        b,
+        &ids,
+        snaps,
+    );
+}
+
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_move_still_and_typed() {
+    for snaps in [false, true] {
+        still_scenarios(snaps);
+    }
+}
+
 /// Rotate and Scale with their tools, and copies (Move with copies left
 /// behind) of one wall.
 #[test]
@@ -1232,6 +1366,7 @@ fn bench_3d_scene() {
                     ui: a.elapsed().as_secs_f64() * 1000.0,
                     tess: 0.0,
                     right: 0.0,
+                    panels: 0.0,
                     verts: 0,
                 });
             }
@@ -1631,6 +1766,16 @@ fn benches_do_what_they_say() {
 
 /// The BIM benches check what they measure (see [`bim_scenarios`]; the
 /// large project with 2 copies), in three parts that run side by side.
+/// The mouse-still and typed-length bench checks the typed length moves
+/// the preview exactly (in ordinary test runs).
+#[test]
+fn still_bench_does_what_it_says() {
+    CHECK_ONLY.with(|c| c.set(true));
+    let mut b = Bench::new(empty_project());
+    let ids = add_lines(&mut b.app, 20);
+    bench_still("verifica: 20 linee", b, &ids, true);
+}
+
 #[test]
 fn bim_benches_do_what_they_say_1() {
     CHECK_ONLY.with(|c| c.set(true));

@@ -26,6 +26,34 @@ pub enum Pane {
 
 const PANES: usize = 6;
 
+/// What each pane was last sent: a pane is sent its state only when it
+/// changed. Kept apart from the web views, so the benchmarks measure the
+/// same work the app does every frame.
+#[derive(Default)]
+pub struct Sent {
+    text: [String; PANES],
+}
+
+impl Sent {
+    /// The state to send `pane`, as text, or `None` when it is what was
+    /// sent last.
+    pub fn update(&mut self, pane: Pane, state: &Value) -> Option<String> {
+        let text = state.to_string();
+        let i = pane as usize;
+        if self.text[i] == text {
+            return None;
+        }
+        self.text[i] = text.clone();
+        Some(text)
+    }
+
+    /// Send `pane` its state next time, whatever it is (after its page
+    /// reloads).
+    pub fn forget(&mut self, pane: Pane) {
+        self.text[pane as usize].clear();
+    }
+}
+
 impl Pane {
     /// In the order they are made, which stacks the popup on top.
     const ALL: [Pane; PANES] = [
@@ -61,7 +89,7 @@ pub struct WebUi {
     _context: WebContext,
     inbox: Arc<Mutex<Vec<Msg>>>,
     /// The last state sent to each pane, so unchanged state isn't re-sent.
-    sent: [String; PANES],
+    sent: Sent,
     /// Where each pane is, in points.
     pub rects: [egui::Rect; PANES],
     popup_shown: bool,
@@ -203,15 +231,12 @@ impl WebUi {
 
     /// Send a pane its state, if it changed since last time.
     pub fn send(&mut self, pane: Pane, state: &Value) {
-        let text = state.to_string();
-        let i = pane as usize;
-        if self.sent[i] == text {
+        let Some(text) = self.sent.update(pane, state) else {
             return;
-        }
+        };
         let _ = self
             .view(pane)
             .evaluate_script(&format!("window.CB && CB.state({text})"));
-        self.sent[i] = text;
     }
 
     /// Run a script in a pane's page.
@@ -228,7 +253,7 @@ impl WebUi {
 
     /// Re-send every state next frame (after a page reloads).
     pub fn resend(&mut self, pane: Pane) {
-        self.sent[pane as usize].clear();
+        self.sent.forget(pane);
     }
 
     pub fn show_popup(&mut self, rect: egui::Rect, ppp: f32) {
@@ -245,7 +270,7 @@ impl WebUi {
             let _ = self
                 .view(Pane::Popup)
                 .evaluate_script("window.CB && CB.state({items: []})");
-            self.sent[Pane::Popup as usize].clear();
+            self.sent.forget(Pane::Popup);
         }
     }
 

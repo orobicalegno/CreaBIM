@@ -4597,6 +4597,24 @@ impl CreaBimApp {
     /// The browser's state, built again only when what it shows changed:
     /// building its rows (every element, marks and hints) took ~5 ms a
     /// frame, every frame (MU39: the app felt a tad slower).
+    /// The states of the bands drawn by web panes every frame: the top
+    /// band, the left column, the status bar and the 3D view's navigation
+    /// buttons (in that order).
+    pub(crate) fn pane_states(&self, ctx: &egui::Context) -> [Value; 4] {
+        [
+            {
+                let _p = crate::app::Perf::new("top_state");
+                self.top_state(ctx)
+            },
+            {
+                let _p = crate::app::Perf::new("left_state");
+                self.left_state()
+            },
+            self.status_state(),
+            self.nav_state(),
+        ]
+    }
+
     fn left_state(&self) -> Value {
         let key = format!(
             "{}|{:?}|{:?}|{}|{}|{:?}",
@@ -5498,18 +5516,12 @@ impl CreaBimApp {
                     })
                 })
             });
+        let [top_state, left_state, status_state, nav_state] = self.pane_states(&ctx);
         let states = [
-            (Pane::Top, top, {
-                let _p = crate::app::Perf::new("top_state");
-                self.top_state(&ctx)
-            }),
-            (Pane::Left, left, {
-                let _p = crate::app::Perf::new("left_state");
-                self.left_state()
-            }),
-            (Pane::Status, status, self.status_state()),
+            (Pane::Top, top, top_state),
+            (Pane::Left, left, left_state),
+            (Pane::Status, status, status_state),
         ];
-        let nav_state = self.nav_state();
         // web menus float over the whole window, the web bands included
         let screen = ctx.viewport_rect();
         let popup = self.shell.popup.as_ref().map(|p| {
