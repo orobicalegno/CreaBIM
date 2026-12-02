@@ -203,3 +203,245 @@ in movimento, uno dei temi del piano P-7.
 | Pan (tasto centrale) | sì | 10640 | 0 | 4.36 | 4.52 | ×1.0 | 0.00 → 0.00 | 0.32 → 0.34 |
 | Zoom (rotellina) | sì | 10640 | 0 | 4.03 | 4.47 | ×0.9 | 0.00 → 0.00 | 0.31 → 0.36 |
 | Selezione a finestra | sì | 10640 | 438 | 5.78 | 6.78 | ×0.9 | 0.00 → 0.00 | 0.30 → 0.37 |
+
+## W-1: colonna di sinistra rifatta solo quando cambia ciò che mostra (commit 20c6e80)
+
+**Cause.** Due, scoperte misurando le parti della colonna con una copia
+isolata del codice:
+1. Ogni riga di un oggetto (arredi, impianti) ricalcolava la numerazione
+   dei tipi di tutto il progetto, una volta per riga. Delle 39-59 ms
+   per rifare la colonna con 10.000 linee, 36-55 ms erano questo.
+2. La colonna si rifaceva a ogni revisione del modello, cioè a ogni
+   fotogramma di un trascinamento. Durante il trascinamento di una
+   maniglia invece restava congelata senza condizioni, e le marche
+   numerate per posizione potevano restare vecchie.
+
+**Correzione.**
+1. I tipi si numerano una volta per costruzione
+   (`marks::object_mark_among`).
+2. Il modello tiene una "revisione dell'elenco". Si muove quando entra
+   o esce un elemento, o quando ne cambiano nome, marca, tipo o classe.
+   Si muove anche a ogni modifica di ciò che ordina o nomina altri
+   elementi (livelli, viste, tavole, crop box, regole di numerazione,
+   tipi, materiali, stili). Non si muove per una modifica che solo
+   sposta o forma un elemento, di qualunque tipo.
+3. Le marche numerate per posizione si ricalcolano e si confrontano a
+   ogni revisione (circa 1 ms con 10.000 linee): se cambiano, la colonna
+   si rifà.
+4. Niente più congelamento: la colonna mostra sempre lo stato vero.
+
+**Parti della colonna, prova isolata** (copia del codice, mai nel
+programma; profilo fast):
+
+| Progetto | Prima | Dopo la correzione 1 |
+|---|---|---|
+| Casa | 4,95 ms | 2,88 ms |
+| Casa + 640 linee selezionate | 8,92 ms | 4,29 ms |
+| Casa + 10.000 linee selezionate | 39,3 ms | 5,13 ms |
+| Casa + 10.000 linee, nessuna selezionata | 58,7 ms | 5,99 ms |
+
+**Banchi** (prima = dopo P-3, 3cf1a28; dopo = 20c6e80; dati in
+[misure-grezze/dopo-w1-20c6e80.txt](misure-grezze/dopo-w1-20c6e80.txt)).
+"Pannelli web" comprende la colonna di sinistra.
+
+| Scenario (OSNAP spento) | Pannelli web prima → dopo | Fotogramma prima → dopo |
+|---|---|---|
+| Sposta 1 linea su 10.000 | 37,6 → 2,6 ms | 209 → 168 ms |
+| Sposta 160 linee su 10.000 | 38,0 → 2,7 ms | 211 → 174 ms |
+| Sposta 640 linee su 10.000 | 41,0 → 3,0 ms | 233 → 171 ms |
+| Sposta 1000 linee su 10.000 | 40,9 → 2,9 ms | 226 → 172 ms |
+| Sposta 10.000 linee su 10.000 | 37,9 → 3,4 ms | 246 → 211 ms |
+| Sposta 100 polilinee su 1.000 | 10,4 → 1,9 ms | 51 → 42 ms |
+| Sposta 1 muro (casa) | 6,2 → 1,5 ms | 32,3 → 29,0 ms |
+| Sposta 640 linee, progetto vuoto | 0,25 → 0,35 ms | 7,6 → 5,8 ms |
+
+Con OSNAP acceso i rapporti sono gli stessi (tabella completa sotto).
+Casi peggiorati, da leggere come rumore:
+- Ruota, Scala e trascina un muro: 0,6-1,5 ms in più. Il pannello non
+  cambia (1,0 ms prima e dopo), e la differenza sta in altre sezioni.
+- Mouse fermo: si muove in tutti e due i sensi.
+
+**Test permanenti.**
+- `the_left_column_is_built_again_exactly_when_what_it_shows_changes`:
+  passo per passo, dice quando la colonna si rifà e quando no.
+- In tutti i test `left_state` controlla da sé, a ogni chiamata, che la
+  colonna tenuta sia identica a quella rifatta da zero.
+- `every_row_shows_its_elements_mark`: casa arredata.
+- `the_listing_revision_moves_only_for_what_lists_show`
+  (creabim-core).
+
+**Guasti intenzionali, tutti rilevati:**
+- marche degli oggetti prese dalla tabella sbagliata;
+- revisione dell'elenco mai mossa;
+- nome non confrontato;
+- marche non ricontrollate dopo uno spostamento;
+- livelli trattati come geometria;
+- progetto tolto dalla chiave. Questo all'inizio non veniva colto: ho
+  aggiunto al test due progetti appena letti, che hanno entrambi
+  revisione 0.
+
+### Tabella completa W-1 (3cf1a28 → 20c6e80)
+
+| Scenario | Snap | Elementi | Selezionati | Prima (ms) | Dopo (ms) | Rapporto | Esclusione snap prima → dopo | Colonna destra prima → dopo |
+|---|---|---|---|---|---|---|---|---|
+| Ruota 1 muro | sì | 640 | 1 | 4.83 | 5.41 | ×0.9 | 0.00 → 0.00 | 1.65 → 1.68 |
+| Scala 1 muro | sì | 640 | 1 | 4.40 | 4.97 | ×0.9 | 0.00 → 0.00 | 1.59 → 1.55 |
+| Copia (Duplica) 1 muro | sì | 646 | 1 | 34.34 | 32.45 | ×1.1 | 0.00 → 0.00 | 2.90 → 3.12 |
+| Trascina un muro (maniglia) | sì | 640 | 1 | 5.13 | 6.68 | ×0.8 | 0.00 → 0.00 | 1.60 → 1.64 |
+| Sposta 1 linee, progetto piccolo | no | 92 | 1 | 2.36 | 1.87 | ×1.3 | 0.00 → 0.00 | 0.14 → 0.12 |
+| Sposta 1 linee su 10.000 | no | 10640 | 1 | 208.86 | 168.42 | ×1.2 | 0.12 → 0.13 | 1.02 → 0.96 |
+| Sposta 10 linee, progetto piccolo | no | 101 | 10 | 2.60 | 2.01 | ×1.3 | 0.00 → 0.00 | 0.15 → 0.16 |
+| Sposta 10 linee su 10.000 | no | 10640 | 10 | 207.23 | 169.50 | ×1.2 | 0.12 → 0.13 | 1.02 → 1.01 |
+| Sposta 100 linee, progetto piccolo | no | 191 | 100 | 3.42 | 2.92 | ×1.2 | 0.00 → 0.00 | 0.15 → 0.16 |
+| Sposta 100 linee su 10.000 | no | 10640 | 100 | 210.78 | 168.52 | ×1.3 | 0.13 → 0.14 | 1.09 → 1.05 |
+| Sposta 160 linee, progetto piccolo | no | 251 | 160 | 4.05 | 3.44 | ×1.2 | 0.01 → 0.01 | 0.17 → 0.19 |
+| Sposta 160 linee su 10.000 | no | 10640 | 160 | 210.50 | 173.63 | ×1.2 | 0.13 → 0.15 | 1.10 → 1.12 |
+| Sposta 640 linee, progetto piccolo | no | 731 | 640 | 10.14 | 7.58 | ×1.3 | 0.01 → 0.01 | 0.30 → 0.29 |
+| Sposta 640 linee su 10.000 | no | 10640 | 640 | 232.56 | 170.76 | ×1.4 | 0.15 → 0.16 | 1.25 → 1.18 |
+| Sposta 1000 linee, progetto piccolo | no | 1091 | 1000 | 12.55 | 11.28 | ×1.1 | 0.02 → 0.03 | 0.39 → 0.41 |
+| Sposta 1000 linee su 10.000 | no | 10640 | 1000 | 226.28 | 171.85 | ×1.3 | 0.15 → 0.17 | 1.31 → 1.23 |
+| Sposta 5000 linee, progetto piccolo | no | 5091 | 5000 | 70.72 | 61.84 | ×1.1 | 0.12 → 0.13 | 1.46 → 1.33 |
+| Sposta 5000 linee su 10.000 | no | 10640 | 5000 | 235.28 | 182.95 | ×1.3 | 0.23 → 0.23 | 2.17 → 1.99 |
+| Sposta 10000 linee, progetto piccolo | no | 10091 | 10000 | 173.84 | 164.99 | ×1.1 | 0.25 → 0.27 | 3.09 → 3.07 |
+| Sposta 10000 linee su 10.000 | no | 10640 | 10000 | 245.73 | 210.64 | ×1.2 | 0.30 → 0.32 | 3.44 → 3.35 |
+| Sposta 160 linee, progetto vuoto | no | 164 | 160 | 2.89 | 1.97 | ×1.5 | 0.00 → 0.01 | 0.19 → 0.14 |
+| Sposta 640 linee, progetto vuoto | no | 644 | 640 | 7.61 | 5.78 | ×1.3 | 0.01 → 0.01 | 0.24 → 0.24 |
+| Sposta 1 polilinee su 1.000 | no | 1640 | 1 | 47.48 | 41.17 | ×1.2 | 0.05 → 0.05 | 0.37 → 0.35 |
+| Sposta 100 polilinee su 1.000 | no | 1640 | 100 | 51.03 | 42.44 | ×1.2 | 0.05 → 0.05 | 0.42 → 0.39 |
+| Sposta 1000 polilinee su 1.000 | no | 1640 | 1000 | 52.69 | 44.78 | ×1.2 | 0.07 → 0.07 | 0.56 → 0.54 |
+| Sposta 1 linee, progetto piccolo | sì | 92 | 1 | 2.35 | 1.95 | ×1.2 | 0.00 → 0.00 | 0.12 → 0.12 |
+| Sposta 1 linee su 10.000 | sì | 10640 | 1 | 228.59 | 168.04 | ×1.4 | 0.12 → 0.13 | 1.12 → 1.00 |
+| Sposta 10 linee, progetto piccolo | sì | 101 | 10 | 2.40 | 2.23 | ×1.1 | 0.00 → 0.00 | 0.13 → 0.15 |
+| Sposta 10 linee su 10.000 | sì | 10640 | 10 | 220.24 | 179.85 | ×1.2 | 0.12 → 0.14 | 1.07 → 1.09 |
+| Sposta 100 linee, progetto piccolo | sì | 191 | 100 | 4.23 | 2.86 | ×1.5 | 0.01 → 0.01 | 0.20 → 0.16 |
+| Sposta 100 linee su 10.000 | sì | 10640 | 100 | 217.76 | 173.66 | ×1.3 | 0.13 → 0.15 | 1.10 → 1.13 |
+| Sposta 160 linee, progetto piccolo | sì | 251 | 160 | 4.07 | 3.44 | ×1.2 | 0.01 → 0.01 | 0.17 → 0.17 |
+| Sposta 160 linee su 10.000 | sì | 10640 | 160 | 209.17 | 177.42 | ×1.2 | 0.13 → 0.15 | 1.11 → 1.13 |
+| Sposta 640 linee, progetto piccolo | sì | 731 | 640 | 9.33 | 10.93 | ×0.9 | 0.01 → 0.02 | 0.27 → 0.42 |
+| Sposta 640 linee su 10.000 | sì | 10640 | 640 | 222.08 | 181.62 | ×1.2 | 0.15 → 0.16 | 1.24 → 1.22 |
+| Sposta 1000 linee, progetto piccolo | sì | 1091 | 1000 | 14.40 | 12.04 | ×1.2 | 0.03 → 0.03 | 0.45 → 0.44 |
+| Sposta 1000 linee su 10.000 | sì | 10640 | 1000 | 236.65 | 188.38 | ×1.3 | 0.15 → 0.17 | 1.35 → 1.28 |
+| Sposta 5000 linee, progetto piccolo | sì | 5091 | 5000 | 65.64 | 62.89 | ×1.0 | 0.12 → 0.13 | 1.39 → 1.37 |
+| Sposta 5000 linee su 10.000 | sì | 10640 | 5000 | 226.75 | 182.66 | ×1.2 | 0.21 → 0.23 | 2.17 → 1.96 |
+| Sposta 10000 linee, progetto piccolo | sì | 10091 | 10000 | 163.87 | 168.80 | ×1.0 | 0.25 → 0.28 | 2.95 → 3.13 |
+| Sposta 10000 linee su 10.000 | sì | 10640 | 10000 | 258.48 | 213.64 | ×1.2 | 0.28 → 0.31 | 3.49 → 3.36 |
+| Sposta 160 linee, progetto vuoto | sì | 164 | 160 | 3.66 | 2.97 | ×1.2 | 0.00 → 0.00 | 0.20 → 0.20 |
+| Sposta 640 linee, progetto vuoto | sì | 644 | 640 | 7.87 | 7.32 | ×1.1 | 0.01 → 0.01 | 0.25 → 0.35 |
+| Sposta 1 polilinee su 1.000 | sì | 1640 | 1 | 47.33 | 42.42 | ×1.1 | 0.05 → 0.05 | 0.35 → 0.35 |
+| Sposta 100 polilinee su 1.000 | sì | 1640 | 100 | 50.85 | 42.64 | ×1.2 | 0.05 → 0.06 | 0.42 → 0.40 |
+| Sposta 1000 polilinee su 1.000 | sì | 1640 | 1000 | 54.33 | 44.85 | ×1.2 | 0.07 → 0.07 | 0.57 → 0.56 |
+| Sposta 1 muro | no | 640 | 1 | 32.26 | 29.01 | ×1.1 | 0.01 → 0.01 | 2.81 → 3.03 |
+| Sposta i muri del piano terra | no | 640 | 13 | 33.53 | 30.25 | ×1.1 | 0.02 → 0.02 | 2.96 → 3.11 |
+| Sposta 1 muro | sì | 640 | 1 | 32.50 | 30.84 | ×1.1 | 0.01 → 0.01 | 2.82 → 3.08 |
+| Sposta i muri del piano terra | sì | 640 | 13 | 32.09 | 32.30 | ×1.0 | 0.02 → 0.02 | 2.85 → 3.28 |
+| Sposta 640 linee, progetto vuoto, mouse fermo | no | 644 | 640 | 2.50 | 2.21 | ×1.1 | 0.01 → 0.01 | 0.24 → 0.24 |
+| Muri con porte e finestre, mouse fermo | no | 640 | 35 | 4.49 | 3.99 | ×1.1 | 0.01 → 0.01 | 1.70 → 1.57 |
+| Casa + 10.000 linee, linee e muri selezionati, mouse fermo | no | 10640 | 10035 | 19.67 | 18.77 | ×1.0 | 0.30 → 0.29 | 2.94 → 2.92 |
+| Sposta 640 linee, progetto vuoto, mouse fermo | sì | 644 | 640 | 2.28 | 3.01 | ×0.8 | 0.01 → 0.01 | 0.23 → 0.32 |
+| Muri con porte e finestre, mouse fermo | sì | 640 | 35 | 4.78 | 5.24 | ×0.9 | 0.01 → 0.01 | 1.71 → 1.86 |
+| Casa + 10.000 linee, linee e muri selezionati, mouse fermo | sì | 10640 | 10035 | 22.29 | 19.14 | ×1.2 | 0.33 → 0.27 | 3.12 → 2.83 |
+
+## W-2: lo stato della colonna di sinistra non si riscrive né si confronta a vuoto (commit 8f29b9e)
+
+**Causa.** Ogni fotogramma l'albero della colonna veniva copiato dalla
+cache (0,6-2,8 ms), poi scritto in testo JSON (122-216 kB) e confrontato
+col testo già inviato. Questo succedeva anche quando la colonna non era
+cambiata.
+
+**Correzione.** La colonna si scrive in testo una sola volta, quando si
+rifà, e riceve un numero di versione nuovo. Se la versione è quella già
+inviata non si copia, non si scrive e non si confronta nulla. Se è
+nuova si confronta il testo, e lo si invia solo se è cambiato. Gli altri
+pannelli (barra in alto, barra di stato, navigazione) sono piccoli e
+restano come prima. Dopo il ricaricamento di una pagina si dimentica
+anche la versione.
+
+**Banchi** (prima = 20c6e80, dopo = 8f29b9e; dati in
+[misure-grezze/dopo-w2-8f29b9e.txt](misure-grezze/dopo-w2-8f29b9e.txt)):
+
+| Scenario | Pannelli web prima → dopo |
+|---|---|
+| Sposta 1-1000 linee su 10.000 | 2,5-3,1 → 1,0-1,1 ms |
+| Sposta 10.000 linee su 10.000 | 3,5 → 1,6-1,7 ms |
+| Sposta 1 muro, muri del piano terra (casa) | 1,5-1,7 → 0,4 ms |
+| Ruota, Scala, Duplica 1 muro | 1,0-1,4 → 0,3-0,4 ms |
+| Sposta 640 linee, progetto vuoto | 0,8-1,2 → 0,3 ms |
+| Mouse fermo, muri con porte e finestre | 0,95-1,2 → 0,26 ms |
+
+Sul fotogramma intero il beneficio si vede nei progetti piccoli (640
+linee nel progetto vuoto: da 5,8 a 5,0 ms). Con 10.000 linee resta nel
+rumore (±10%), perché lì domina la pianta ricostruita (150-170 ms).
+
+**Test permanenti.**
+- `a_kept_state_is_sent_once_per_version_and_text`;
+- `the_left_pane_is_sent_only_what_changed`;
+- in tutti i test, verifica del testo tenuto contro quello rifatto da
+  zero.
+
+**Guasti intenzionali, tutti rilevati:**
+- versione non rinnovata quando cambiano solo le marche. All'inizio non
+  veniva colto: ho aggiunto il caso al test;
+- testo non riscritto;
+- `forget` che non dimentica la versione;
+- testo di uno stato tenuto non confrontato.
+
+### Tabella completa W-2 (20c6e80 → 8f29b9e)
+
+| Scenario | Snap | Elementi | Selezionati | Prima (ms) | Dopo (ms) | Rapporto | Esclusione snap prima → dopo | Colonna destra prima → dopo |
+|---|---|---|---|---|---|---|---|---|
+| Ruota 1 muro | sì | 640 | 1 | 5.41 | 5.17 | ×1.0 | 0.00 → 0.00 | 1.68 → 2.03 |
+| Scala 1 muro | sì | 640 | 1 | 4.97 | 3.94 | ×1.3 | 0.00 → 0.00 | 1.55 → 1.59 |
+| Copia (Duplica) 1 muro | sì | 646 | 1 | 32.45 | 32.28 | ×1.0 | 0.00 → 0.00 | 3.12 → 3.12 |
+| Trascina un muro (maniglia) | sì | 640 | 1 | 6.68 | 5.73 | ×1.2 | 0.00 → 0.00 | 1.64 → 1.61 |
+| Sposta 1 linee, progetto piccolo | no | 92 | 1 | 1.87 | 1.67 | ×1.1 | 0.00 → 0.00 | 0.12 → 0.12 |
+| Sposta 1 linee su 10.000 | no | 10640 | 1 | 168.42 | 169.84 | ×1.0 | 0.13 → 0.12 | 0.96 → 0.97 |
+| Sposta 10 linee, progetto piccolo | no | 101 | 10 | 2.01 | 1.82 | ×1.1 | 0.00 → 0.00 | 0.16 → 0.14 |
+| Sposta 10 linee su 10.000 | no | 10640 | 10 | 169.50 | 161.81 | ×1.0 | 0.13 → 0.13 | 1.01 → 0.98 |
+| Sposta 100 linee, progetto piccolo | no | 191 | 100 | 2.92 | 2.36 | ×1.2 | 0.00 → 0.01 | 0.16 → 0.15 |
+| Sposta 100 linee su 10.000 | no | 10640 | 100 | 168.52 | 169.34 | ×1.0 | 0.14 → 0.14 | 1.05 → 1.04 |
+| Sposta 160 linee, progetto piccolo | no | 251 | 160 | 3.44 | 2.83 | ×1.2 | 0.01 → 0.01 | 0.19 → 0.16 |
+| Sposta 160 linee su 10.000 | no | 10640 | 160 | 173.63 | 167.56 | ×1.0 | 0.15 → 0.14 | 1.12 → 1.04 |
+| Sposta 640 linee, progetto piccolo | no | 731 | 640 | 7.58 | 6.31 | ×1.2 | 0.01 → 0.01 | 0.29 → 0.27 |
+| Sposta 640 linee su 10.000 | no | 10640 | 640 | 170.76 | 166.22 | ×1.0 | 0.16 → 0.14 | 1.18 → 1.09 |
+| Sposta 1000 linee, progetto piccolo | no | 1091 | 1000 | 11.28 | 9.09 | ×1.2 | 0.03 → 0.02 | 0.41 → 0.35 |
+| Sposta 1000 linee su 10.000 | no | 10640 | 1000 | 171.85 | 170.59 | ×1.0 | 0.17 → 0.15 | 1.23 → 1.19 |
+| Sposta 5000 linee, progetto piccolo | no | 5091 | 5000 | 61.84 | 61.90 | ×1.0 | 0.13 → 0.12 | 1.33 → 1.37 |
+| Sposta 5000 linee su 10.000 | no | 10640 | 5000 | 182.95 | 189.46 | ×1.0 | 0.23 → 0.22 | 1.99 → 2.04 |
+| Sposta 10000 linee, progetto piccolo | no | 10091 | 10000 | 164.99 | 159.24 | ×1.0 | 0.27 → 0.26 | 3.07 → 3.05 |
+| Sposta 10000 linee su 10.000 | no | 10640 | 10000 | 210.64 | 208.48 | ×1.0 | 0.32 → 0.30 | 3.35 → 3.29 |
+| Sposta 160 linee, progetto vuoto | no | 164 | 160 | 1.97 | 1.70 | ×1.2 | 0.01 → 0.00 | 0.14 → 0.14 |
+| Sposta 640 linee, progetto vuoto | no | 644 | 640 | 5.78 | 4.96 | ×1.2 | 0.01 → 0.01 | 0.24 → 0.23 |
+| Sposta 1 polilinee su 1.000 | no | 1640 | 1 | 41.17 | 39.62 | ×1.0 | 0.05 → 0.05 | 0.35 → 0.32 |
+| Sposta 100 polilinee su 1.000 | no | 1640 | 100 | 42.44 | 41.39 | ×1.0 | 0.05 → 0.06 | 0.39 → 0.37 |
+| Sposta 1000 polilinee su 1.000 | no | 1640 | 1000 | 44.78 | 43.41 | ×1.0 | 0.07 → 0.07 | 0.54 → 0.53 |
+| Sposta 1 linee, progetto piccolo | sì | 92 | 1 | 1.95 | 1.88 | ×1.0 | 0.00 → 0.00 | 0.12 → 0.13 |
+| Sposta 1 linee su 10.000 | sì | 10640 | 1 | 168.04 | 172.55 | ×1.0 | 0.13 → 0.12 | 1.00 → 0.98 |
+| Sposta 10 linee, progetto piccolo | sì | 101 | 10 | 2.23 | 1.87 | ×1.2 | 0.00 → 0.00 | 0.15 → 0.14 |
+| Sposta 10 linee su 10.000 | sì | 10640 | 10 | 179.85 | 169.97 | ×1.1 | 0.14 → 0.12 | 1.09 → 0.97 |
+| Sposta 100 linee, progetto piccolo | sì | 191 | 100 | 2.86 | 2.48 | ×1.2 | 0.01 → 0.01 | 0.16 → 0.15 |
+| Sposta 100 linee su 10.000 | sì | 10640 | 100 | 173.66 | 173.07 | ×1.0 | 0.15 → 0.14 | 1.13 → 1.07 |
+| Sposta 160 linee, progetto piccolo | sì | 251 | 160 | 3.44 | 2.81 | ×1.2 | 0.01 → 0.01 | 0.17 → 0.16 |
+| Sposta 160 linee su 10.000 | sì | 10640 | 160 | 177.42 | 170.38 | ×1.0 | 0.15 → 0.14 | 1.13 → 1.00 |
+| Sposta 640 linee, progetto piccolo | sì | 731 | 640 | 10.93 | 6.33 | ×1.7 | 0.02 → 0.01 | 0.42 → 0.27 |
+| Sposta 640 linee su 10.000 | sì | 10640 | 640 | 181.62 | 174.35 | ×1.0 | 0.16 → 0.15 | 1.22 → 1.15 |
+| Sposta 1000 linee, progetto piccolo | sì | 1091 | 1000 | 12.04 | 9.58 | ×1.3 | 0.03 → 0.02 | 0.44 → 0.36 |
+| Sposta 1000 linee su 10.000 | sì | 10640 | 1000 | 188.38 | 167.31 | ×1.1 | 0.17 → 0.15 | 1.28 → 1.14 |
+| Sposta 5000 linee, progetto piccolo | sì | 5091 | 5000 | 62.89 | 63.38 | ×1.0 | 0.13 → 0.12 | 1.37 → 1.41 |
+| Sposta 5000 linee su 10.000 | sì | 10640 | 5000 | 182.66 | 195.53 | ×0.9 | 0.23 → 0.23 | 1.96 → 2.10 |
+| Sposta 10000 linee, progetto piccolo | sì | 10091 | 10000 | 168.80 | 184.90 | ×0.9 | 0.28 → 0.28 | 3.13 → 3.49 |
+| Sposta 10000 linee su 10.000 | sì | 10640 | 10000 | 213.64 | 225.46 | ×0.9 | 0.31 → 0.32 | 3.36 → 3.55 |
+| Sposta 160 linee, progetto vuoto | sì | 164 | 160 | 2.97 | 1.77 | ×1.7 | 0.00 → 0.00 | 0.20 → 0.14 |
+| Sposta 640 linee, progetto vuoto | sì | 644 | 640 | 7.32 | 5.50 | ×1.3 | 0.01 → 0.01 | 0.35 → 0.26 |
+| Sposta 1 polilinee su 1.000 | sì | 1640 | 1 | 42.42 | 51.91 | ×0.8 | 0.05 → 0.06 | 0.35 → 0.41 |
+| Sposta 100 polilinee su 1.000 | sì | 1640 | 100 | 42.64 | 40.33 | ×1.1 | 0.06 → 0.06 | 0.40 → 0.36 |
+| Sposta 1000 polilinee su 1.000 | sì | 1640 | 1000 | 44.85 | 42.94 | ×1.0 | 0.07 → 0.07 | 0.56 → 0.51 |
+| Sposta 1 muro | no | 640 | 1 | 29.01 | 26.60 | ×1.1 | 0.01 → 0.01 | 3.03 → 2.79 |
+| Sposta i muri del piano terra | no | 640 | 13 | 30.25 | 29.66 | ×1.0 | 0.02 → 0.02 | 3.11 → 3.09 |
+| Sposta 1 muro | sì | 640 | 1 | 30.84 | 29.43 | ×1.0 | 0.01 → 0.01 | 3.08 → 2.96 |
+| Sposta i muri del piano terra | sì | 640 | 13 | 32.30 | 28.50 | ×1.1 | 0.02 → 0.02 | 3.28 → 3.05 |
+| Sposta 640 linee, progetto vuoto, mouse fermo | no | 644 | 640 | 2.21 | 1.25 | ×1.8 | 0.01 → 0.01 | 0.24 → 0.21 |
+| Muri con porte e finestre, mouse fermo | no | 640 | 35 | 3.99 | 3.12 | ×1.3 | 0.01 → 0.01 | 1.57 → 1.61 |
+| Casa + 10.000 linee, linee e muri selezionati, mouse fermo | no | 10640 | 10035 | 18.77 | 15.36 | ×1.2 | 0.29 → 0.24 | 2.92 → 2.73 |
+| Sposta 640 linee, progetto vuoto, mouse fermo | sì | 644 | 640 | 3.01 | 1.32 | ×2.3 | 0.01 → 0.01 | 0.32 → 0.22 |
+| Muri con porte e finestre, mouse fermo | sì | 640 | 35 | 5.24 | 3.39 | ×1.5 | 0.01 → 0.01 | 1.86 → 1.53 |
+| Casa + 10.000 linee, linee e muri selezionati, mouse fermo | sì | 10640 | 10035 | 19.14 | 15.95 | ×1.2 | 0.27 → 0.24 | 2.83 → 2.62 |
