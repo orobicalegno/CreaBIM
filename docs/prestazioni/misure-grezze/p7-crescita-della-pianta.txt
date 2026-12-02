@@ -1,0 +1,14 @@
+Prova isolata (copia del codice in un worktree, mai nel programma): tempo di view_drawing_with della pianta del piano terra, profilo fast, commit 6a9ada7.
+Progetto BIM: big_bim(copie) dei banchi; linee: casa di esempio + N linee (add_lines).
+
+PROBE-P7 copie 1: elementi 770, muri 39, giunzioni 4 | pianta 58.6 ms
+PROBE-P7 copie 2: elementi 900, muri 53, giunzioni 4 | pianta 119.7 ms
+PROBE-P7 copie 4: elementi 1160, muri 81, giunzioni 4 | pianta 322.5 ms
+PROBE-P7 copie 8: elementi 1680, muri 137, giunzioni 4 | pianta 1131.5 ms
+PROBE-P7 copie 16: elementi 2720, muri 249, giunzioni 4 | pianta 4329.0 ms
+PROBE-P7 copie 24: elementi 3760, muri 361, giunzioni 4 | pianta 10635.4 ms
+PROBE-P7 casa + 0 linee: elementi 640 | pianta 20.1 ms
+PROBE-P7 casa + 2500 linee: elementi 3140 | pianta 38.8 ms
+PROBE-P7 casa + 5000 linee: elementi 5640 | pianta 64.2 ms
+PROBE-P7 casa + 10000 linee: elementi 10640 | pianta 174.0 ms
+PROBE-P7 casa + 20000 linee: elementi 20640 | pianta 963.1 ms
