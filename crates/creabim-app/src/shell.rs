@@ -30,11 +30,24 @@ thread_local! {
     static LEFT_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// What the left column's tree was built for, besides the model's
+/// revision and marks: the project, how its elements were listed, and the
+/// app's own part. Compared field by field (W-3: the selection was
+/// written out as text every frame to make the key, 0.5 ms with 10,000
+/// selected).
+struct LeftKey {
+    doc: creabim_core::document::DocId,
+    listed: u64,
+    selection: crate::selection::Selection,
+    active_view: Option<ElementId>,
+    folded: bool,
+    theme: &'static str,
+    profile: Option<String>,
+}
+
 /// The left column's tree as last built, and what it was built from.
 struct LeftCache {
-    /// The project, how its elements were listed, and the app's own part
-    /// (selection, active view, folded, theme, profile).
-    key: (creabim_core::document::DocId, u64, String),
+    key: LeftKey,
     /// The model's revision it was last checked at.
     revision: u64,
     /// The marks it shows: numbered by place, a move can change them
@@ -4683,21 +4696,18 @@ impl CreaBimApp {
     /// pane is sent it only when the version is new and the text too.
     fn left_cached<R>(&self, f: impl FnOnce(&LeftCache) -> R) -> R {
         let model = self.doc.model();
-        let key = (
-            self.doc.id(),
-            model.listing_revision(),
-            format!(
-                "{:?}|{:?}|{}|{}|{:?}",
-                self.selection,
-                self.active_view,
-                self.shell.settings.left_folded,
-                self.theme(),
-                self.profiles.current,
-            ),
-        );
+        let same = |k: &LeftKey| {
+            k.doc == self.doc.id()
+                && k.listed == model.listing_revision()
+                && k.selection == self.selection
+                && k.active_view == self.active_view
+                && k.folded == self.shell.settings.left_folded
+                && k.theme == self.theme()
+                && k.profile == self.profiles.current
+        };
         LEFT_CACHE.with(|c| {
             let mut c = c.borrow_mut();
-            let kept = c.as_ref().is_some_and(|l| l.key == key);
+            let kept = c.as_ref().is_some_and(|l| same(&l.key));
             match c.as_mut() {
                 Some(l) if kept && l.revision == model.revision() => {}
                 Some(l) if kept => {
@@ -4713,6 +4723,15 @@ impl CreaBimApp {
                 _ => {
                     let marks = Marks::of(model);
                     let value = self.left_state_now(&marks);
+                    let key = LeftKey {
+                        doc: self.doc.id(),
+                        listed: model.listing_revision(),
+                        selection: self.selection.clone(),
+                        active_view: self.active_view,
+                        folded: self.shell.settings.left_folded,
+                        theme: self.theme(),
+                        profile: self.profiles.current.clone(),
+                    };
                     let mut l = LeftCache {
                         key,
                         revision: model.revision(),
@@ -6231,6 +6250,17 @@ mod tests {
         look(&app, "a project read");
         app.doc = creabim_core::Document::from_model(b);
         look(&app, "another project read");
+        app.shell.settings.left_folded = !app.shell.settings.left_folded;
+        look(&app, "the column folded");
+        let theme = app.shell.theme;
+        app.shell.theme = crate::theme::Theme::ALL
+            .into_iter()
+            .find(|t| *t != theme)
+            .unwrap();
+        look(&app, "another theme");
+        app.profiles.current = Some("Another profile".into());
+        look(&app, "another profile");
+        look(&app, "nothing changed again");
         let want = [
             ("start", true),
             ("nothing changed", false),
@@ -6250,6 +6280,10 @@ mod tests {
             ("the same project opened again", true),
             ("a project read", true),
             ("another project read", true),
+            ("the column folded", true),
+            ("another theme", true),
+            ("another profile", true),
+            ("nothing changed again", false),
         ];
         assert_eq!(seen, want);
     }
