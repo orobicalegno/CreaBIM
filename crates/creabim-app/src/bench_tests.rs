@@ -1909,9 +1909,39 @@ fn bench_diagnostics_per_call() {
         }
         let panel_ms = a.elapsed().as_secs_f64() * 1000.0 / 100.0;
         let kept = crate::diag::recent(5.0).len();
+        // format 4: a web call timed twice (wall and the thread's CPU time),
+        // a count, and a frame's causes
+        crate::diag::frame_begin(1, true, false, None);
+        let m = 100_000;
+        let a = Instant::now();
+        for _ in 0..m {
+            drop(std::hint::black_box(crate::diag::timed(
+                "web: send",
+                "web: send cpu",
+            )));
+        }
+        let timed_ns = a.elapsed().as_secs_f64() * 1e9 / m as f64;
+        let a = Instant::now();
+        for _ in 0..m {
+            crate::diag::count(std::hint::black_box("web# sent left"));
+        }
+        let count_ns = a.elapsed().as_secs_f64() * 1e9 / m as f64;
+        let a = Instant::now();
+        for _ in 0..m {
+            crate::diag::frame_causes(vec![("crates/creabim-app/src/webui.rs", 207)], true);
+        }
+        let causes_ns = a.elapsed().as_secs_f64() * 1e9 / m as f64;
+        crate::diag::frame_end(true, false, Default::default());
+        let frames = crate::diag::recent(60.0);
+        let a = Instant::now();
+        for _ in 0..10 {
+            std::hint::black_box(crate::diag::web_summary(&frames));
+        }
+        let web_ms = a.elapsed().as_secs_f64() * 1000.0 / 10.0;
         println!(
-            "BENCH Diagnostica {}: una sezione {section_ns:.1} ns; un fotogramma (inizio, una sezione, fine) {frame_us:.2} µs; riepilogo del pannello su {kept} fotogrammi {panel_ms:.3} ms",
-            if on { "attiva" } else { "spenta" }
+            "BENCH Diagnostica {}: una sezione {section_ns:.1} ns; un fotogramma (inizio, una sezione, fine) {frame_us:.2} µs; riepilogo del pannello su {kept} fotogrammi {panel_ms:.3} ms; formato 4: chiamata web cronometrata (tempo e CPU) {timed_ns:.1} ns, conteggio {count_ns:.1} ns, cause del fotogramma {causes_ns:.1} ns, riepilogo dei pannelli web su {} fotogrammi {web_ms:.3} ms",
+            if on { "attiva" } else { "spenta" },
+            frames.len()
         );
     }
     crate::diag::set_enabled(false);

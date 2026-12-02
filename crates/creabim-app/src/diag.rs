@@ -80,6 +80,18 @@ pub struct Frame {
     pub followed_before: bool,
     /// What the app was doing when the frame ended.
     pub doing: Doing,
+    /// What asked for the frame since the one before, besides input:
+    /// egui's repaint causes, by file and line (format 4).
+    pub causes: Vec<(&'static str, u32)>,
+    /// An immediate repaint was asked for since the frame before (else
+    /// only later ones: a timer), as egui tells it (format 4).
+    pub immediate: bool,
+    /// Measured by the pages (format 4): from an input in a page to that
+    /// page's next frame, in ms.
+    pub page_local: Vec<f64>,
+    /// Measured by the pages (format 4): from a message to the app to the
+    /// page's frame after the app's answer, by message type, in ms.
+    pub page_round: Vec<(&'static str, f64)>,
 }
 
 /// What the app is doing, as a frame leaves it.
@@ -247,7 +259,323 @@ pub fn count(name: &'static str) {
 
 /// Whether a section is a count (no time of its own to show).
 pub fn is_count(name: &str) -> bool {
-    name.starts_with("worker:")
+    name.starts_with("worker:") || name.starts_with("web#")
+}
+
+/// What asked for the frame being made (egui's repaint causes, read as
+/// it begins: file and line of each call), and whether one of them asked
+/// for it at once rather than later (format 4).
+pub fn frame_causes(causes: Vec<(&'static str, u32)>, immediate: bool) {
+    with(|s| {
+        if let Some((_, by, f)) = &mut s.current {
+            if *by == std::thread::current().id() {
+                f.causes = causes;
+                f.immediate = immediate;
+            }
+        }
+    });
+}
+
+/// Times a page measured itself (see [`Frame::page_local`] and
+/// [`Frame::page_round`]), given to the frame that received them.
+pub fn page_samples(local: &[f64], round: &[(&'static str, f64)]) {
+    with(|s| {
+        if let Some((_, by, f)) = &mut s.current {
+            if *by == std::thread::current().id() {
+                f.page_local.extend_from_slice(local);
+                f.page_round.extend_from_slice(round);
+            }
+        }
+    });
+}
+
+/// The CPU time this thread has used so far, in ns, where the system
+/// tells it: on Linux exactly, on Windows from the thread's cycle count
+/// against the processor's clock (an estimate, checked in each report by
+/// [`cpu_clock_check`]); elsewhere not at all.
+pub fn thread_cpu_ns() -> Option<u64> {
+    cpu::thread_ns()
+}
+
+#[cfg(target_os = "linux")]
+mod cpu {
+    #[repr(C)]
+    struct Timespec {
+        sec: i64,
+        nsec: i64,
+    }
+    extern "C" {
+        fn clock_gettime(clock: i32, t: *mut Timespec) -> i32;
+    }
+    /// CLOCK_THREAD_CPUTIME_ID
+    const THREAD: i32 = 3;
+
+    pub fn thread_ns() -> Option<u64> {
+        let mut t = Timespec { sec: 0, nsec: 0 };
+        // SAFETY: a plain call into the C library with a valid pointer
+        let r = unsafe { clock_gettime(THREAD, &mut t) };
+        (r == 0).then(|| t.sec as u64 * 1_000_000_000 + t.nsec as u64)
+    }
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod cpu {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentThread() -> *mut c_void;
+        fn QueryThreadCycleTime(thread: *mut c_void, cycles: *mut u64) -> i32;
+    }
+
+    /// The processor clock's ticks per ns, measured once against the
+    /// system's clock (the cycle count runs at that clock's rate).
+    fn ticks_per_ns() -> f64 {
+        static F: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+        *F.get_or_init(|| {
+            // SAFETY: reading the processor's time stamp counter
+            let tick = || unsafe { core::arch::x86_64::_rdtsc() };
+            let (t0, c0) = (std::time::Instant::now(), tick());
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            let (ns, c) = (t0.elapsed().as_nanos() as f64, tick() - c0);
+            (c as f64 / ns).max(1e-3)
+        })
+    }
+
+    pub fn thread_ns() -> Option<u64> {
+        let mut c = 0u64;
+        // SAFETY: the current thread's pseudo handle and a valid pointer
+        let ok = unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut c) };
+        (ok != 0).then(|| (c as f64 / ticks_per_ns()) as u64)
+    }
+}
+
+#[cfg(not(any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
+mod cpu {
+    pub fn thread_ns() -> Option<u64> {
+        None
+    }
+}
+
+/// A call timed twice (format 4): as section `wall`, the time it took,
+/// and as section `cpu`, the CPU time this thread spent in it. What is
+/// left (wall less CPU) is waiting: for WebView2's answer, the system, a
+/// lock. Nothing is timed while diagnostics are off.
+pub struct Timed {
+    wall: &'static str,
+    cpu: &'static str,
+    t0: Instant,
+    c0: Option<u64>,
+    /// Not inside another timed call: its time also goes to
+    /// "web: covered", the web panes' time told apart into parts.
+    outer: bool,
+}
+
+thread_local! {
+    /// Timed calls under way on this thread.
+    static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Time a call (see [`Timed`]): keep the value until it is done.
+#[inline]
+pub fn timed(wall: &'static str, cpu: &'static str) -> Option<Timed> {
+    enabled().then(|| {
+        let outer = DEPTH.with(|d| {
+            d.set(d.get() + 1);
+            d.get() == 1
+        });
+        Timed {
+            wall,
+            cpu,
+            t0: Instant::now(),
+            c0: thread_cpu_ns(),
+            outer,
+        }
+    })
+}
+
+impl Drop for Timed {
+    fn drop(&mut self) {
+        let ms = self.t0.elapsed().as_secs_f64() * 1000.0;
+        let cpu = self
+            .c0
+            .zip(thread_cpu_ns())
+            .map(|(a, b)| b.saturating_sub(a) as f64 / 1e6);
+        DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+        section(self.wall, ms);
+        if let Some(c) = cpu {
+            section(self.cpu, c);
+        }
+        if self.outer {
+            section("web: covered", ms);
+        }
+    }
+}
+
+/// The parts of the web panes' work, each timed twice (wall, CPU), with
+/// what each one is (format 4).
+pub const WEB_PARTS: &[(&str, &str, &str)] = &[
+    (
+        "web: pump",
+        "web: pump cpu",
+        "Eventi delle pagine elaborati da Volumen (solo Linux: il ciclo GTK; su Windows nulla)",
+    ),
+    (
+        "web: messages",
+        "web: messages cpu",
+        "Ricezione e gestione dei messaggi delle pagine",
+    ),
+    (
+        "web: menu build",
+        "web: menu build cpu",
+        "Costruzione del contenuto di menu e finestre",
+    ),
+    (
+        "web: serialize",
+        "web: serialize cpu",
+        "Serializzazione in testo e confronto con l'ultimo inviato",
+    ),
+    (
+        "web: send",
+        "web: send cpu",
+        "Invio dei contenuti alle pagine (WebView2: script)",
+    ),
+    (
+        "web: move",
+        "web: move cpu",
+        "Riposizionamento di un pannello (WebView2: solo la posizione cambia)",
+    ),
+    (
+        "web: resize",
+        "web: resize cpu",
+        "Ridimensionamento di un pannello (WebView2: la misura cambia)",
+    ),
+    (
+        "web: show",
+        "web: show cpu",
+        "Chiusura di un popup (svuotarne la pagina; il suo spostamento è a parte)",
+    ),
+    (
+        "web: focus",
+        "web: focus cpu",
+        "Gestione del focus (WebView2)",
+    ),
+];
+
+/// The count of a message received from a page, by its type (format 4).
+pub fn received(kind: &str) -> &'static str {
+    match kind {
+        "act" => "web# recv act",
+        "close" => "web# recv close",
+        "closeask" => "web# recv closeask",
+        "down" => "web# recv down",
+        "focus" => "web# recv focus",
+        "key" => "web# recv key",
+        "open" => "web# recv open",
+        "pick" => "web# recv pick",
+        "popup" => "web# recv popup",
+        "ready" => "web# recv ready",
+        "reorder" => "web# recv reorder",
+        "set" => "web# recv set",
+        "size" => "web# recv size",
+        "tip" => "web# recv tip",
+        "diag" => "web# recv diag",
+        _ => "web# recv other",
+    }
+}
+
+/// The kind of a message type, as a static word (for page samples).
+pub fn message_kind(kind: &str) -> &'static str {
+    received(kind).trim_start_matches("web# recv ")
+}
+
+/// The kind of a popup, by its key (format 4): menus of the top bar,
+/// right-click menus, the folded browser's rail, the command palette,
+/// windows (New project, Save the changes), a tool's quick help, others
+/// (the status bar's and the options strip's menus).
+pub fn popup_kind(key: &str) -> &'static str {
+    match key {
+        k if k.starts_with("menu:") => "web# popup menu",
+        k if k == "context" || k.starts_with("ctx:") => "web# popup context",
+        k if k.starts_with("rail:") => "web# popup rail",
+        "palette" => "web# popup palette",
+        "newproject" | "closeask" => "web# popup dialog",
+        "toolhelp" => "web# popup toolhelp",
+        _ => "web# popup other",
+    }
+}
+
+/// A cause of a frame (file and line of the call that asked for it), by
+/// who asked: a page's message, the diagnostics panel, egui itself
+/// (animations, tooltips, its second pass), or Volumen's own code.
+pub fn cause_kind(file: &str) -> &'static str {
+    let f = file.replace('\\', "/");
+    if f.ends_with("/webui.rs") || f == "webui.rs" {
+        "pagina web"
+    } else if f.ends_with("/diagui.rs") || f == "diagui.rs" {
+        "diagnostica"
+    } else if f.contains("egui") || f.contains("eframe") || f.contains("epaint") {
+        "egui"
+    } else {
+        "Volumen"
+    }
+}
+
+/// A cause's file name and line, with no folders.
+pub fn cause_name(file: &str, line: u32) -> String {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    format!("{name}:{line}")
+}
+
+/// Why a frame was drawn, most direct first: input; else, asked for at
+/// once, by a page's message, Volumen's own code, egui, the diagnostics
+/// panel, or by none of them (egui's second pass after a request, which
+/// it always makes); else asked for later (a timer: autosave, the
+/// diagnostics panel, a hint's delay, on Linux the pages' GTK loop).
+/// egui does not say which request was the immediate one: the order above
+/// picks it, leaving out the calls in `later` (those seen asking only for
+/// a later frame: autosave, the panel, which ask again every frame).
+pub fn frame_cause(f: &Frame, later: &[(&'static str, u32)]) -> &'static str {
+    let has = |k: &str| {
+        f.causes
+            .iter()
+            .any(|c| cause_kind(c.0) == k && !later.contains(c))
+    };
+    if f.events > 0 {
+        "input"
+    } else if !f.immediate {
+        "ritardata"
+    } else if has("pagina web") {
+        "pagina web"
+    } else if has("Volumen") {
+        "Volumen"
+    } else if has("egui") {
+        "egui"
+    } else if has("diagnostica") {
+        "diagnostica"
+    } else {
+        "seconda passata"
+    }
+}
+
+/// How well [`thread_cpu_ns`] tells CPU time from waiting on this
+/// machine: (ms of a 5 ms busy loop as CPU time, ms of a 5 ms sleep as
+/// CPU time), `None` where it is not known.
+pub fn cpu_clock_check() -> Option<(f64, f64)> {
+    let busy = {
+        let c0 = thread_cpu_ns()?;
+        let t0 = Instant::now();
+        let mut x = 0u64;
+        while t0.elapsed().as_secs_f64() < 0.005 {
+            x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+        }
+        (thread_cpu_ns()? - c0) as f64 / 1e6
+    };
+    let idle = {
+        let c0 = thread_cpu_ns()?;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        (thread_cpu_ns()? - c0) as f64 / 1e6
+    };
+    Some((busy, idle))
 }
 
 /// A frame begins: what input it has, and eframe's CPU time of the frame
@@ -884,8 +1212,11 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
         "[Sezioni, tutta l'interazione, fasi mescolate] (come nei rapporti di formato 1)",
         &s.sections,
     );
+    for l in web_report(frames) {
+        line(l);
+    }
     line(String::new());
-    line("[Fotogrammi] t_s;intervallo_ms;interfaccia_ms;cpu_ms;eventi;puntatore;tasti;lavoro;modello_cambiato;sezioni;fase;osnap;selezionati;comando".into());
+    line("[Fotogrammi] t_s;intervallo_ms;interfaccia_ms;cpu_ms;eventi;puntatore;tasti;lavoro;modello_cambiato;sezioni;fase;osnap;selezionati;comando;causa;latenze_pagina_ms".into());
     for f in frames {
         let secs: Vec<String> = f
             .sections
@@ -893,7 +1224,7 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
             .map(|(n, ms, k)| format!("{n}={ms:.2}x{k}"))
             .collect();
         line(format!(
-            "{:.4};{};{:.2};{};{};{};{};{};{};{};{};{};{};{}",
+            "{:.4};{};{:.2};{};{};{};{};{};{};{};{};{};{};{};{};{}",
             f.t,
             f.interval_ms.map_or("".into(), |v| format!("{v:.2}")),
             f.ui_ms,
@@ -908,18 +1239,390 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
             u8::from(f.doing.osnap),
             f.doing.selected,
             f.doing.command,
+            frame_causes_text(f),
+            page_text(f),
         ));
     }
     o
 }
 
-/// The report's format: 3 since 2/12/2026 (a move armed from a button,
+/// A frame's causes for its row: what drew it first, then each request
+/// as who:file:line ("input+pagina web:webui.rs:207").
+fn frame_causes_text(f: &Frame) -> String {
+    let mut v: Vec<String> = vec![];
+    if f.events > 0 {
+        v.push("input".into());
+    }
+    for (file, line) in &f.causes {
+        let c = format!("{}:{}", cause_kind(file), cause_name(file, *line));
+        if !v.contains(&c) {
+            v.push(c);
+        }
+    }
+    if !f.immediate && f.events == 0 {
+        v.insert(0, "ritardata".into());
+    }
+    if v.is_empty() {
+        "seconda passata".into()
+    } else {
+        v.join("+")
+    }
+}
+
+/// A frame's page measurements for its row ("locale 12.3 size 40.1").
+fn page_text(f: &Frame) -> String {
+    let mut v: Vec<String> = f
+        .page_local
+        .iter()
+        .map(|ms| format!("locale {ms:.1}"))
+        .collect();
+    v.extend(f.page_round.iter().map(|(k, ms)| format!("{k} {ms:.1}")));
+    v.join(" ")
+}
+
+/// The web panes over a stretch of frames (format 4).
+/// One part of the web panes' work over a stretch of frames: (its
+/// section, its meaning, frames with it, ms per frame, total ms, total
+/// CPU ms if known).
+pub type WebPart = (
+    &'static str,
+    &'static str,
+    usize,
+    Option<Spread>,
+    f64,
+    Option<f64>,
+);
+
+#[derive(Debug, Default)]
+pub struct WebSummary {
+    /// Each part of [`WEB_PARTS`].
+    pub parts: Vec<WebPart>,
+    /// Each count ("web# …") over all the frames.
+    pub counts: Vec<(&'static str, u32)>,
+    /// Frames by what drew them ([`frame_cause`]), with "Menu e barre" per
+    /// frame among them.
+    pub causes: Vec<(&'static str, usize, Option<Spread>)>,
+    /// Every request, by who asked, file and line ("(ritardata) " first
+    /// in frames asked for only later), most frequent first.
+    pub requests: Vec<(String, usize)>,
+    /// Frames with each kind of popup open, with "Menu e barre" per frame.
+    pub popups: Vec<(&'static str, usize, Option<Spread>)>,
+    pub page_local: Option<Spread>,
+    /// The pages' round trips by message type.
+    pub page_round: Vec<(&'static str, Option<Spread>)>,
+    /// "Menu e barre" less its parts, the top bar's state and the left
+    /// column's, per frame: what is left unexplained.
+    pub rest: Option<Spread>,
+}
+
+impl WebSummary {
+    pub fn count(&self, name: &str) -> u32 {
+        self.counts
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or(0, |(_, k)| *k)
+    }
+}
+
+/// The calls that asked only for later frames somewhere in `frames`: in
+/// frames with no input and no immediate request (see [`frame_cause`]).
+pub fn later_calls(frames: &[Frame]) -> Vec<(&'static str, u32)> {
+    let mut v: Vec<(&'static str, u32)> = frames
+        .iter()
+        .filter(|f| !f.immediate && f.events == 0)
+        .flat_map(|f| f.causes.iter().copied())
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+pub fn web_summary(frames: &[Frame]) -> WebSummary {
+    let mut w = WebSummary::default();
+    let later = later_calls(frames);
+    for (wall, cpu, what) in WEB_PARTS {
+        let per: Vec<f64> = frames
+            .iter()
+            .filter_map(|f| f.section(wall).map(|(ms, _)| ms))
+            .collect();
+        let cpus: Vec<f64> = frames
+            .iter()
+            .filter_map(|f| f.section(cpu).map(|(ms, _)| ms))
+            .collect();
+        w.parts.push((
+            wall,
+            what,
+            per.len(),
+            spread(&per),
+            per.iter().sum::<f64>() + 0.0,
+            (!cpus.is_empty()).then(|| cpus.iter().sum::<f64>() + 0.0),
+        ));
+    }
+    let rest: Vec<f64> = frames
+        .iter()
+        .filter_map(|f| {
+            let all = f.section("web_panels")?.0;
+            let part = |n: &str| f.section(n).map_or(0.0, |s| s.0);
+            Some((all - part("web: covered") - part("top_state") - part("left_state")).max(0.0))
+        })
+        .collect();
+    w.rest = spread(&rest);
+    let mut counts: Vec<(&'static str, u32)> = vec![];
+    for f in frames {
+        for (n, _, k) in &f.sections {
+            if n.starts_with("web#") {
+                match counts.iter_mut().find(|(c, _)| c == n) {
+                    Some((_, t)) => *t += k,
+                    None => counts.push((n, *k)),
+                }
+            }
+        }
+    }
+    counts.sort();
+    w.counts = counts;
+    let panels = |f: &Frame| f.section("web_panels").map(|(ms, _)| ms);
+    for cause in [
+        "input",
+        "pagina web",
+        "Volumen",
+        "egui",
+        "diagnostica",
+        "seconda passata",
+        "ritardata",
+    ] {
+        let these: Vec<&Frame> = frames
+            .iter()
+            .filter(|f| frame_cause(f, &later) == cause)
+            .collect();
+        if !these.is_empty() {
+            let v: Vec<f64> = these.iter().filter_map(|f| panels(f)).collect();
+            w.causes.push((cause, these.len(), spread(&v)));
+        }
+    }
+    let mut req: Vec<(String, usize)> = vec![];
+    for f in frames {
+        for (file, line) in &f.causes {
+            {
+                let n = format!(
+                    "{}{}:{}",
+                    if f.immediate { "" } else { "(ritardata) " },
+                    cause_kind(file),
+                    cause_name(file, *line)
+                );
+                match req.iter_mut().find(|(r, _)| *r == n) {
+                    Some((_, k)) => *k += 1,
+                    None => req.push((n, 1)),
+                }
+            }
+        }
+    }
+    req.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    w.requests = req;
+    let kinds = [
+        "web# popup menu",
+        "web# popup context",
+        "web# popup rail",
+        "web# popup palette",
+        "web# popup dialog",
+        "web# popup toolhelp",
+        "web# popup other",
+        "web# tip",
+    ];
+    for k in kinds {
+        let these: Vec<&Frame> = frames.iter().filter(|f| f.section(k).is_some()).collect();
+        if !these.is_empty() {
+            let v: Vec<f64> = these.iter().filter_map(|f| panels(f)).collect();
+            w.popups.push((k, these.len(), spread(&v)));
+        }
+    }
+    let local: Vec<f64> = frames
+        .iter()
+        .flat_map(|f| f.page_local.iter().copied())
+        .collect();
+    w.page_local = spread(&local);
+    let mut kinds: Vec<&'static str> = frames
+        .iter()
+        .flat_map(|f| f.page_round.iter().map(|(k, _)| *k))
+        .collect();
+    kinds.sort();
+    kinds.dedup();
+    for k in kinds {
+        let v: Vec<f64> = frames
+            .iter()
+            .flat_map(|f| {
+                f.page_round
+                    .iter()
+                    .filter(|(x, _)| *x == k)
+                    .map(|(_, ms)| *ms)
+            })
+            .collect();
+        w.page_round.push((k, spread(&v)));
+    }
+    w
+}
+
+/// The report's lines on the web panes (format 4).
+fn web_report(frames: &[Frame]) -> Vec<String> {
+    let w = web_summary(frames);
+    let mut o = vec![
+        String::new(),
+        "[Pannelli web: menu, barre, finestre] (formato 4; i tempi di una parte comprendono le parti dentro di essa; CPU = tempo di calcolo del thread di Volumen, attesa = tempo meno CPU: risposte di WebView2, sistema)".into(),
+    ];
+    for (name, what, frames, sp, total, cpu) in &w.parts {
+        if *frames == 0 {
+            o.push(format!("{what} [{name}]: in 0 fotogrammi; nessun dato"));
+            continue;
+        }
+        o.push(format!(
+            "{what} [{name}]: in {frames} fotogrammi; per fotogramma {}; totale {total:.1} ms; {}",
+            fmt_spread(*sp),
+            match cpu {
+                Some(c) => format!(
+                    "di cui CPU {c:.1} ms, attesa {:.1} ms",
+                    (total - c).max(0.0)
+                ),
+                None => "CPU non disponibile su questo sistema".into(),
+            }
+        ));
+    }
+    o.push(format!(
+        "Resto di Menu e barre non diviso in parti (meno le parti qui sopra, la barra in alto e la colonna di sinistra): {}",
+        fmt_spread(w.rest)
+    ));
+    let list = |prefix: &str| -> String {
+        let v: Vec<String> = w
+            .counts
+            .iter()
+            .filter(|(n, _)| n.starts_with(prefix))
+            .map(|(n, k)| format!("{} {k}", n.trim_start_matches(prefix)))
+            .collect();
+        if v.is_empty() {
+            "nessuno".into()
+        } else {
+            v.join(", ")
+        }
+    };
+    let total = |prefix: &str| -> u32 {
+        w.counts
+            .iter()
+            .filter(|(n, _)| n.starts_with(prefix))
+            .map(|(_, k)| k)
+            .sum()
+    };
+    o.push(format!(
+        "Messaggi ricevuti dalle pagine: {} ({})",
+        total("web# recv "),
+        list("web# recv ")
+    ));
+    o.push(format!(
+        "Contenuti inviati alle pagine, per pannello: {} ({})",
+        total("web# sent "),
+        list("web# sent ")
+    ));
+    o.push(format!(
+        "Contenuti non inviati perché identici all'ultimo inviato, per pannello: {} ({})",
+        total("web# same "),
+        list("web# same ")
+    ));
+    o.push(format!(
+        "Altri script eseguiti nelle pagine: {}",
+        w.count("web# script")
+    ));
+    o.push(format!(
+        "Pannelli spostati: {}; ridimensionati: {}; richieste con posizione e misura già in uso (saltate): {}",
+        w.count("web# move"),
+        w.count("web# resize"),
+        w.count("web# place same")
+    ));
+    o.push(format!(
+        "Misure chieste dalle pagine uguali a quella in uso: {} su {}",
+        w.count("web# size same"),
+        w.count("web# recv size")
+    ));
+    o.push(format!(
+        "Focus dato a un pannello: {}; restituito alle viste: {}",
+        w.count("web# focus pane"),
+        w.count("web# focus views")
+    ));
+    o.push(
+        "Popup aperti e suggerimenti mostrati (fotogrammi; Menu e barre per fotogramma):".into(),
+    );
+    if w.popups.is_empty() {
+        o.push("  nessuno".into());
+    }
+    for (k, n, sp) in &w.popups {
+        let what = match *k {
+            "web# popup menu" => "menu della barra in alto",
+            "web# popup context" => "menu contestuale (clic destro)",
+            "web# popup rail" => "menu della colonna ripiegata",
+            "web# popup palette" => "tavolozza dei comandi",
+            "web# popup dialog" => "finestra di dialogo",
+            "web# popup toolhelp" => "aiuto rapido dello strumento",
+            "web# tip" => "suggerimento (tooltip) di una pagina",
+            _ => "altro menu (barra di stato, opzioni)",
+        };
+        o.push(format!("  {what}: {n} fotogrammi; {}", fmt_spread(*sp)));
+    }
+    o.push(String::new());
+    o.push("[Cause dei fotogrammi] (formato 4: chi ha chiesto il fotogramma, dalle richieste registrate da egui; Menu e barre per fotogramma)".into());
+    for (c, n, sp) in &w.causes {
+        let what = match *c {
+            "input" => "input (mouse, tastiera) sulla finestra di Volumen",
+            "pagina web" => "messaggio di una pagina web (menu, barre, finestre)",
+            "Volumen" => "richiesta immediata del codice di Volumen",
+            "egui" => "richiesta immediata di egui (animazioni, suggerimenti)",
+            "diagnostica" => "richiesta immediata del pannello della diagnostica",
+            "seconda passata" => "seconda passata di egui (un fotogramma in più dopo ogni richiesta immediata; le richieste ritardate ripetute non contano)",
+            _ => "richiesta ritardata (timer: salvataggio automatico, pannello della diagnostica, attesa di un suggerimento, su Linux il ciclo GTK delle pagine)",
+        };
+        o.push(format!("{what}: {n} fotogrammi; {}", fmt_spread(*sp)));
+    }
+    if !w.requests.is_empty() {
+        let top: Vec<String> = w
+            .requests
+            .iter()
+            .take(12)
+            .map(|(r, k)| format!("{r} {k}"))
+            .collect();
+        o.push(format!(
+            "Richieste registrate, per chi le ha fatte, file e riga (in quanti fotogrammi): {}",
+            top.join(", ")
+        ));
+    }
+    o.push(String::new());
+    o.push("[Latenza misurata nelle pagine] (formato 4; orologio della pagina: dall'input ricevuto dalla pagina al suo fotogramma successivo; la luce sul monitor arriva dopo)".into());
+    o.push(format!(
+        "Input nella pagina fino al suo fotogramma successivo: {}",
+        fmt_spread(w.page_local)
+    ));
+    if w.page_round.is_empty() {
+        o.push("Andata e ritorno (messaggio a Volumen, risposta, fotogramma della pagina): nessun dato".into());
+    }
+    for (k, sp) in &w.page_round {
+        o.push(format!(
+            "Andata e ritorno dopo un messaggio {k} (fino al fotogramma della pagina dopo la risposta di Volumen): {}",
+            fmt_spread(*sp)
+        ));
+    }
+    o.push(match cpu_clock_check() {
+        Some((busy, idle)) => format!(
+            "Verifica del tempo CPU su questo computer: 5 ms di calcolo misurati come {busy:.1} ms di CPU, 5 ms di attesa come {idle:.1} ms (se non tornano, CPU e attesa delle parti non sono affidabili)"
+        ),
+        None => "Verifica del tempo CPU: non disponibile su questo sistema".into(),
+    });
+    o
+}
+
+/// The report's format: 4 since 3/12/2026 (the web panes' parts timed
+/// and as CPU time, their messages, contents and placements counted, why
+/// each frame was drawn, the pages' own latency; two columns more at the
+/// end of each frame's row); 3 since 2/12/2026 (a move armed from a button,
 /// waiting for a view, is "command waiting", not dragging; a window
 /// selection being dragged is dragging); 2 from 1/12/2026 (phases, drag
 /// FPS from frames over time, OSNAP, selection and command per frame, the
 /// right column measured as a difference); 1 before. What changed is in
 /// docs/prestazioni/diagnostica-formati.md.
-pub const REPORT_FORMAT: u32 = 3;
+pub const REPORT_FORMAT: u32 = 4;
 
 /// The civil date (year, month, day) of a count of days since 1/1/1970
 /// (Howard Hinnant's algorithm).
@@ -1267,14 +1970,262 @@ mod tests {
             .lines()
             .skip_while(|l| !l.starts_with("[Fotogrammi]"))
             .collect();
-        assert_eq!(rows[0].split(';').count(), 14);
-        assert!(
-            rows[2].ends_with(";trascinamento;1;640;Move"),
+        // format 4 adds two columns at the end (cause, page latencies):
+        // the first 14 are as in format 3
+        assert_eq!(rows[0].split(';').count(), 16);
+        assert_eq!(
+            rows[2].split(';').take(14).skip(10).collect::<Vec<_>>(),
+            ["trascinamento", "1", "640", "Move"],
             "{}",
             rows[2]
         );
         // the columns of format 1 stay where they were: old scripts read them
         assert_eq!(rows[2].split(';').nth(4), Some("1"));
+    }
+
+    /// Format 4: off, a web call is not timed at all; on, it is timed as
+    /// its time and as the thread's CPU time, and a wait counts as time,
+    /// not as CPU.
+    #[test]
+    fn a_web_call_is_timed_as_time_and_cpu_only_when_on() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        set_enabled(false);
+        assert!(
+            timed("web: send", "web: send cpu").is_none(),
+            "off: nothing"
+        );
+        set_enabled(true);
+        frame_begin(0, false, false, None);
+        {
+            // work until this thread has used 4 ms of CPU (or, where that
+            // is not known, 4 ms have passed)
+            let _t = timed("web: send", "web: send cpu");
+            let (t0, c0) = (Instant::now(), thread_cpu_ns());
+            let mut x = 1u64;
+            loop {
+                x = std::hint::black_box(x.wrapping_mul(3).wrapping_add(1));
+                let done = match (c0, thread_cpu_ns()) {
+                    (Some(a), Some(b)) => b - a >= 4_000_000,
+                    _ => t0.elapsed().as_secs_f64() >= 0.004,
+                };
+                if done {
+                    break;
+                }
+            }
+        }
+        {
+            let _t = timed("web: resize", "web: resize cpu");
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+        frame_end(false, false, Default::default());
+        let f = recent(60.0).pop().unwrap();
+        set_enabled(false);
+        let (send, _) = f.section("web: send").unwrap();
+        let (resize, _) = f.section("web: resize").unwrap();
+        assert!(send >= 4.0 && resize >= 4.0, "{send} {resize}");
+        if thread_cpu_ns().is_some() {
+            let (cpu, _) = f.section("web: send cpu").unwrap();
+            let (wait, _) = f.section("web: resize cpu").unwrap();
+            assert!(
+                cpu >= 3.9 && cpu <= send + 0.1,
+                "working: CPU {cpu} of {send}"
+            );
+            assert!(wait < 1.0, "waiting: CPU {wait} of {resize}");
+        }
+    }
+
+    /// Format 4: the thread's CPU clock tells work from waiting here (the
+    /// check each report repeats on the user's computer).
+    #[test]
+    fn the_cpu_clock_tells_work_from_waiting() {
+        if let Some((busy, idle)) = cpu_clock_check() {
+            // tests run side by side: the busy loop may be kept waiting
+            assert!(busy > 0.5 && busy < 6.0, "5 ms of work: {busy} ms of CPU");
+            assert!(idle < 1.0, "5 ms of waiting: {idle} ms of CPU");
+        } else {
+            #[cfg(target_os = "linux")]
+            panic!("the thread's CPU time is known on Linux");
+        }
+    }
+
+    /// Format 4: what drew a frame, most direct first.
+    #[test]
+    fn each_frame_has_its_cause() {
+        let mut f = frame(0.0, None, None, 0, false);
+        assert_eq!(frame_cause(&f, &[]), "ritardata", "asked for only later");
+        assert_eq!(frame_causes_text(&f), "ritardata");
+        f.immediate = true;
+        assert_eq!(frame_cause(&f, &[]), "seconda passata");
+        assert_eq!(frame_causes_text(&f), "seconda passata");
+        f.causes = vec![(
+            ".cargo/registry/src/x/egui-0.36.2/src/containers/area.rs",
+            642,
+        )];
+        assert_eq!(frame_cause(&f, &[]), "egui");
+        f.causes.push(("crates/creabim-app/src/diagui.rs", 10));
+        assert_eq!(frame_cause(&f, &[]), "egui", "egui before the panel");
+        f.causes
+            .push(("crates\\creabim-app\\src\\planview.rs", 1437));
+        assert_eq!(frame_cause(&f, &[]), "Volumen");
+        f.causes.push(("crates/creabim-app/src/webui.rs", 207));
+        assert_eq!(frame_cause(&f, &[]), "pagina web");
+        // a call seen asking only for later frames does not make one at once
+        assert_eq!(
+            frame_cause(&f, &[("crates/creabim-app/src/webui.rs", 207)]),
+            "Volumen"
+        );
+        assert_eq!(
+            frame_cause(
+                &f,
+                &[
+                    ("crates/creabim-app/src/webui.rs", 207),
+                    ("crates\\creabim-app\\src\\planview.rs", 1437),
+                    (
+                        ".cargo/registry/src/x/egui-0.36.2/src/containers/area.rs",
+                        642
+                    ),
+                    ("crates/creabim-app/src/diagui.rs", 10),
+                ]
+            ),
+            "seconda passata"
+        );
+        f.events = 2;
+        assert_eq!(frame_cause(&f, &[]), "input");
+        assert_eq!(
+            frame_causes_text(&f),
+            "input+egui:area.rs:642+diagnostica:diagui.rs:10+Volumen:planview.rs:1437+pagina web:webui.rs:207"
+        );
+        assert_eq!(cause_name("C:\\Users\\x\\egui\\area.rs", 3), "area.rs:3");
+    }
+
+    #[test]
+    fn messages_and_popups_have_their_kinds() {
+        assert_eq!(received("size"), "web# recv size");
+        assert_eq!(received("something new"), "web# recv other");
+        assert_eq!(message_kind("act"), "act");
+        assert_eq!(popup_kind("menu:File"), "web# popup menu");
+        assert_eq!(popup_kind("context"), "web# popup context");
+        assert_eq!(popup_kind("ctx:3d"), "web# popup context");
+        assert_eq!(popup_kind("rail:Views"), "web# popup rail");
+        assert_eq!(popup_kind("palette"), "web# popup palette");
+        assert_eq!(popup_kind("newproject"), "web# popup dialog");
+        assert_eq!(popup_kind("closeask"), "web# popup dialog");
+        assert_eq!(popup_kind("toolhelp"), "web# popup toolhelp");
+        assert_eq!(popup_kind("osnapmenu"), "web# popup other");
+        assert!(is_count("web# recv size") && !is_count("web: send"));
+    }
+
+    /// Format 4: causes and page samples go to the frame being made, on
+    /// its own thread only; off, nowhere.
+    #[test]
+    fn causes_and_page_samples_go_to_the_frame_being_made() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        set_enabled(false);
+        frame_causes(vec![("webui.rs", 1)], true);
+        page_samples(&[1.0], &[]);
+        set_enabled(true);
+        frame_begin(0, false, false, None);
+        frame_causes(vec![("crates/creabim-app/src/webui.rs", 207)], true);
+        page_samples(&[12.5], &[("size", 30.0)]);
+        page_samples(&[7.5], &[]);
+        std::thread::spawn(|| {
+            frame_causes(vec![("other thread", 1)], true);
+            page_samples(&[99.0], &[]);
+        })
+        .join()
+        .unwrap();
+        frame_end(false, false, Default::default());
+        let f = recent(60.0).pop().unwrap();
+        set_enabled(false);
+        assert_eq!(f.causes, vec![("crates/creabim-app/src/webui.rs", 207)]);
+        assert!(f.immediate);
+        assert_eq!(f.page_local, vec![12.5, 7.5]);
+        assert_eq!(f.page_round, vec![("size", 30.0)]);
+    }
+
+    /// Format 4: the web panes' block sums the parts (time, CPU, wait),
+    /// counts messages, contents and placements, sorts frames by cause and
+    /// popups by kind, and gives the pages' latency; each frame's row has
+    /// two columns more at its end, the others where they were.
+    #[test]
+    fn the_report_has_the_web_panes_block() {
+        let mut a = frame(0.0, None, Some(20.0), 0, false);
+        a.sections = vec![
+            ("web_panels", 18.0, 1),
+            ("web: resize", 12.0, 1),
+            ("web: resize cpu", 2.0, 1),
+            ("web: send", 3.0, 2),
+            ("web: send cpu", 1.0, 2),
+            ("web# recv size", 0.0, 2),
+            ("web# recv tip", 0.0, 1),
+            ("web# size same", 0.0, 1),
+            ("web# sent popup", 0.0, 2),
+            ("web# same left", 0.0, 1),
+            ("web# resize", 0.0, 1),
+            ("web# popup menu", 0.0, 1),
+        ];
+        a.causes = vec![("crates/creabim-app/src/webui.rs", 207)];
+        a.immediate = true;
+        a.page_local = vec![8.0];
+        a.page_round = vec![("size", 40.0)];
+        let mut b = frame(0.5, Some(500.0), Some(2.0), 0, false);
+        b.causes = vec![("crates/creabim-app/src/diagui.rs", 120)];
+        b.sections = vec![("web_panels", 1.0, 1), ("web# place same", 0.0, 3)];
+        assert_eq!(
+            later_calls(&[a.clone(), b.clone()]),
+            vec![("crates/creabim-app/src/diagui.rs", 120)],
+            "the panel's call asked only for a later frame"
+        );
+        let w = web_summary(&[a.clone(), b.clone()]);
+        assert_eq!(w.count("web# recv size"), 2);
+        assert_eq!(w.count("web# place same"), 3);
+        let resize = w.parts.iter().find(|p| p.0 == "web: resize").unwrap();
+        assert_eq!((resize.2, resize.4, resize.5), (1, 12.0, Some(2.0)));
+        assert_eq!(
+            w.causes.iter().map(|c| (c.0, c.1)).collect::<Vec<_>>(),
+            vec![("pagina web", 1), ("ritardata", 1)]
+        );
+        assert_eq!(w.popups[0].0, "web# popup menu");
+        let text = report(&Context::default(), &[a, b]);
+        for want in [
+            "Formato del rapporto: 4",
+            "[Pannelli web: menu, barre, finestre]",
+            "Ridimensionamento di un pannello (WebView2: la misura cambia) [web: resize]: in 1 fotogrammi",
+            "totale 12.0 ms; di cui CPU 2.0 ms, attesa 10.0 ms",
+            "Messaggi ricevuti dalle pagine: 3 (size 2, tip 1)",
+            "Contenuti inviati alle pagine, per pannello: 2 (popup 2)",
+            "Contenuti non inviati perché identici all'ultimo inviato, per pannello: 1 (left 1)",
+            "Pannelli spostati: 0; ridimensionati: 1; richieste con posizione e misura già in uso (saltate): 3",
+            "Misure chieste dalle pagine uguali a quella in uso: 1 su 2",
+            "menu della barra in alto: 1 fotogrammi",
+            "[Cause dei fotogrammi]",
+            "messaggio di una pagina web (menu, barre, finestre): 1 fotogrammi",
+            "richiesta ritardata (timer: salvataggio automatico",
+            "(ritardata) diagnostica:diagui.rs:120 1",
+            "[Latenza misurata nelle pagine]",
+            "Input nella pagina fino al suo fotogramma successivo: mediana 8.0 ms",
+            "Andata e ritorno dopo un messaggio size",
+            "Verifica del tempo CPU",
+        ] {
+            assert!(text.contains(want), "the report says {want:?}:\n{text}");
+        }
+        let rows: Vec<&str> = text
+            .lines()
+            .skip_while(|l| !l.starts_with("[Fotogrammi]"))
+            .collect();
+        assert!(rows[0].ends_with(";comando;causa;latenze_pagina_ms"));
+        assert_eq!(rows[0].split(';').count(), 16);
+        assert!(
+            rows[1].ends_with(";Select;pagina web:webui.rs:207;locale 8.0 size 40.0")
+                || rows[1].ends_with(";;pagina web:webui.rs:207;locale 8.0 size 40.0"),
+            "{}",
+            rows[1]
+        );
+        assert!(
+            rows[2].ends_with(";ritardata+diagnostica:diagui.rs:120;"),
+            "{}",
+            rows[2]
+        );
     }
 
     #[test]

@@ -12112,6 +12112,15 @@ impl eframe::App for CreaBimApp {
                 )
             });
             crate::diag::frame_begin(events, moved, down, frame.info().cpu_usage);
+            // what asked for this frame since the one before (format 4)
+            crate::diag::frame_causes(
+                ui.ctx()
+                    .repaint_causes()
+                    .into_iter()
+                    .map(|c| (c.file, c.line))
+                    .collect(),
+                ui.ctx().requested_repaint_last_pass(),
+            );
             self.doc.model().revision()
         });
         self.ui_frame(ui, frame);

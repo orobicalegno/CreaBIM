@@ -10,8 +10,64 @@
   const local = { open: {}, filter: "", stack: [] };
 
   function post(msg) {
+    if (D.on) D.sent(msg.t);
     window.ipc.postMessage(JSON.stringify(msg));
   }
+
+  // Diagnostics (format 4), only while Help › Performance diagnostics is
+  // on: how long this page takes from an input to its next frame
+  // ("local"), and from a message to the app to its frame after the
+  // app's answer ("round", by message type): a new state, or for "size"
+  // the page's new size. Messages the page gets no answer of its own for
+  // (a hint the app draws, focus) are not timed; an answer later than 3 s
+  // is not one. On this page's clock; sent about once a second, in a
+  // message that does not wake the app. Off, nothing is measured and
+  // nothing changes.
+  const D = {
+    on: false, local: [], round: [], waiting: null, sizing: null, busy: false, timer: null,
+    sent(t) {
+      if (t === "size") D.sizing = { t, at: performance.now() };
+      else if (!["tip", "focus", "ready", "diag"].includes(t) && !D.waiting) {
+        D.waiting = { t, at: performance.now() };
+      }
+    },
+    done(w) {
+      requestAnimationFrame(() => {
+        const ms = performance.now() - w.at;
+        if (ms < 3000 && D.round.length < 200) D.round.push([w.t, ms]);
+      });
+    },
+    answered() {
+      const w = D.waiting;
+      D.waiting = null;
+      if (w) D.done(w);
+    },
+    resized() {
+      const w = D.sizing;
+      D.sizing = null;
+      if (D.on && w) D.done(w);
+    },
+    input(e) {
+      if (!D.on || D.busy) return;
+      D.busy = true;
+      const at = e.timeStamp;
+      requestAnimationFrame(() => {
+        D.busy = false;
+        const ms = performance.now() - at;
+        if (ms >= 0 && ms < 10000 && D.local.length < 200) D.local.push(ms);
+      });
+    },
+    flush() {
+      if (!D.local.length && !D.round.length) return;
+      window.ipc.postMessage(JSON.stringify({ t: "diag", local: D.local, round: D.round }));
+      D.local = [];
+      D.round = [];
+    },
+  };
+  for (const k of ["pointerdown", "keydown", "mouseover", "wheel"]) {
+    document.addEventListener(k, (e) => D.input(e), { capture: true, passive: true });
+  }
+  window.addEventListener("resize", () => D.resized());
 
   function icon(name, cls) {
     const body = window.ICONS[name] || "";
@@ -1102,6 +1158,7 @@
 
   window.CB = {
     state(s) {
+      if (D.on) D.answered();
       // profile pictures for the lists, drawn as icons (MU37)
       if (s.icons) Object.assign(window.ICONS, s.icons);
       S = s;
@@ -1110,6 +1167,14 @@
     },
     nav(k) {
       if (S && S.key !== "palette") menuKey(k);
+    },
+    diag(on) {
+      D.on = !!on;
+      D.waiting = null;
+      D.sizing = null;
+      clearInterval(D.timer);
+      D.timer = D.on ? setInterval(D.flush, 1000) : null;
+      if (!D.on) { D.local = []; D.round = []; }
     },
     feed(f) {
       if (!S || S.key !== "palette") return;

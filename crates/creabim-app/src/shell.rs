@@ -5228,6 +5228,26 @@ impl CreaBimApp {
                 }
             }
             "down" if msg.pane != Pane::Popup => self.close_popup(),
+            // a page's own measurements (diagnostics, format 4)
+            "diag" => {
+                let ms = |v: &serde_json::Value| v.as_f64().filter(|x| x.is_finite() && *x >= 0.0);
+                let local: Vec<f64> = b["local"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(ms).collect())
+                    .unwrap_or_default();
+                let round: Vec<(&'static str, f64)> = b["round"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|r| {
+                                let k = crate::diag::message_kind(r[0].as_str()?);
+                                Some((k, ms(&r[1])?))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                crate::diag::page_samples(&local, &round);
+            }
             "focus" => {
                 if let Some(web) = &mut self.shell.web {
                     web.focus_views();
@@ -5334,6 +5354,18 @@ impl CreaBimApp {
             "size" => {
                 // the New project window keeps the size it opened with
                 if let Some(p) = self.shell.popup.as_mut().filter(|p| p.key != "newproject") {
+                    if crate::diag::enabled() {
+                        let same = |k: &str, v: f32| {
+                            b[k].as_f64().is_none_or(|x| (x as f32 - v).abs() < 0.5)
+                        };
+                        if same("h", p.size.y)
+                            && (same("w", p.size.x)
+                                || matches!(p.key.as_str(), "palette" | CLOSE_KEY))
+                            && same("lx", p.lead)
+                        {
+                            crate::diag::count("web# size same");
+                        }
+                    }
                     let h = b["h"].as_f64().unwrap_or(100.0) as f32;
                     // the palette and Save the changes keep the width they
                     // were opened with
@@ -5449,15 +5481,22 @@ impl CreaBimApp {
             }
         }
         let ctx = ui.ctx().clone();
-        WebUi::pump();
+        {
+            let _t = crate::diag::timed("web: pump", "web: pump cpu");
+            WebUi::pump();
+        }
         let msgs = self
             .shell
             .web
             .as_ref()
             .map(|w| w.take())
             .unwrap_or_default();
-        for m in msgs {
-            self.handle_web(&ctx, m);
+        {
+            let _t = crate::diag::timed("web: messages", "web: messages cpu");
+            for m in msgs {
+                crate::diag::count(crate::diag::received(m.body["t"].as_str().unwrap_or("")));
+                self.handle_web(&ctx, m);
+            }
         }
         // what the app draws itself: below the bars, right of the browser,
         // above the status bar
@@ -5646,6 +5685,13 @@ impl CreaBimApp {
         ];
         // web menus float over the whole window, the web bands included
         let screen = ctx.viewport_rect();
+        let built = crate::diag::timed("web: menu build", "web: menu build cpu");
+        if let Some(p) = &self.shell.popup {
+            crate::diag::count(crate::diag::popup_kind(&p.key));
+        }
+        if self.shell.web_tip.is_some() && self.shell.popup.is_none() {
+            crate::diag::count("web# tip");
+        }
         let popup = self.shell.popup.as_ref().map(|p| {
             let up = p.up.or_else(|| opens_up(p, screen));
             let size = popup_size(&Popup { up, ..p.clone() }, screen);
@@ -5735,9 +5781,11 @@ impl CreaBimApp {
             )
         });
         let icons_extra = self.profile_thumbs();
+        drop(built);
         let Some(web) = &mut self.shell.web else {
             return false;
         };
+        web.tell_diagnostics();
         for (pane, rect, state) in states {
             web.place(pane, rect, ppp);
             web.send_state(pane, &state);
@@ -6361,6 +6409,60 @@ mod tests {
             frame(&app),
             Some(fresh(&app)),
             "renumbered by the move: sent"
+        );
+    }
+
+    /// Format 4: a page's own measurements reach the frame that receives
+    /// them (malformed ones are dropped), and a size a page asks for that
+    /// the popup has already is counted; the popup itself takes the size
+    /// as before.
+    #[test]
+    fn page_measurements_and_repeated_sizes_are_recorded() {
+        let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = crate::app::test_app();
+        let ctx = egui::Context::default();
+        app.shell.popup = Some(Popup {
+            key: "menu:File".into(),
+            at: egui::pos2(10.0, 10.0),
+            up: None,
+            above: None,
+            size: egui::vec2(200.0, 300.0),
+            lead: 0.0,
+        });
+        let msg = |body: Value| crate::webui::Msg {
+            pane: Pane::Popup,
+            body,
+        };
+        crate::diag::set_enabled(true);
+        crate::diag::frame_begin(0, false, false, None);
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "diag", "local": [4.5, -1, "x", 9.0], "round": [["size", 31.0], ["act", "bad"], [7, 2.0]]})),
+        );
+        app.handle_web(&ctx, msg(json!({"t": "diag", "local": "nonsense"})));
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "size", "w": 200.0, "h": 300.0, "lx": 0.0})),
+        );
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "size", "w": 220.0, "h": 300.0, "lx": 0.0})),
+        );
+        crate::diag::frame_end(false, false, Default::default());
+        let f = crate::diag::recent(60.0).pop().unwrap();
+        crate::diag::set_enabled(false);
+        assert_eq!(f.page_local, vec![4.5, 9.0]);
+        assert_eq!(f.page_round, vec![("size", 31.0)]);
+        let w = crate::diag::web_summary(&[f]);
+        assert_eq!(
+            w.count("web# size same"),
+            1,
+            "the first asked for what it had"
+        );
+        assert_eq!(
+            app.shell.popup.as_ref().map(|p| p.size),
+            Some(egui::vec2(220.0, 300.0)),
+            "the popup takes the size asked for, as before"
         );
     }
 

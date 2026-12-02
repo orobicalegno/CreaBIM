@@ -52,10 +52,13 @@ impl Sent {
     pub fn update(&mut self, pane: Pane, state: &PaneState) -> Option<Arc<str>> {
         let i = pane as usize;
         match state {
-            PaneState::Kept { version, .. } if self.version[i] == Some(*version) => None,
+            PaneState::Kept { version, .. } if self.version[i] == Some(*version) => {
+                crate::diag::count(pane.same());
+                None
+            }
             PaneState::Kept { version, text } => {
                 self.version[i] = Some(*version);
-                self.put(i, text.clone())
+                self.put(pane, text.clone())
             }
             PaneState::Made(v) => self.update_value(pane, v),
         }
@@ -65,11 +68,14 @@ impl Sent {
     pub fn update_value(&mut self, pane: Pane, state: &Value) -> Option<Arc<str>> {
         let i = pane as usize;
         self.version[i] = None;
-        self.put(i, Arc::from(state.to_string()))
+        let _t = crate::diag::timed("web: serialize", "web: serialize cpu");
+        self.put(pane, Arc::from(state.to_string()))
     }
 
-    fn put(&mut self, i: usize, text: Arc<str>) -> Option<Arc<str>> {
+    fn put(&mut self, pane: Pane, text: Arc<str>) -> Option<Arc<str>> {
+        let i = pane as usize;
         if self.text[i] == text {
+            crate::diag::count(pane.same());
             return None;
         }
         self.text[i] = text.clone();
@@ -86,6 +92,30 @@ impl Sent {
 }
 
 impl Pane {
+    /// The diagnostics' counts of contents sent to it, and of contents
+    /// not sent for being what it has already (format 4).
+    fn sent(self) -> &'static str {
+        match self {
+            Pane::Top => "web# sent top",
+            Pane::Left => "web# sent left",
+            Pane::Status => "web# sent status",
+            Pane::Popup => "web# sent popup",
+            Pane::Nav => "web# sent nav",
+            Pane::Help => "web# sent help",
+        }
+    }
+
+    fn same(self) -> &'static str {
+        match self {
+            Pane::Top => "web# same top",
+            Pane::Left => "web# same left",
+            Pane::Status => "web# same status",
+            Pane::Popup => "web# same popup",
+            Pane::Nav => "web# same nav",
+            Pane::Help => "web# same help",
+        }
+    }
+
     /// In the order they are made, which stacks the popup on top.
     const ALL: [Pane; PANES] = [
         Pane::Top,
@@ -124,6 +154,10 @@ pub struct WebUi {
     /// Where each pane is, in points.
     pub rects: [egui::Rect; PANES],
     popup_shown: bool,
+    /// Whether the pages were last told diagnostics are on (see
+    /// [`WebUi::tell_diagnostics`]); `None` until told, and again after a
+    /// page reloads.
+    diag_told: Option<bool>,
     #[cfg(target_os = "linux")]
     x11: Option<X11Focus>,
 }
@@ -202,9 +236,14 @@ impl WebUi {
                 // what its page leaves clear shows the app behind
                 .with_transparent(pane == Pane::Popup)
                 .with_ipc_handler(move |r| {
-                    if let Ok(body) = serde_json::from_str(r.body()) {
+                    if let Ok(body) = serde_json::from_str::<Value>(r.body()) {
+                        // a page's own measurements (diagnostics) wait for
+                        // the next frame: they must not make one
+                        let quiet = body["t"] == "diag";
                         inbox.lock().unwrap().push(Msg { pane, body });
-                        ctx.request_repaint();
+                        if !quiet {
+                            ctx.request_repaint();
+                        }
                     }
                 })
                 .build_as_child(frame)
@@ -218,6 +257,7 @@ impl WebUi {
             sent: Default::default(),
             rects: [egui::Rect::NOTHING; PANES],
             popup_shown: false,
+            diag_told: None,
             #[cfg(target_os = "linux")]
             x11: X11Focus::new(frame),
         })
@@ -243,9 +283,18 @@ impl WebUi {
     pub fn place(&mut self, pane: Pane, rect: egui::Rect, ppp: f32) {
         let i = pane as usize;
         if self.rects[i] == rect {
+            crate::diag::count("web# place same");
             return;
         }
+        let resized = self.rects[i].size() != rect.size();
         self.rects[i] = rect;
+        let _t = if resized {
+            crate::diag::count("web# resize");
+            crate::diag::timed("web: resize", "web: resize cpu")
+        } else {
+            crate::diag::count("web# move");
+            crate::diag::timed("web: move", "web: move cpu")
+        };
         let _ = self.view(pane).set_bounds(Rect {
             position: PhysicalPosition::new(
                 (rect.min.x * ppp).round() as i32,
@@ -277,6 +326,8 @@ impl WebUi {
         let Some(text) = text else {
             return;
         };
+        crate::diag::count(pane.sent());
+        let _t = crate::diag::timed("web: send", "web: send cpu");
         let _ = self
             .view(pane)
             .evaluate_script(&format!("window.CB && CB.state({text})"));
@@ -284,19 +335,35 @@ impl WebUi {
 
     /// Run a script in a pane's page.
     pub fn run(&self, pane: Pane, script: &str) {
+        crate::diag::count("web# script");
+        let _t = crate::diag::timed("web: send", "web: send cpu");
         let _ = self.view(pane).evaluate_script(script);
     }
 
     /// Run a script in every pane's page.
     pub fn run_all(&self, script: &str) {
+        let _t = crate::diag::timed("web: send", "web: send cpu");
         for (_, v) in &self.views {
+            crate::diag::count("web# script");
             let _ = v.evaluate_script(script);
+        }
+    }
+
+    /// Tell the pages whether diagnostics are on, when that changed or a
+    /// page was loaded again: on, they measure their own latency (see
+    /// `CB.diag` in app.js).
+    pub fn tell_diagnostics(&mut self) {
+        let on = crate::diag::enabled();
+        if self.diag_told != Some(on) {
+            self.diag_told = Some(on);
+            self.run_all(&format!("window.CB && CB.diag && CB.diag({on})"));
         }
     }
 
     /// Re-send every state next frame (after a page reloads).
     pub fn resend(&mut self, pane: Pane) {
         self.sent.forget(pane);
+        self.diag_told = None;
     }
 
     pub fn show_popup(&mut self, rect: egui::Rect, ppp: f32) {
@@ -309,6 +376,8 @@ impl WebUi {
     pub fn hide_popup(&mut self) {
         if self.popup_shown || self.rects[Pane::Popup as usize] == egui::Rect::NOTHING {
             self.place(Pane::Popup, PARKED, 1.0);
+            crate::diag::count("web# script");
+            let _t = crate::diag::timed("web: show", "web: show cpu");
             self.popup_shown = false;
             let _ = self
                 .view(Pane::Popup)
@@ -333,16 +402,24 @@ impl WebUi {
 
     /// Park a pane off the window, as for the popup.
     pub fn park(&mut self, pane: Pane) {
+        if self.rects[pane as usize] == PARKED {
+            crate::diag::count("web# place same");
+            return;
+        }
         self.place(pane, PARKED, 1.0);
     }
 
     /// Give a pane the keyboard, for typing in it straight away.
     pub fn focus(&mut self, pane: Pane) {
+        crate::diag::count("web# focus pane");
+        let _t = crate::diag::timed("web: focus", "web: focus cpu");
         let _ = self.view(pane).focus();
     }
 
     /// Hand the keyboard back to the views after a click on a page.
     pub fn focus_views(&mut self) {
+        crate::diag::count("web# focus views");
+        let _t = crate::diag::timed("web: focus", "web: focus cpu");
         #[cfg(target_os = "linux")]
         if let Some(x) = &self.x11 {
             x.focus();
@@ -628,5 +705,48 @@ mod approved_icons {
             Some("b"),
             "another pane"
         );
+    }
+
+    /// Format 4: with diagnostics on, a content not sent for being what
+    /// the pane has is counted, by pane, and writing a made state out is
+    /// timed; what is sent is as with diagnostics off.
+    #[test]
+    fn contents_not_sent_are_counted_by_pane() {
+        use super::{Pane, PaneState, Sent};
+        let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let run = || {
+            let mut sent = Sent::default();
+            let kept = PaneState::Kept {
+                version: 1,
+                text: std::sync::Arc::from("a"),
+            };
+            let made = PaneState::Made(serde_json::json!({"x": 1}));
+            [
+                sent.update(Pane::Left, &kept).is_some(),
+                sent.update(Pane::Left, &kept).is_some(),
+                sent.update(Pane::Popup, &made).is_some(),
+                sent.update(Pane::Popup, &made).is_some(),
+                sent.update(Pane::Popup, &made).is_some(),
+            ]
+        };
+        crate::diag::set_enabled(false);
+        let off = run();
+        crate::diag::set_enabled(true);
+        crate::diag::frame_begin(0, false, false, None);
+        let on = run();
+        crate::diag::frame_end(false, false, Default::default());
+        let f = crate::diag::recent(60.0).pop().unwrap();
+        crate::diag::set_enabled(false);
+        assert_eq!(off, on, "the same sent, on or off");
+        assert_eq!(on, [true, false, true, false, false]);
+        let w = crate::diag::web_summary(std::slice::from_ref(&f));
+        assert_eq!(w.count("web# same left"), 1);
+        assert_eq!(w.count("web# same popup"), 2);
+        let serialize = w.parts.iter().find(|p| p.0 == "web: serialize").unwrap();
+        assert_eq!(serialize.2, 1, "one frame with it");
+        assert!(f
+            .sections
+            .iter()
+            .any(|(n, _, k)| *n == "web: serialize" && *k == 3));
     }
 }
