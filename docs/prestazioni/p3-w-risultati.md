@@ -445,3 +445,146 @@ rumore (±10%), perché lì domina la pianta ricostruita (150-170 ms).
 | Sposta 640 linee, progetto vuoto, mouse fermo | sì | 644 | 640 | 3.01 | 1.32 | ×2.3 | 0.01 → 0.01 | 0.32 → 0.22 |
 | Muri con porte e finestre, mouse fermo | sì | 640 | 35 | 5.24 | 3.39 | ×1.5 | 0.01 → 0.01 | 1.86 → 1.53 |
 | Casa + 10.000 linee, linee e muri selezionati, mouse fermo | sì | 10640 | 10035 | 19.14 | 15.95 | ×1.2 | 0.27 → 0.24 | 2.83 → 2.62 |
+
+## W-3: chiave della colonna confrontata senza scriverla in testo (commit 6a9ada7)
+
+Per decidere se rifare la colonna, ogni fotogramma si scriveva in testo
+la selezione intera. Ora la chiave si confronta campo per campo.
+
+Misura isolata
+([misure-grezze/w3-chiave-colonna-sinistra-isolata.txt](misure-grezze/w3-chiave-colonna-sinistra-isolata.txt)):
+
+| Selezionati | Prima | Dopo |
+|---|---|---|
+| 640 | 0,039 ms | 0,0005 ms |
+| 10.000 | 0,59 ms | 0,008 ms |
+
+Il beneficio è confermato, ma piccolo: sta sotto il rumore dei banchi.
+Il test della colonna ora cambia, uno alla volta, ciascuno dei 7 campi
+della chiave. Togliendo dal confronto un campo qualsiasi, il test se ne
+accorge (7 guasti intenzionali, tutti rilevati).
+
+## Riepilogo: prima di P-3 (f3dc265) → dopo W-3 (6a9ada7)
+
+Tutti i banchi, nelle stesse condizioni
+([misure-grezze/finale-6a9ada7.txt](misure-grezze/finale-6a9ada7.txt)).
+
+**Col mouse fermo** il modello non cambia più: 0 fotogrammi su 123 in
+tutti gli scenari, contro 123 su 123 prima.
+
+| Scenario | OSNAP | Prima | Dopo |
+|---|---|---|---|
+| Mouse fermo, 640 linee | spento / acceso | 8,8 / 8,2 ms | 1,7 / 1,3 ms |
+| Mouse fermo, muri con porte e finestre | spento / acceso | 34,9 / 33,1 ms | 3,1 / 3,4 ms |
+| Mouse fermo, casa + 10.000 linee | spento / acceso | 246 / 245 ms | 14,8 / 15,3 ms |
+| Sposta 640 linee, progetto vuoto | spento | 8,5 ms | 5,0 ms |
+| Sposta 1-1000 linee su 10.000 | spento | 204-229 ms | 170-179 ms |
+| Sposta 10.000 linee su 10.000 | spento | 255 ms | 216 ms |
+| Sposta 1 muro (casa) | spento | 32,2 ms | 26,8 ms |
+| Gruppo misto BIM (130) | spento | 33,8 ms | 28,6 ms |
+| Ruota il gruppo misto BIM | spento | 35,4 ms | 5,4 ms |
+| Trascina un muro (maniglia) | acceso | 29,0 ms | 4,8 ms |
+| Progetto grande BIM, 1 muro | spento | 10,7 s | 12,0 s (rumore, vedi sotto) |
+
+**Valori da leggere con cautela.**
+- "Scena 3D costruita dal modello": 40 → 64 ms. Non dipende da nessuna
+  delle modifiche. Rifatto due volte di seguito sullo stesso eseguibile
+  (6a9ada7) dà 42 e 66 ms: è rumore di questa macchina.
+- Progetto grande BIM: 10,4-12,0 s in tutte le serie, prima e dopo. Lì
+  la pianta ricostruita domina, e P-3 e W non la toccano: è il tema di
+  P-7 ([p7-piano.md](p7-piano.md)).
+- Ruota, Scala, maniglia: guadagni grandi solo perché nel banco il
+  risultato spesso non cambia tra un fotogramma e l'altro (vedi P-3).
+
+### Tabella completa (f3dc265 → 6a9ada7)
+
+| Scenario | Snap | Elementi | Selezionati | Prima (ms) | Dopo (ms) | Rapporto | Esclusione snap prima → dopo | Colonna destra prima → dopo |
+|---|---|---|---|---|---|---|---|---|
+| Scena 3D costruita dal modello (CPU) | no | 10640 | 0 | 40.42 | 63.62 | ×0.6 | 0.00 → 0.00 | 0.00 → 0.00 |
+| Ruota 1 muro | sì | 640 | 1 | 35.03 | 4.98 | ×7.0 | 0.00 → 0.00 | 2.95 → 2.30 |
+| Scala 1 muro | sì | 640 | 1 | 34.06 | 3.22 | ×10.6 | 0.00 → 0.00 | 2.96 → 1.57 |
+| Copia (Duplica) 1 muro | sì | 646 | 1 | 36.03 | 28.69 | ×1.3 | 0.00 → 0.00 | 2.99 → 2.91 |
+| Diagnostica spenta: Sposta 1 muro | sì | 640 | 1 | 32.64 | 27.10 | ×1.2 | 0.00 → 0.00 | 2.81 → 2.85 |
+| Diagnostica attiva: Sposta 1 muro | sì | 640 | 1 | 33.32 | 34.01 | ×1.0 | 0.00 → 0.00 | 2.84 → 3.81 |
+| Diagnostica spenta: Sposta 1000 linee su 10.000 | sì | 10640 | 1000 | 208.88 | 170.01 | ×1.2 | 0.00 → 0.00 | 1.33 → 1.19 |
+| Diagnostica attiva: Sposta 1000 linee su 10.000 | sì | 10640 | 1000 | 218.25 | 173.56 | ×1.3 | 0.00 → 0.00 | 1.36 → 1.18 |
+| Disegna un muro (elastico) | sì | 640 | 0 | 2.69 | 1.73 | ×1.6 | 0.00 → 0.00 | 0.27 → 0.25 |
+| Disegna una polilinea (elastico) | sì | 640 | 0 | 3.52 | 2.14 | ×1.6 | 0.00 → 0.00 | 0.29 → 0.25 |
+| Trascina un muro (maniglia) | sì | 640 | 1 | 28.95 | 4.77 | ×6.1 | 0.00 → 0.00 | 2.96 → 1.77 |
+| Sposta 1 linee, progetto piccolo | no | 92 | 1 | 2.46 | 1.80 | ×1.4 | 0.00 → 0.00 | 0.13 → 0.12 |
+| Sposta 1 linee su 10.000 | no | 10640 | 1 | 203.74 | 173.93 | ×1.2 | 0.14 → 0.12 | 1.09 → 1.03 |
+| Sposta 10 linee, progetto piccolo | no | 101 | 10 | 2.43 | 2.63 | ×0.9 | 0.00 → 0.00 | 0.14 → 0.18 |
+| Sposta 10 linee su 10.000 | no | 10640 | 10 | 204.05 | 170.07 | ×1.2 | 0.13 → 0.12 | 1.12 → 0.99 |
+| Sposta 100 linee, progetto piccolo | no | 191 | 100 | 3.63 | 2.35 | ×1.5 | 0.01 → 0.00 | 0.18 → 0.15 |
+| Sposta 100 linee su 10.000 | no | 10640 | 100 | 216.01 | 177.37 | ×1.2 | 0.14 → 0.14 | 1.16 → 1.07 |
+| Sposta 160 linee, progetto piccolo | no | 251 | 160 | 4.33 | 4.30 | ×1.0 | 0.01 → 0.01 | 0.19 → 0.24 |
+| Sposta 160 linee su 10.000 | no | 10640 | 160 | 214.62 | 174.71 | ×1.2 | 0.15 → 0.15 | 1.20 → 1.07 |
+| Sposta 640 linee, progetto piccolo | no | 731 | 640 | 11.20 | 6.32 | ×1.8 | 0.02 → 0.01 | 0.34 → 0.27 |
+| Sposta 640 linee su 10.000 | no | 10640 | 640 | 228.72 | 177.81 | ×1.3 | 0.17 → 0.15 | 1.44 → 1.14 |
+| Sposta 1000 linee, progetto piccolo | no | 1091 | 1000 | 13.90 | 13.44 | ×1.0 | 0.03 → 0.03 | 0.42 → 0.52 |
+| Sposta 1000 linee su 10.000 | no | 10640 | 1000 | 221.11 | 179.07 | ×1.2 | 0.17 → 0.15 | 1.40 → 1.26 |
+| Sposta 5000 linee, progetto piccolo | no | 5091 | 5000 | 73.75 | 60.86 | ×1.2 | 0.14 → 0.12 | 1.60 → 1.33 |
+| Sposta 5000 linee su 10.000 | no | 10640 | 5000 | 262.43 | 182.40 | ×1.4 | 0.26 → 0.22 | 2.67 → 1.96 |
+| Sposta 10000 linee, progetto piccolo | no | 10091 | 10000 | 192.00 | 170.41 | ×1.1 | 0.28 → 0.27 | 3.44 → 3.15 |
+| Sposta 10000 linee su 10.000 | no | 10640 | 10000 | 255.42 | 216.42 | ×1.2 | 0.33 → 0.31 | 3.68 → 3.31 |
+| Sposta 160 linee, progetto vuoto | no | 164 | 160 | 2.70 | 1.63 | ×1.7 | 0.00 → 0.00 | 0.16 → 0.13 |
+| Sposta 640 linee, progetto vuoto | no | 644 | 640 | 8.53 | 5.04 | ×1.7 | 0.01 → 0.01 | 0.28 → 0.24 |
+| Sposta 1 polilinee su 1.000 | no | 1640 | 1 | 52.08 | 39.70 | ×1.3 | 0.05 → 0.05 | 0.39 → 0.33 |
+| Sposta 100 polilinee su 1.000 | no | 1640 | 100 | 48.81 | 39.68 | ×1.2 | 0.05 → 0.06 | 0.41 → 0.36 |
+| Sposta 1000 polilinee su 1.000 | no | 1640 | 1000 | 52.84 | 41.15 | ×1.3 | 0.07 → 0.07 | 0.58 → 0.51 |
+| Sposta 1 linee, progetto piccolo | sì | 92 | 1 | 2.47 | 1.75 | ×1.4 | 0.00 → 0.00 | 0.13 → 0.12 |
+| Sposta 1 linee su 10.000 | sì | 10640 | 1 | 206.10 | 164.77 | ×1.3 | 0.12 → 0.12 | 1.05 → 0.93 |
+| Sposta 10 linee, progetto piccolo | sì | 101 | 10 | 2.60 | 1.89 | ×1.4 | 0.00 → 0.00 | 0.16 → 0.13 |
+| Sposta 10 linee su 10.000 | sì | 10640 | 10 | 211.06 | 162.08 | ×1.3 | 0.13 → 0.12 | 1.12 → 0.94 |
+| Sposta 100 linee, progetto piccolo | sì | 191 | 100 | 3.58 | 2.42 | ×1.5 | 0.01 → 0.00 | 0.16 → 0.15 |
+| Sposta 100 linee su 10.000 | sì | 10640 | 100 | 209.67 | 171.53 | ×1.2 | 0.13 → 0.13 | 1.10 → 1.04 |
+| Sposta 160 linee, progetto piccolo | sì | 251 | 160 | 4.13 | 3.05 | ×1.4 | 0.01 → 0.01 | 0.17 → 0.20 |
+| Sposta 160 linee su 10.000 | sì | 10640 | 160 | 218.87 | 178.12 | ×1.2 | 0.13 → 0.14 | 1.11 → 1.04 |
+| Sposta 640 linee, progetto piccolo | sì | 731 | 640 | 9.45 | 6.25 | ×1.5 | 0.01 → 0.01 | 0.29 → 0.27 |
+| Sposta 640 linee su 10.000 | sì | 10640 | 640 | 208.41 | 175.53 | ×1.2 | 0.14 → 0.14 | 1.21 → 1.12 |
+| Sposta 1000 linee, progetto piccolo | sì | 1091 | 1000 | 12.14 | 9.44 | ×1.3 | 0.02 → 0.02 | 0.36 → 0.36 |
+| Sposta 1000 linee su 10.000 | sì | 10640 | 1000 | 210.97 | 162.49 | ×1.3 | 0.14 → 0.15 | 1.27 → 1.17 |
+| Sposta 5000 linee, progetto piccolo | sì | 5091 | 5000 | 62.53 | 61.52 | ×1.0 | 0.12 → 0.12 | 1.32 → 1.33 |
+| Sposta 5000 linee su 10.000 | sì | 10640 | 5000 | 247.86 | 181.87 | ×1.4 | 0.23 → 0.23 | 2.32 → 1.96 |
+| Sposta 10000 linee, progetto piccolo | sì | 10091 | 10000 | 170.23 | 167.48 | ×1.0 | 0.25 → 0.26 | 2.95 → 3.08 |
+| Sposta 10000 linee su 10.000 | sì | 10640 | 10000 | 246.09 | 212.34 | ×1.2 | 0.29 → 0.33 | 3.46 → 3.38 |
+| Sposta 160 linee, progetto vuoto | sì | 164 | 160 | 2.53 | 2.58 | ×1.0 | 0.00 → 0.00 | 0.14 → 0.19 |
+| Sposta 640 linee, progetto vuoto | sì | 644 | 640 | 7.55 | 8.06 | ×0.9 | 0.01 → 0.01 | 0.24 → 0.34 |
+| Sposta 1 polilinee su 1.000 | sì | 1640 | 1 | 47.60 | 38.36 | ×1.2 | 0.05 → 0.05 | 0.34 → 0.32 |
+| Sposta 100 polilinee su 1.000 | sì | 1640 | 100 | 48.43 | 41.15 | ×1.2 | 0.05 → 0.06 | 0.39 → 0.39 |
+| Sposta 1000 polilinee su 1.000 | sì | 1640 | 1000 | 54.22 | 42.11 | ×1.3 | 0.07 → 0.07 | 0.57 → 0.51 |
+| Sposta 1 muro | no | 640 | 1 | 32.21 | 26.77 | ×1.2 | 0.01 → 0.01 | 2.82 → 2.88 |
+| Sposta i muri del piano terra | no | 640 | 13 | 32.60 | 27.76 | ×1.2 | 0.02 → 0.02 | 2.92 → 3.03 |
+| Sposta 1 muro | sì | 640 | 1 | 33.52 | 27.21 | ×1.2 | 0.01 → 0.01 | 2.88 → 2.98 |
+| Sposta i muri del piano terra | sì | 640 | 13 | 34.58 | 26.71 | ×1.3 | 0.02 → 0.02 | 3.01 → 2.92 |
+| Muri semplici: 1 muro | no | 18 | 1 | 2.81 | 2.78 | ×1.0 | 0.00 → 0.00 | 0.26 → 0.28 |
+| Muri semplici: tutti | no | 18 | 14 | 2.53 | 3.39 | ×0.7 | 0.00 → 0.00 | 0.27 → 0.36 |
+| Muri multistrato: 1 muro | no | 109 | 1 | 4.87 | 4.49 | ×1.1 | 0.00 → 0.00 | 0.30 → 0.32 |
+| Muri multistrato: tutti | no | 109 | 5 | 4.69 | 4.36 | ×1.1 | 0.00 → 0.00 | 0.32 → 0.37 |
+| Muri con porte e finestre | no | 640 | 35 | 31.49 | 28.72 | ×1.1 | 0.01 → 0.02 | 2.89 → 3.16 |
+| Muro con giunzione (il vicino segue) | no | 640 | 1 | 31.46 | 25.86 | ×1.2 | 0.01 → 0.01 | 2.85 → 2.90 |
+| Solai e coperture | no | 640 | 8 | 29.86 | 24.58 | ×1.2 | 0.01 → 0.01 | 0.44 → 0.43 |
+| Gruppo misto BIM | no | 640 | 130 | 33.79 | 28.58 | ×1.2 | 0.02 → 0.02 | 3.02 → 3.08 |
+| Ruota il gruppo misto BIM | no | 640 | 130 | 35.43 | 5.37 | ×6.6 | 0.02 → 0.02 | 2.96 → 2.47 |
+| Progetto grande (24 copie): 1 muro | no | 3760 | 1 | 10674.16 | 11979.64 | ×0.9 | 0.42 → 0.47 | 46.05 → 55.55 |
+| Progetto grande (24 copie): gruppo misto di tutto il piano | no | 3760 | 3250 | 10422.71 | 10867.84 | ×1.0 | 0.53 → 0.58 | 51.10 → 51.60 |
+| Muri semplici: 1 muro | sì | 18 | 1 | 3.14 | 3.00 | ×1.0 | 0.00 → 0.00 | 0.29 → 0.28 |
+| Muri semplici: tutti | sì | 18 | 14 | 2.67 | 3.10 | ×0.9 | 0.00 → 0.00 | 0.27 → 0.32 |
+| Muri multistrato: 1 muro | sì | 109 | 1 | 5.07 | 4.87 | ×1.0 | 0.00 → 0.00 | 0.29 → 0.33 |
+| Muri multistrato: tutti | sì | 109 | 5 | 4.78 | 4.34 | ×1.1 | 0.00 → 0.00 | 0.31 → 0.34 |
+| Muri con porte e finestre | sì | 640 | 35 | 33.33 | 32.02 | ×1.0 | 0.02 → 0.02 | 2.97 → 3.29 |
+| Muro con giunzione (il vicino segue) | sì | 640 | 1 | 33.81 | 28.98 | ×1.2 | 0.01 → 0.01 | 2.98 → 3.04 |
+| Solai e coperture | sì | 640 | 8 | 32.39 | 24.57 | ×1.3 | 0.01 → 0.01 | 0.48 → 0.45 |
+| Gruppo misto BIM | sì | 640 | 130 | 33.94 | 27.91 | ×1.2 | 0.02 → 0.02 | 2.98 → 2.98 |
+| Ruota il gruppo misto BIM | sì | 640 | 130 | 37.90 | 4.30 | ×8.8 | 0.02 → 0.02 | 3.04 → 1.71 |
+| Progetto grande (24 copie): 1 muro | sì | 3760 | 1 | 10500.52 | 11535.94 | ×0.9 | 0.40 → 0.46 | 46.73 → 58.79 |
+| Progetto grande (24 copie): gruppo misto di tutto il piano | sì | 3760 | 3250 | 10741.48 | 10451.19 | ×1.0 | 0.55 → 0.63 | 51.59 → 50.15 |
+| Sposta 640 linee, progetto vuoto, mouse fermo | no | 644 | 640 | 8.75 | 1.73 | ×5.0 | 0.01 → 0.01 | 0.28 → 0.30 |
+| Muri con porte e finestre, mouse fermo | no | 640 | 35 | 34.88 | 3.14 | ×11.1 | 0.02 → 0.01 | 2.94 → 1.57 |
+| Casa + 10.000 linee, linee e muri selezionati, mouse fermo | no | 10640 | 10035 | 246.40 | 14.79 | ×16.7 | 0.33 → 0.24 | 5.11 → 2.73 |
+| Sposta 640 linee, progetto vuoto, mouse fermo | sì | 644 | 640 | 8.23 | 1.28 | ×6.4 | 0.01 → 0.01 | 0.26 → 0.23 |
+| Muri con porte e finestre, mouse fermo | sì | 640 | 35 | 33.06 | 3.44 | ×9.6 | 0.02 → 0.01 | 2.86 → 1.56 |
+| Casa + 10.000 linee, linee e muri selezionati, mouse fermo | sì | 10640 | 10035 | 244.97 | 15.32 | ×16.0 | 0.31 → 0.23 | 5.02 → 2.58 |
+| Pan (tasto centrale) | sì | 10640 | 0 | 4.36 | 2.75 | ×1.6 | 0.00 → 0.00 | 0.32 → 0.29 |
+| Zoom (rotellina) | sì | 10640 | 0 | 4.03 | 2.44 | ×1.7 | 0.00 → 0.00 | 0.31 → 0.30 |
+| Selezione a finestra | sì | 10640 | 438 | 5.78 | 4.75 | ×1.2 | 0.00 → 0.00 | 0.30 → 0.33 |

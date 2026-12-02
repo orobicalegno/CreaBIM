@@ -34,6 +34,48 @@ Il pannello mostra in alto lo stato:
   da fare. È normale: non è lentezza;
 - **Working** = Volumen sta lavorando (stai muovendo qualcosa).
 
+## Le prove dopo P-3, W-1, W-2 e W-3 (2 dicembre 2026)
+
+Le stesse sei prove del collaudo precedente (L640, muri, casa + 10.000
+linee, ciascuna con OSNAP spento e acceso), con la stessa sequenza della
+sezione successiva, più due prove nuove. Nella tabella della sezione
+successiva:
+- la riga "muri" è la prova M;
+- "casa + 10.000 linee" è il progetto **Starter house + 10,000 lines**
+  con *Select test lines* › **10000**, poi Shift+clic su un muro.
+
+**Prova N, mouse fermo** (Starter house, *Select BIM* › walls + doors +
+windows):
+1. Record, Sposta, clic sul punto base, sposta un po' il mouse;
+2. poi **lascialo fermo** per 10 secondi, senza toccare nulla;
+3. Esc due volte.
+
+Nel pannello la voce **Model updates with nothing moving** deve
+restare 0, e lo stato deve passare a **Idle: no frames needed**. Prima
+di P-3 Volumen lavorava di continuo anche col mouse fermo.
+
+**Prova T, tastiera durante Sposta** (stessa selezione, senza
+registrare). Con Sposta avviato e il mouse fermo:
+1. tieni premuto **Shift**: l'anteprima si raddrizza sull'asse più
+   vicino; lascialo: torna libera;
+2. premi **X**: si muove solo lungo X; ancora **X**: libera;
+3. scrivi **2** e Invio: lo spostamento è di 2 m esatti nella
+   direzione del mouse. In un'altra prova, **Ctrl** prima dei numeri
+   lascia la copia;
+4. premi **F3** (OSNAP) con il mouse vicino a uno spigolo:
+   l'anteprima si aggancia e si stacca;
+5. rotellina (zoom) e trascinamento col tasto centrale (pan) col
+   comando aperto: l'anteprima segue il punto sotto il mouse;
+6. Esc: tutto torna com'era. Ctrl+Z dopo uno spostamento confermato lo
+   annulla, Ctrl+Y lo ripete.
+
+Scrivi accanto alla prova T se qualcosa non ha reagito subito.
+
+**Colonna di sinistra:** durante un trascinamento la colonna deve
+restare ferma, e aggiornarsi da sola appena si rinomina, si aggiunge o
+si cancella un elemento. Con la numerazione "Clockwise per level", le
+marche si aggiornano anche spostando un muro.
+
 ## Le prove dopo l'indice dei riferimenti (P-1, dicembre 2026)
 
 Tre prove, sempre con questa sequenza. **Ripeti ciascuna due volte: una
