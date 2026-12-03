@@ -17,7 +17,12 @@ const { chromium } = require("playwright");
 
 const [statesFile, uiDir, scalesArg] = process.argv.slice(2);
 const states = JSON.parse(fs.readFileSync(statesFile, "utf8"));
-const css = fs.readFileSync(path.join(uiDir, "app.css"), "utf8");
+// SIMULA_BORDI=1: the menu boxes' borders as the WebView2 of December 2026
+// (Edge 158) draws them at 150%: a 1px border is one physical pixel, 2/3 of a
+// page pixel. Played here by a border of 0 and a padding of 2/3 px, which
+// leaves the same room inside the box (this Chromium keeps 1px borders whole).
+const sim = process.env.SIMULA_BORDI ? ".mbox{border-width:0!important;padding:0.6667px!important}" : "";
+const css = fs.readFileSync(path.join(uiDir, "app.css"), "utf8") + sim;
 const icons = fs.readFileSync(path.join(uiDir, "icons.js"), "utf8");
 const js = fs.readFileSync(path.join(uiDir, "app.js"), "utf8");
 const scales = (scalesArg || "1,1.25,1.5").split(",").map(Number);

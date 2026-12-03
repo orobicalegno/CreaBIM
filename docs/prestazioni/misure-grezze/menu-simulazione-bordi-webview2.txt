@@ -1,0 +1,57 @@
+# prova.js, Chromium 153.0.8010.12, 3/12/2026
+# 1) pagina vera, bordi veri (1 px), scala 1,5
+scala 1.5 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1.5 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1.5 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1.5 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1.5 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x600
+scala 1.5 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1.5 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+
+# 2) pagina vera, SIMULA_BORDI=1 (spazio interno H - 4/3, come WebView2 158 a 150% secondo il rapporto), scala 1,5
+scala 1.5 menu:Create     | misure: ferme 46, col mouse sulle voci 409, dopo 0 | ridimensionamenti 456 | misure diverse 455 | ultime: 594x1270 594x1271 594x1272 594x1273 594x1274 594x1275 594x1276 604x1276
+scala 1.5 menu:Edit       | misure: ferme 46, col mouse sulle voci 362, dopo 90 | ridimensionamenti 499 | misure diverse 498 | ultime: 401x789 401x790 401x791 401x792 401x793 401x794 401x795 401x796
+scala 1.5 menu:File       | misure: ferme 46, col mouse sulle voci 74, dopo 90 | ridimensionamenti 211 | misure diverse 210 | ultime: 420x790 420x791 420x792 420x793 420x794 420x795 420x796 420x797
+scala 1.5 menu:Help       | misure: ferme 46, col mouse sulle voci 98, dopo 90 | ridimensionamenti 235 | misure diverse 234 | ultime: 424x448 424x449 424x450 424x451 424x452 424x453 424x454 424x455
+scala 1.5 menu:Materials  | misure: ferme 46, col mouse sulle voci 74, dopo 90 | ridimensionamenti 211 | misure diverse 210 | ultime: 509x696 509x697 509x698 509x699 509x700 509x701 509x702 509x703
+scala 1.5 menu:View       | misure: ferme 46, col mouse sulle voci 147, dopo 90 | ridimensionamenti 284 | misure diverse 283 | ultime: 402x1094 402x1095 402x1096 402x1097 402x1098 402x1099 402x1100 402x1101
+scala 1.5 menu:Window     | misure: ferme 46, col mouse sulle voci 121, dopo 90 | ridimensionamenti 258 | misure diverse 257 | ultime: 203x450 203x451 203x452 203x453 203x454 203x455 203x456 203x457
+
+# 3) copia della pagina con naturalSize che toglie anche l'altezza (m.style.height = "auto" durante la misura, poi ripristinata), SIMULA_BORDI=1, scale 1-2
+scala 1 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x601
+scala 1 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+scala 1.25 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1.25 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1.25 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1.25 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1.25 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x601
+scala 1.25 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1.25 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+scala 1.5 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1.5 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1.5 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1.5 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1.5 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x601
+scala 1.5 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1.5 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+scala 1.75 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1.75 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1.75 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1.75 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1.75 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x601
+scala 1.75 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1.75 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+scala 2 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 2 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 2 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 2 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 2 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x601
+scala 2 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 242x947 412x947
+scala 2 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+
+[exited with code 0]

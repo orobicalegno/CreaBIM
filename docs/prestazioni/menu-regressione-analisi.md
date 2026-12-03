@@ -287,6 +287,160 @@ programmi chiusi, corrente collegata):
   misurata con la diagnostica chiusa subito dopo l'avvio della
   registrazione.
 
+## Fase 2 bis: confronto dell'utente e rapporto di formato 5 (3/12/2026, sera)
+
+**Confronto sul PC dell'utente** (stesso PC, esecuzione isolata con
+`avvia-isolato.bat`, WebView2 Runtime 158.0.4370.45, cartella della
+versione modificata il 27/11/2026 alle 14:09):
+- versione A, `6f6f94f` (26/11): menu fluidi, senza ritardi percepibili;
+- versione B, copia `volumen-anteprima-20261203-0951-3d80a18` (l'eseguibile
+  dice `d1efe07`: è il merge di `3d80a18` col ramo di base, compilato
+  dalla CI della PR; il ramo di base è fermo a `31de310` da prima di
+  `6f6f94f`, quindi il contenuto è quello di `3d80a18`): menu ancora
+  rallentati.
+
+Rapporto di B, originale:
+[rapporti-utente/20261203-171900-d1efe07-formato5-versione-B.txt](rapporti-utente/20261203-171900-d1efe07-formato5-versione-B.txt).
+Motore delle pagine: `Chrome/158.0.0.0 Edg/158.0.0.0`.
+
+### Il meccanismo della crescita (verificato sui dati del rapporto)
+
+Numeri del rapporto: 312 richieste di misura, 310 ridimensionamenti,
+3.385,5 ms di ridimensionamenti (2.238 di attesa di WebView2), andata e
+ritorno di una richiesta 33,3 ms di mediana. Le sequenze lunghe sono
+tutte del menu View o dei suoi sottomenu: 28 richieste, altezza da 999 a
+1026 punti, un punto alla volta. La larghezza non cambia mai.
+
+1. **Prima misura (causa "contenuto"):** il riquadro del menu non ha
+   ancora un'altezza, quindi `naturalSize()` misura il contenuto vero:
+   View 216 × 997. La pagina chiede 997 + 2 (bordi) = 999 e dà al
+   riquadro quell'altezza.
+2. **Ogni misura dopo un `resize`:** l'altezza "naturale" misurata è
+   **l'altezza del riquadro della richiesta precedente meno 1**: 495
+   casi su 495, per i menu e per i sottomenu. La pagina chiede quella
+   misura + 2, cioè **un punto più di prima**. Volumen ridimensiona il
+   pannello, la pagina riceve un `resize`, misura di nuovo: +1, e così
+   via, un giro ogni 33 ms (due fotogrammi).
+3. **Perché meno 1 e non meno 2.** `naturalSize()` non toglie l'altezza
+   al menu, che nel foglio di stile ha `height: 100%` del suo riquadro;
+   misura quindi lo spazio dentro il riquadro, arrotondato per eccesso
+   (`Math.ceil`). Il riquadro ha un bordo di 1 px sopra e sotto:
+   - in Chromium 153 (Playwright, le prove precedenti) il bordo vale
+     1 px: dentro restano H − 2, la misura chiesta è H. Punto fisso:
+     nessun ciclo;
+   - nel rapporto, dentro restano più di H − 2 e al massimo H − 1. È ciò
+     che succede se il bordo di 1 px, a scala 1,5 (1,5 pixel fisici), è
+     disegnato come **un solo pixel fisico, cioè 2/3 di punto**: dentro
+     restano H − 4/3, arrotondato per eccesso H − 1, e la richiesta
+     diventa H + 1. I browser recenti arrotondano lo spessore dei bordi
+     ai pixel fisici. Che WebView2 158 lo faccia è **dedotto dai numeri,
+     non misurato** (lo spessore calcolato del bordo in WebView2 non è
+     registrato).
+4. **Perché si ferma (verificato, nessuna eccezione).** Volumen colloca
+   il pannello in pixel fisici arrotondati. Il popup parte da y = 35,667
+   punti, e il suo rettangolo in virgola mobile dà altezze come
+   1022,99994: l'arrotondamento ai pixel fisici va a volte per difetto,
+   a volte per eccesso. Quando va per eccesso (+1/3 di punto), la pagina
+   si ritrova già alta H + 1 punti. La richiesta successiva è proprio
+   H + 1: Volumen ricolloca il pannello a 1,5 × (H + 1) pixel esatti, la
+   pagina non cambia misura in punti e **non riceve nessun `resize`**. Il
+   giro si interrompe.
+   Nel rapporto, 14 collocazioni su 14 subito dopo un arrotondamento per
+   eccesso non hanno avuto seguito, e 295 su 295 delle altre sì.
+5. **Perché proprio 1026.** Il menu View si apre sempre allo stesso
+   punto con lo stesso contenuto: la sequenza degli arrotondamenti è
+   sempre la stessa, e il primo per eccesso cade a 1025. Gli altri menu
+   si fermano prima perché lo incontrano prima: Select 492 → 494, Edit
+   694 → 698, Create 823 → 826, Theme 1178 → 1180.
+
+**Prova isolata del meccanismo** ([prova.js](prove/menu-ciclo-misure/prova.js)
+con `SIMULA_BORDI=1`). La pagina vera, in Chromium, con il bordo dei
+riquadri dei menu sostituito da uno spazio interno di 2/3 px: lo stesso
+spazio interno che i numeri del rapporto indicano per WebView2. Volumen è
+simulato come prima. Risultato a scala 1,5: la crescita un punto alla
+volta compare in tutti i menu, e qui non si ferma perché il riquadro di
+prova non arrotonda come WebView2. Uscite in
+[misure-grezze/menu-simulazione-bordi-webview2.txt](misure-grezze/menu-simulazione-bordi-webview2.txt).
+
+**La correzione candidata sulla stessa prova** (applicata solo a una
+copia della pagina, fuori dal programma): `naturalSize()` toglie anche
+l'altezza (`height: auto`) mentre misura. Con i bordi simulati, a scala
+1, 1,25, 1,5, 1,75 e 2: 1-2 richieste per menu, come in Chromium senza
+simulazione, misure uguali a quelle di oggi. Unica differenza: Materials
+con il sottomenu aperto chiede 601 invece di 600, una volta sola e poi
+fermo (la posizione del sottomenu dipende di 1/3 di punto dal bordo
+simulato).
+
+### Il punto che resta aperto: perché A è fluida
+
+Il percorso del menu è **identico** in A e B (verificato con `git diff
+6f6f94f 3d80a18`):
+- `ui/app.js`: cambiano solo le righe della diagnostica (oggetto `D`,
+  campo `d` dei messaggi), inattive a diagnostica spenta;
+- `ui/app.css`, `ui/icons.js`: identici;
+- `WebUi::place`, il gestore di `size`, `toggle_popup`, `popup_size`:
+  identici salvo i conteggi della diagnostica;
+- `Cargo.lock`: aggiunto solo `indexmap`; `wry`, `webview2-com` ed
+  `egui` sono alla stessa versione; workflow e `rust-toolchain.toml`
+  identici; ramo di base identico.
+
+Con lo stesso WebView2, A dovrebbe quindi avere lo stesso ciclo. Le
+spiegazioni possibili, **nessuna verificata**:
+1. il ciclo c'è anche in A, ma qualcosa cambiato dopo rende ogni giro più
+   costoso o più visibile:
+   - il ritmo dei fotogrammi (P-3 riguarda solo l'anteprima dei comandi,
+     non il riposo);
+   - il lavoro per fotogramma dei pannelli (W-1, W-2, W-3; `f3dc265` ha
+     solo spostato il codice);
+   - la diagnostica aperta durante la prova: chiede un fotogramma
+     continuo e lavora a ogni fotogramma;
+2. in A il ciclo si ferma presto. La durata dipende da arrotondamenti
+   di 1/3 di punto sulla posizione del popup: basta una differenza
+   minima nella posizione dei pulsanti della barra in alto per passare
+   da 2 a 28 giri. Nel codice non trovo una differenza del genere;
+3. una differenza non nel codice tra le due prove (cartelle isolate
+   nuove per entrambe, ma ordine o momento diversi).
+
+Per questo serve la ricerca per dimezzamento qui sotto, con
+**un'osservazione oggettiva** oltre al giudizio percepito: con il ciclo,
+il bordo inferiore del menu View scende di circa 27 punti (40 pixel
+fisici, quasi un centimetro su un 4K) in circa un secondo dopo
+l'apertura, e ancora a ogni sottomenu. Senza il ciclo resta fermo.
+
+### Ricerca per dimezzamento sulle copie permanenti
+
+Tra A (`6f6f94f`, buona) e B (`3d80a18`, cattiva) ci sono 15 commit che
+toccano il programma:
+
+| # | Commit | Cosa | Copia permanente |
+|---|---|---|---|
+| 1 | `3d42c70` | diagnostica nell'app (formato 1) | `…-20261128-1104-3d42c70` |
+| 2 | `873709c` | diagnostica: fasi dei comandi | `…-20261201-0849-d93293b` |
+| 3 | `7afdd6a` | P-1, indice dei riferimenti | `…-20261201-1033-b7d7322` |
+| 4 | `293f841` | diagnostica: classificazione delle fasi | `…-20261201-1707-293f841` |
+| 5 | `b3da22d` | P-2, selezione e snap | `…-20261201-1725-b3da22d` |
+| 6 | `c41b662` | snap: controllo solo nei test | `…-20261201-1759-c41b662` |
+| 7 | `dbb88f0` | P-4, calcoli dell'interfaccia | `…-20261201-1847-dbb88f0` |
+| 8 | `f3dc265` | banchi; invio dei pannelli spostato in `webui::Sent` | `…-20261202-0938-f3dc265` |
+| 9 | `3cf1a28` | P-3, mouse fermo | `…-20261202-1116-3cf1a28` |
+| 10 | `20c6e80` | W-1 | `…-20261202-1214-20c6e80` |
+| 11 | `8f29b9e` | W-2 | `…-20261202-1246-8f29b9e` |
+| 12 | `6a9ada7` | W-3 | `…-20261202-1312-6a9ada7` |
+| 13 | `faefaff` | diagnostica formato 4 | `…-20261202-2002-9e6d328` |
+| 14-15 | `85ba082`, `913815f` | diagnostica formato 5 | `…-20261203-0951-3d80a18` |
+
+(`…` = `volumen-anteprima`.) Prima prova: **`f3dc265`** (n. 8). Divide
+l'intervallo a metà: prima ci sono diagnostica, P-1, P-2 e P-4, dopo P-3,
+W-1, W-2, W-3 e i formati 4 e 5.
+- **f3dc265 fluida:** la causa è tra 9 e 15; prossima prova `20c6e80`
+  (W-1);
+- **f3dc265 lenta:** la causa è tra 1 e 8; prossima prova `b3da22d`
+  (P-2).
+
+Al massimo quattro prove in tutto. Stessa procedura del confronto
+ridotto: cartella nuova, `avvia-isolato.bat`, Starter house, diagnostica
+**chiusa**.
+
 ## Fase 3: prevenzione
 
 ### Perché i test non l'hanno intercettato
@@ -350,24 +504,41 @@ decisiva.
 
 ## Correzione proposta (circoscritta, non applicata)
 
-1. In `naturalSize()` togliere anche l'altezza (`height`, `min-height`)
-   durante la misura, così che la misura del menu non dipenda dal
-   riquadro precedente. È la causa strutturale verificata in Chromium:
-   il percorso di retroazione sparisce.
-2. In `placeCascade()` e `reportSize()`: non chiedere una misura nuova
-   per differenze sotto 1 px, ma chiederla sempre quando cambia il
-   contenuto.
-3. Lato Volumen (`"size"` in `shell.rs`): ignorare richieste entro 1 px
-   da quella in uso, come seconda difesa.
-4. Test permanente: le prove di stabilità qui sopra, che **oggi devono
-   fallire** su `retroazione.js` (696,5 → 697) e passare dopo la
-   correzione.
+Aggiornata dopo il rapporto di formato 5. **Da autorizzare.**
 
-Prima di correggere servono, per non procedere alla cieca:
-- **i valori delle misure chieste.** Un'aggiunta alla diagnostica (le
-  misure `w`, `h`, `lx` di ogni richiesta, la misura della finestra
-  della pagina, `devicePixelRatio` e la versione di WebView2 dal suo
-  user agent) direbbe se crescono a passi, se oscillano e di quanto.
-  Anche questa è una modifica del codice della diagnostica: da
-  autorizzare;
-- **il confronto della fase 2** sul PC Windows.
+1. **Alla radice:** in `naturalSize()` (`ui/app.js`) togliere anche
+   l'altezza del menu durante la misura (`height: auto`, poi ripristinata
+   come le altre proprietà). La misura diventa quella del contenuto, e
+   non dipende più dal riquadro né dallo spessore con cui il motore
+   disegna i bordi. Sulla prova simulata elimina la crescita a tutte le
+   scale, con le stesse misure di oggi (vedi sopra).
+2. **Niente tolleranze** per nascondere il problema: non servono, se la
+   misura non dipende dal riquadro. La tolleranza di 1 px, prima
+   proposta come seconda difesa, è tolta dalla proposta. Si potrà
+   rivalutare solo se la prova su WebView2 vero mostrasse un'altra
+   causa.
+3. **Nessuna ottimizzazione annullata:** la modifica è di poche righe
+   nella pagina dei menu; Rust non cambia.
+4. **Da verificare dopo la correzione:**
+   - menu e sottomenu interi, nessuna barra di scorrimento in più;
+   - il menu View su uno schermo basso, che deve ancora scorrere con la
+     barra;
+   - la tavolozza, le finestre, il menu contestuale;
+   - scale 1-2, mouse, tastiera, Esc, focus;
+   - sul PC dell'utente: il rapporto di formato 5 con 1-3 richieste per
+     apertura, e nessuna sequenza che cresce.
+
+### Test che riproduce il difetto
+
+- **Simulato (Chromium):** `prova.js` con `SIMULA_BORDI=1`. Oggi conta
+  centinaia di richieste per menu; con la correzione 1-2. Per farne un
+  test permanente della CI serve un passo che esegua Playwright nella
+  CI, cioè una **modifica del workflow**: da autorizzare a parte. Va
+  aggiunto insieme alla correzione, perché prima fallirebbe e
+  bloccherebbe le anteprime. La prova di oggi mostra che fallisce senza
+  la correzione e passa con la correzione (uscite in
+  `misure-grezze/menu-simulazione-bordi-webview2.txt`).
+- **Su WebView2 vero:** solo sul PC dell'utente, con il rapporto di
+  formato 5. La CI Windows ha WebView2, ma i test non aprono finestre:
+  usarla richiederebbe un banco con una finestra vera, oggi non
+  verificato.
