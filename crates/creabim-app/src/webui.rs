@@ -288,6 +288,9 @@ impl WebUi {
         }
         let resized = self.rects[i].size() != rect.size();
         self.rects[i] = rect;
+        if pane == Pane::Popup && rect != PARKED && crate::diag::enabled() {
+            crate::diag::menu_event(crate::diag::MenuEvent::Placed(placed(rect, ppp)));
+        }
         let _t = if resized {
             crate::diag::count("web# resize");
             crate::diag::timed("web: resize", "web: resize cpu")
@@ -426,6 +429,22 @@ impl WebUi {
             return;
         }
         let _ = self.view(Pane::Top).focus_parent();
+    }
+}
+
+/// The popup as placed (format 5): in points and in the physical pixels
+/// the web view is given, rounded as [`WebUi::place`] rounds them.
+fn placed(rect: egui::Rect, ppp: f32) -> crate::diag::MenuPlaced {
+    let px = |v: f32| (v * ppp).round() as i64;
+    crate::diag::MenuPlaced {
+        points: [rect.min.x, rect.min.y, rect.width(), rect.height()],
+        phys: [
+            px(rect.min.x),
+            px(rect.min.y),
+            px(rect.width()).max(1),
+            px(rect.height()).max(1),
+        ],
+        scale: ppp,
     }
 }
 
@@ -704,6 +723,35 @@ mod approved_icons {
             sent.update(Pane::Top, &kept(3, "b")).as_deref(),
             Some("b"),
             "another pane"
+        );
+    }
+
+    /// Format 5: the popup's placement is recorded with the physical pixels
+    /// the web view is given, rounded as `place` rounds them.
+    #[test]
+    fn a_placement_is_recorded_in_points_and_physical_pixels() {
+        let r = eframe::egui::Rect::from_min_size(
+            eframe::egui::pos2(113.4, 33.3),
+            eframe::egui::vec2(401.0, 695.0),
+        );
+        let p = super::placed(r, 1.5);
+        assert_eq!(p.phys, [170, 50, 602, 1043]);
+        for (got, want) in p.points.iter().zip([113.4, 33.3, 401.0, 695.0]) {
+            assert!((got - want).abs() < 1e-3, "{got} {want}");
+        }
+        // 602 px at 1.5 are 401.33 points: a third of a point more
+        assert!((p.phys[2] as f32 / p.scale - p.points[2] - 0.333).abs() < 0.01);
+        let tiny = super::placed(
+            eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(0.1, 0.1),
+            ),
+            1.5,
+        );
+        assert_eq!(
+            &tiny.phys[2..],
+            &[1, 1],
+            "never less than a pixel, as place"
         );
     }
 

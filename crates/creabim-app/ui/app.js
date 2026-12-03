@@ -25,6 +25,22 @@
   // nothing changes.
   const D = {
     on: false, local: [], round: [], waiting: null, sizing: null, busy: false, timer: null,
+    // format 5: why the page is measuring now, set where the measuring
+    // starts (its first cause wins), cleared once it is done
+    why: null,
+    // the details of a size asked for, only while on: which menu (and its
+    // open submenus), why, the size asked for before, the window the page
+    // has now and its scale, plus what the caller measured
+    detail(extra) {
+      if (!D.on) return undefined;
+      const id = S && S.key ? [S.key].concat(local.stack || []).join(" > ") : "";
+      return Object.assign({
+        id, why: D.why || "altro", at: performance.now(),
+        prev: [local.sentW, local.sentH, local.sentL],
+        win: [window.innerWidth, window.innerHeight, document.documentElement.clientWidth, document.documentElement.clientHeight],
+        dpr: window.devicePixelRatio,
+      }, extra);
+    },
     sent(t) {
       if (t === "size") D.sizing = { t, at: performance.now() };
       else if (!["tip", "focus", "ready", "diag"].includes(t) && !D.waiting) {
@@ -478,7 +494,10 @@
     pal.style.maxHeight = "none";
     const want = Math.ceil(pal.scrollHeight) + 2;
     pal.style.maxHeight = "";
-    post({ t: "size", w: window.innerWidth, h: want });
+    if (D.on && !D.why) D.why = "tavolozza";
+    const d = D.detail({ nat: [[window.innerWidth, want - 2]], scroll: [want > window.innerHeight] });
+    D.why = null;
+    post({ t: "size", w: window.innerWidth, h: want, d });
   }
 
   // ---- popup menus ----
@@ -501,6 +520,7 @@
       local.stack = [];
       local.hot = -1;
     }
+    if (D.on && !D.why) D.why = "contenuto";
     // The open submenus, each beside the row that opened it (a cascade):
     // level 0 is the menu itself, each label on the stack one deeper.
     const levels = [{ items: S.items, row: -1 }];
@@ -598,11 +618,18 @@
       Object.assign(b.style, { left: `${p.x - minX}px`, top: `${p.y - minY}px`, width: `${p.w}px`, height: `${p.h}px` });
     });
     const want = { w: Math.ceil(maxX - minX), h: Math.ceil(maxY - minY), lx: -minX, ly: up ? maxY : -minY };
-    if (want.w === local.sentW && want.h === local.sentH && want.lx === local.sentL) return;
+    if (want.w === local.sentW && want.h === local.sentH && want.lx === local.sentL) { D.why = null; return; }
+    const d = D.detail({
+      nat: sizes.map((z) => [z.w, z.h]),
+      boxes: pos.map((p) => [p.x, p.y, p.w, p.h]),
+      scroll: pos.map((p, k) => sizes[k].h + 2 > p.h),
+      raw: [maxX - minX, maxY - minY],
+    });
+    D.why = null;
     local.sentW = want.w;
     local.sentH = want.h;
     local.sentL = want.lx;
-    post({ t: "size", w: want.w, h: want.h, lx: want.lx, ly: want.ly });
+    post({ t: "size", w: want.w, h: want.h, lx: want.lx, ly: want.ly, d });
   }
 
   // The row of level k-1 that opened level k.
@@ -624,6 +651,7 @@
     if (want.join("\u0001") === local.stack.join("\u0001")) return;
     local.stack = want;
     local.hot = -1;
+    if (D.on && !D.why) D.why = "sottomenu";
     drawPopup();
   }
 
@@ -727,7 +755,10 @@
     // (again when the window was opened anew at another height)
     if (h !== local.closeH || Math.abs(window.innerHeight - h) > 1) {
       local.closeH = h;
-      post({ t: "size", w: window.innerWidth, h });
+      if (D.on && !D.why) D.why = "finestra";
+      const d = D.detail({ nat: [[window.innerWidth, h]], scroll: [false] });
+      D.why = null;
+      post({ t: "size", w: window.innerWidth, h, d });
     }
   }
   window.addEventListener("resize", closeSize);
@@ -860,6 +891,7 @@
   // the page's size changes as the app places it: measure again then
   window.addEventListener("resize", () => {
     if (pane !== "popup" || !root.querySelector(".menu")) return;
+    if (D.on && !D.why) D.why = "resize";
     if (root.querySelector(".casc")) placeCascade(); else reportSize();
     showMore();
   });
@@ -887,10 +919,12 @@
     // needs room beside the items
     const bar = h > window.innerHeight - 2 + 1 ? 10 : 0;
     const want = { w: w + 2 + bar, h: h + 2 };
-    if (want.w === local.sentW && want.h === local.sentH) return;
+    if (want.w === local.sentW && want.h === local.sentH) { D.why = null; return; }
+    const d = D.detail({ nat: [[w, h]], scroll: [bar > 0] });
+    D.why = null;
     local.sentW = want.w;
     local.sentH = want.h;
-    post({ t: "size", w: want.w, h: want.h });
+    post({ t: "size", w: want.w, h: want.h, d });
   }
 
   // Arrow keys, Enter and Esc in an open menu, from this page or passed on
@@ -1172,6 +1206,9 @@
       D.on = !!on;
       D.waiting = null;
       D.sizing = null;
+      D.why = null;
+      // which engine draws the pages (WebView2, WebKitGTK), its version
+      if (D.on) window.ipc.postMessage(JSON.stringify({ t: "diag", ua: navigator.userAgent }));
       clearInterval(D.timer);
       D.timer = D.on ? setInterval(D.flush, 1000) : null;
       if (!D.on) { D.local = []; D.round = []; }

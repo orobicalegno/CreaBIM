@@ -5230,6 +5230,9 @@ impl CreaBimApp {
             "down" if msg.pane != Pane::Popup => self.close_popup(),
             // a page's own measurements (diagnostics, format 4)
             "diag" => {
+                if let Some(ua) = b["ua"].as_str() {
+                    crate::diag::page_engine(ua);
+                }
                 let ms = |v: &serde_json::Value| v.as_f64().filter(|x| x.is_finite() && *x >= 0.0);
                 let local: Vec<f64> = b["local"]
                     .as_array()
@@ -5353,6 +5356,12 @@ impl CreaBimApp {
             }
             "size" => {
                 // the New project window keeps the size it opened with
+                if crate::diag::enabled() && b["d"].is_object() {
+                    crate::diag::menu_event(crate::diag::MenuEvent::Asked(Box::new(menu_ask(
+                        b,
+                        self.shell.popup.as_ref(),
+                    ))));
+                }
                 if let Some(p) = self.shell.popup.as_mut().filter(|p| p.key != "newproject") {
                     if crate::diag::enabled() {
                         let same = |k: &str, v: f32| {
@@ -5926,6 +5935,65 @@ impl CreaBimApp {
 /// whole window height when that is too little); the page scrolls the rest.
 /// Where the bottom of a menu goes that has no room below its button but
 /// more above it: it opens upwards from the button's top.
+/// A size a popup's page asked for, with the details it sent (`d`, only
+/// while diagnostics are on) and the popup's size in the app then
+/// (format 5). Whatever is missing or not a number stays empty.
+fn menu_ask(b: &Value, popup: Option<&Popup>) -> crate::diag::MenuAsk {
+    let d = &b["d"];
+    let num = |v: &Value| v.as_f64().filter(|x| x.is_finite());
+    let nums = |v: &Value| -> Vec<f64> {
+        v.as_array()
+            .map(|a| a.iter().map(|x| num(x).unwrap_or(f64::NAN)).collect())
+            .unwrap_or_default()
+    };
+    let pairs = |v: &Value| -> Vec<[f64; 2]> {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| Some([num(&p[0])?, num(&p[1])?]))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let win = nums(&d["win"]);
+    let at = |i: usize| win.get(i).copied().unwrap_or(f64::NAN);
+    crate::diag::MenuAsk {
+        id: d["id"].as_str().unwrap_or("").chars().take(120).collect(),
+        why: d["why"]
+            .as_str()
+            .unwrap_or("altro")
+            .chars()
+            .take(20)
+            .collect(),
+        at: num(&d["at"]).unwrap_or(f64::NAN),
+        prev: [num(&d["prev"][0]), num(&d["prev"][1]), num(&d["prev"][2])],
+        asked: [
+            num(&b["w"]).unwrap_or(f64::NAN),
+            num(&b["h"]).unwrap_or(f64::NAN),
+            num(&b["lx"]).unwrap_or(0.0),
+        ],
+        raw: num(&d["raw"][0])
+            .zip(num(&d["raw"][1]))
+            .map(|(w, h)| [w, h]),
+        nat: pairs(&d["nat"]),
+        boxes: d["boxes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| Some([num(&p[0])?, num(&p[1])?, num(&p[2])?, num(&p[3])?]))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        scroll: d["scroll"]
+            .as_array()
+            .map(|a| a.iter().map(|x| x.as_bool().unwrap_or(false)).collect())
+            .unwrap_or_default(),
+        win: [at(0), at(1), at(2), at(3)],
+        dpr: num(&d["dpr"]).unwrap_or(f64::NAN),
+        had: popup.map_or([f32::NAN; 3], |p| [p.size.x, p.size.y, p.lead]),
+    }
+}
+
 fn opens_up(p: &Popup, screen: egui::Rect) -> Option<f32> {
     let top = p.above?;
     let below = screen.bottom() - p.at.y - 6.0;
@@ -6463,6 +6531,91 @@ mod tests {
             app.shell.popup.as_ref().map(|p| p.size),
             Some(egui::vec2(220.0, 300.0)),
             "the popup takes the size asked for, as before"
+        );
+    }
+
+    /// Format 5: a size asked for with its details is recorded with them
+    /// and with the popup's size in the app; details missing or not
+    /// numbers stay empty; the popup takes the size as before.
+    #[test]
+    fn a_menu_size_asked_for_is_recorded_with_its_details() {
+        let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = crate::app::test_app();
+        let ctx = egui::Context::default();
+        app.shell.popup = Some(Popup {
+            key: "menu:View".into(),
+            at: egui::pos2(10.0, 10.0),
+            up: None,
+            above: None,
+            size: egui::vec2(400.0, 694.0),
+            lead: 0.0,
+        });
+        let msg = |body: Value| crate::webui::Msg {
+            pane: Pane::Popup,
+            body,
+        };
+        crate::diag::set_enabled(true);
+        crate::diag::frame_begin(0, false, false, None);
+        app.handle_web(
+            &ctx,
+            msg(
+                json!({"t": "size", "w": 401.0, "h": 695.0, "lx": 0.0, "ly": 0.0, "d": {
+                "id": "menu:View > Render", "why": "resize", "at": 1234.5,
+                "prev": [400.0, 694.0, 0.0], "raw": [400.6, 694.6],
+                "nat": [[232.0, 693.0], [168.0, 300.0]],
+                "boxes": [[0, 0, 234, 695], [231, 380, 170, 302]],
+                "scroll": [false, true],
+                "win": [400.6667, 694.6667, 400, 694], "dpr": 1.5}}),
+            ),
+        );
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "size", "w": 402.0, "h": 696.0, "d": {"id": 7, "win": ["x"], "nat": [[1]]}})),
+        );
+        // without details (diagnostics off in the page): nothing recorded
+        app.handle_web(&ctx, msg(json!({"t": "size", "w": 403.0, "h": 697.0})));
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "diag", "ua": "Mozilla/5.0 AppleWebKit/605.1.15 Version/18.0"})),
+        );
+        crate::diag::frame_end(false, false, Default::default());
+        let f = crate::diag::recent(60.0).pop().unwrap();
+        let engine = crate::diag::engine();
+        crate::diag::set_enabled(false);
+        let asks: Vec<&crate::diag::MenuAsk> = f
+            .menu
+            .iter()
+            .filter_map(|e| match e {
+                crate::diag::MenuEvent::Asked(a) => Some(&**a),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asks.len(), 2);
+        let a = asks[0];
+        assert_eq!(a.id, "menu:View > Render");
+        assert_eq!(a.why, "resize");
+        assert_eq!(a.prev, [Some(400.0), Some(694.0), Some(0.0)]);
+        assert_eq!(a.asked, [401.0, 695.0, 0.0]);
+        assert_eq!(a.raw, Some([400.6, 694.6]));
+        assert_eq!(a.nat, vec![[232.0, 693.0], [168.0, 300.0]]);
+        assert_eq!(a.boxes[1], [231.0, 380.0, 170.0, 302.0]);
+        assert_eq!(a.scroll, vec![false, true]);
+        assert_eq!(a.win[0], 400.6667);
+        assert_eq!(a.dpr, 1.5);
+        assert_eq!(a.had, [400.0, 694.0, 0.0]);
+        let b = asks[1];
+        assert_eq!((b.id.as_str(), b.why.as_str()), ("", "altro"));
+        assert!(b.nat.is_empty() && b.win[0].is_nan() && b.prev == [None, None, None]);
+        assert_eq!(
+            b.had,
+            [401.0, 695.0, 0.0],
+            "after the first, as the app took it"
+        );
+        assert_eq!(engine.as_deref(), Some("AppleWebKit/605.1.15 Version/18.0"));
+        assert_eq!(
+            app.shell.popup.as_ref().map(|p| p.size),
+            Some(egui::vec2(403.0, 697.0)),
+            "the popup takes each size as before"
         );
     }
 

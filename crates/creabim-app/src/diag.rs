@@ -92,6 +92,61 @@ pub struct Frame {
     /// Measured by the pages (format 4): from a message to the app to the
     /// page's frame after the app's answer, by message type, in ms.
     pub page_round: Vec<(&'static str, f64)>,
+    /// The menus' sizes asked for and the popup's placements (format 5).
+    pub menu: Vec<MenuEvent>,
+}
+
+/// A size a page asked for its popup, or the popup's placement
+/// (format 5).
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuEvent {
+    Asked(Box<MenuAsk>),
+    Placed(MenuPlaced),
+}
+
+/// A size a popup's page asked for, with what it measured (format 5).
+/// Sizes in the page's CSS pixels, which are the app's points.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuAsk {
+    /// The menu and its open submenus ("menu:View > Render").
+    pub id: String,
+    /// Why the page measured: "contenuto" (drawn anew), "sottomenu",
+    /// "resize" (the app resized its window), "tavolozza", "finestra",
+    /// "altro".
+    pub why: String,
+    /// The page's own clock, ms.
+    pub at: f64,
+    /// The size it asked for before: width, height, lead (`None` the first
+    /// time).
+    pub prev: [Option<f64>; 3],
+    /// What it asks for now: width, height, lead.
+    pub asked: [f64; 3],
+    /// Before rounding up (the cascade's extent), when known.
+    pub raw: Option<[f64; 2]>,
+    /// Each box's natural size as measured (the menu, then each submenu).
+    pub nat: Vec<[f64; 2]>,
+    /// Each box as laid out: x, y, width, height.
+    pub boxes: Vec<[f64; 4]>,
+    /// Each box scrolls (its content taller than the box).
+    pub scroll: Vec<bool>,
+    /// The page's window as it measured: inner width and height, and its
+    /// document's client width and height.
+    pub win: [f64; 4],
+    /// The page's device pixel ratio (the scale).
+    pub dpr: f64,
+    /// The popup's size and lead in the app when the request came.
+    pub had: [f32; 3],
+}
+
+/// The popup placed by the app (format 5): in points and in the physical
+/// pixels the web view is given (rounded), at the window's scale.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuPlaced {
+    /// x, y, width, height in points.
+    pub points: [f32; 4],
+    /// The same in physical pixels, as given to the web view.
+    pub phys: [i64; 4],
+    pub scale: f32,
 }
 
 /// What the app is doing, as a frame leaves it.
@@ -211,6 +266,8 @@ struct State {
     current: Option<(Instant, std::thread::ThreadId, Frame)>,
     last_begin: Option<Instant>,
     recording: Option<(f64, Vec<Frame>)>,
+    /// The pages' engine (format 5).
+    engine: Option<String>,
 }
 
 impl State {
@@ -221,6 +278,7 @@ impl State {
             current: None,
             last_begin: None,
             recording: None,
+            engine: None,
         }
     }
 }
@@ -274,6 +332,47 @@ pub fn frame_causes(causes: Vec<(&'static str, u32)>, immediate: bool) {
             }
         }
     });
+}
+
+/// A size asked for, or a placement, of the popup (format 5), to the frame
+/// being made.
+pub fn menu_event(e: MenuEvent) {
+    with(|s| {
+        if let Some((_, by, f)) = &mut s.current {
+            if *by == std::thread::current().id() {
+                f.menu.push(e);
+            }
+        }
+    });
+}
+
+/// The engine the pages are drawn with (format 5): WebView2's "Edg/…"
+/// and Chromium's version, or WebKit's, from a page's user agent. Only
+/// those words are kept.
+pub fn page_engine(user_agent: &str) {
+    let words: Vec<&str> = user_agent
+        .split_whitespace()
+        .filter(|w| {
+            ["Edg/", "Chrome/", "AppleWebKit/", "Version/", "WebView"]
+                .iter()
+                .any(|p| w.starts_with(p))
+        })
+        .collect();
+    let engine = if words.is_empty() {
+        "sconosciuto".to_string()
+    } else {
+        words.join(" ")
+    };
+    let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(s) = s.as_mut() {
+        s.engine = Some(engine);
+    }
+}
+
+/// The engine the pages said they are drawn with, if one did.
+pub fn engine() -> Option<String> {
+    let s = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    s.as_ref().and_then(|s| s.engine.clone())
 }
 
 /// Times a page measured itself (see [`Frame::page_local`] and
@@ -1215,6 +1314,9 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
     for l in web_report(frames) {
         line(l);
     }
+    for l in menu_report(frames) {
+        line(l);
+    }
     line(String::new());
     line("[Fotogrammi] t_s;intervallo_ms;interfaccia_ms;cpu_ms;eventi;puntatore;tasti;lavoro;modello_cambiato;sezioni;fase;osnap;selezionati;comando;causa;latenze_pagina_ms".into());
     for f in frames {
@@ -1461,6 +1563,203 @@ pub fn web_summary(frames: &[Frame]) -> WebSummary {
     w
 }
 
+/// How one measure went over a run of requests: steady, growing,
+/// shrinking, back and forth between a few values, or otherwise
+/// (format 5).
+pub fn trend(v: &[f64]) -> String {
+    if v.len() < 2 {
+        return "una sola richiesta".into();
+    }
+    let d: Vec<f64> = v.windows(2).map(|w| w[1] - w[0]).collect();
+    let mut distinct: Vec<f64> = v.to_vec();
+    distinct.sort_by(f64::total_cmp);
+    distinct.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let span = |x: &[f64]| {
+        let mut a: Vec<f64> = x.iter().map(|y| y.abs()).filter(|y| *y > 1e-9).collect();
+        a.sort_by(f64::total_cmp);
+        match (a.first(), a.last()) {
+            (Some(lo), Some(hi)) if (hi - lo).abs() < 1e-9 => format!("di {lo}"),
+            (Some(lo), Some(hi)) => format!("di {lo}-{hi}"),
+            _ => String::new(),
+        }
+    };
+    if d.iter().all(|x| x.abs() < 1e-9) {
+        format!("ferma a {}", v[0])
+    } else if d.iter().all(|x| *x >= -1e-9) {
+        format!(
+            "cresce da {} a {} ({} passi {})",
+            v[0],
+            v[v.len() - 1],
+            d.iter().filter(|x| x.abs() > 1e-9).count(),
+            span(&d)
+        )
+    } else if d.iter().all(|x| *x <= 1e-9) {
+        format!(
+            "cala da {} a {} ({} passi {})",
+            v[0],
+            v[v.len() - 1],
+            d.iter().filter(|x| x.abs() > 1e-9).count(),
+            span(&d)
+        )
+    } else if distinct.len() <= 3
+        && d.windows(2)
+            .all(|w| w[0].abs() < 1e-9 || w[1].abs() < 1e-9 || w[0].signum() != w[1].signum())
+    {
+        let vals: Vec<String> = distinct.iter().map(|x| x.to_string()).collect();
+        format!("oscilla tra {}", vals.join(" e "))
+    } else {
+        format!(
+            "irregolare: {} valori diversi tra {} e {}",
+            distinct.len(),
+            distinct[0],
+            distinct[distinct.len() - 1]
+        )
+    }
+}
+
+/// The report's lines on the menus' sizes (format 5): the engine, each run
+/// of requests summed up, then every request and placement.
+fn menu_report(frames: &[Frame]) -> Vec<String> {
+    let mut o = vec![
+        String::new(),
+        "[Misure dei menu] (formato 5; misure in pixel della pagina, che sono i punti di Volumen; fisici = pixel dello schermo)".into(),
+        format!(
+            "Motore delle pagine: {}",
+            engine().unwrap_or_else(|| "non comunicato".into())
+        ),
+    ];
+    // every event with its frame's time
+    let events: Vec<(f64, &MenuEvent)> = frames
+        .iter()
+        .flat_map(|f| f.menu.iter().map(move |e| (f.t, e)))
+        .collect();
+    let asks: Vec<(f64, &MenuAsk)> = events
+        .iter()
+        .filter_map(|(t, e)| match e {
+            MenuEvent::Asked(a) => Some((*t, &**a)),
+            _ => None,
+        })
+        .collect();
+    if asks.is_empty() {
+        o.push("Nessuna misura chiesta dai menu.".into());
+        return o;
+    }
+    // runs: requests of one menu less than 100 ms apart
+    let key = |a: &MenuAsk| a.id.split(" > ").next().unwrap_or("").to_string();
+    let mut runs: Vec<Vec<(f64, &MenuAsk)>> = vec![];
+    for (t, a) in &asks {
+        match runs.last_mut() {
+            Some(r) if t - r[r.len() - 1].0 <= 0.1 && key(r[0].1) == key(a) => r.push((*t, a)),
+            _ => runs.push(vec![(*t, a)]),
+        }
+    }
+    o.push(format!(
+        "Richieste di misura: {}, in {} sequenze (richieste dello stesso menu a meno di 100 ms l'una dall'altra)",
+        asks.len(),
+        runs.len()
+    ));
+    for (k, r) in runs.iter().enumerate() {
+        let (t0, t1) = (r[0].0, r[r.len() - 1].0);
+        let col = |i: usize| r.iter().map(|(_, a)| a.asked[i]).collect::<Vec<f64>>();
+        let mut why: Vec<(String, usize)> = vec![];
+        for (_, a) in r {
+            match why.iter_mut().find(|(w, _)| *w == a.why) {
+                Some((_, n)) => *n += 1,
+                None => why.push((a.why.clone(), 1)),
+            }
+        }
+        let why: Vec<String> = why.iter().map(|(w, n)| format!("{w} {n}")).collect();
+        let mut ids: Vec<&str> = r.iter().map(|(_, a)| a.id.as_str()).collect();
+        ids.dedup();
+        let scrolls = r
+            .iter()
+            .filter(|(_, a)| a.scroll.iter().any(|b| *b))
+            .count();
+        let first = r[0].1;
+        let last = r[r.len() - 1].1;
+        o.push(format!(
+            "Sequenza {}: da {t0:.3} a {t1:.3} s, {} richieste; menu {}; cause {}; larghezza {}; altezza {}; spostamento a sinistra {}; con barre di scorrimento {}; finestra della pagina da {}x{} a {}x{}; scala {}",
+            k + 1,
+            r.len(),
+            ids.join(", "),
+            why.join(", "),
+            trend(&col(0)),
+            trend(&col(1)),
+            trend(&col(2)),
+            scrolls,
+            first.win[0],
+            first.win[1],
+            last.win[0],
+            last.win[1],
+            first.dpr
+        ));
+    }
+    let f = |v: &[Option<f64>]| -> String {
+        v.iter()
+            .map(|x| x.map_or("-".into(), |x| format!("{x}")))
+            .collect::<Vec<_>>()
+            .join("x")
+    };
+    let list = |v: &[[f64; 2]]| -> String {
+        v.iter()
+            .map(|[w, h]| format!("{w}x{h}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    o.push(
+        "Ogni richiesta e ogni collocazione, in ordine (t = secondi della registrazione):".into(),
+    );
+    for (t, e) in &events {
+        o.push(match e {
+            MenuEvent::Asked(a) => format!(
+                "  {t:.3} chiesta | {} | causa {} | prima {} | ora {}x{} spostamento {}{} | naturali {} | riquadri {} | barre {} | finestra della pagina {}x{} (client {}x{}) | scala {} | in Volumen prima {}x{} spostamento {}",
+                a.id,
+                a.why,
+                f(&a.prev),
+                a.asked[0],
+                a.asked[1],
+                a.asked[2],
+                a.raw
+                    .map_or(String::new(), |[w, h]| format!(" (prima di arrotondare {w:.3}x{h:.3})")),
+                list(&a.nat),
+                a.boxes
+                    .iter()
+                    .map(|b| format!("{:.2},{:.2} {:.2}x{:.2}", b[0], b[1], b[2], b[3]))
+                    .collect::<Vec<_>>()
+                    .join("; "),
+                a.scroll
+                    .iter()
+                    .map(|b| if *b { "sì" } else { "no" })
+                    .collect::<Vec<_>>()
+                    .join(","),
+                a.win[0],
+                a.win[1],
+                a.win[2],
+                a.win[3],
+                a.dpr,
+                a.had[0],
+                a.had[1],
+                a.had[2]
+            ),
+            MenuEvent::Placed(p) => format!(
+                "  {t:.3} applicata | punti {:.3},{:.3} {:.3}x{:.3} | fisici {},{} {}x{} | scala {} | arrotondamento larghezza {:+.3}, altezza {:+.3} punti",
+                p.points[0],
+                p.points[1],
+                p.points[2],
+                p.points[3],
+                p.phys[0],
+                p.phys[1],
+                p.phys[2],
+                p.phys[3],
+                p.scale,
+                p.phys[2] as f32 / p.scale - p.points[2],
+                p.phys[3] as f32 / p.scale - p.points[3]
+            ),
+        });
+    }
+    o
+}
+
 /// The report's lines on the web panes (format 4).
 fn web_report(frames: &[Frame]) -> Vec<String> {
     let w = web_summary(frames);
@@ -1613,7 +1912,8 @@ fn web_report(frames: &[Frame]) -> Vec<String> {
     o
 }
 
-/// The report's format: 4 since 3/12/2026 (the web panes' parts timed
+/// The report's format: 5 since 3/12/2026, later (the menus' sizes asked
+/// for and applied, the pages' engine: a block more); 4 since 3/12/2026 (the web panes' parts timed
 /// and as CPU time, their messages, contents and placements counted, why
 /// each frame was drawn, the pages' own latency; two columns more at the
 /// end of each frame's row); 3 since 2/12/2026 (a move armed from a button,
@@ -1622,7 +1922,7 @@ fn web_report(frames: &[Frame]) -> Vec<String> {
 /// FPS from frames over time, OSNAP, selection and command per frame, the
 /// right column measured as a difference); 1 before. What changed is in
 /// docs/prestazioni/diagnostica-formati.md.
-pub const REPORT_FORMAT: u32 = 4;
+pub const REPORT_FORMAT: u32 = 5;
 
 /// The civil date (year, month, day) of a count of days since 1/1/1970
 /// (Howard Hinnant's algorithm).
@@ -2187,8 +2487,8 @@ mod tests {
         );
         assert_eq!(w.popups[0].0, "web# popup menu");
         let text = report(&Context::default(), &[a, b]);
+        assert!(text.contains(&format!("Formato del rapporto: {REPORT_FORMAT}")));
         for want in [
-            "Formato del rapporto: 4",
             "[Pannelli web: menu, barre, finestre]",
             "Ridimensionamento di un pannello (WebView2: la misura cambia) [web: resize]: in 1 fotogrammi",
             "totale 12.0 ms; di cui CPU 2.0 ms, attesa 10.0 ms",
@@ -2226,6 +2526,101 @@ mod tests {
             "{}",
             rows[2]
         );
+    }
+
+    /// Format 5: a run of sizes is told steady, growing, shrinking, back
+    /// and forth or otherwise.
+    #[test]
+    fn a_run_of_sizes_has_its_trend() {
+        assert_eq!(trend(&[695.0]), "una sola richiesta");
+        assert_eq!(trend(&[695.0, 695.0, 695.0]), "ferma a 695");
+        assert_eq!(
+            trend(&[695.0, 696.0, 697.0, 698.0]),
+            "cresce da 695 a 698 (3 passi di 1)"
+        );
+        assert_eq!(
+            trend(&[700.0, 699.0, 697.0]),
+            "cala da 700 a 697 (2 passi di 1-2)"
+        );
+        assert_eq!(
+            trend(&[401.0, 402.0, 401.0, 402.0]),
+            "oscilla tra 401 e 402"
+        );
+        assert_eq!(trend(&[1.0, 3.0, 2.0, 3.0, 1.0]), "oscilla tra 1 e 2 e 3");
+        assert!(
+            trend(&[1.0, 5.0, 2.0, 9.0, 3.0]).starts_with("irregolare: 5 valori diversi tra 1 e 9")
+        );
+    }
+
+    /// Format 5: the engine keeps only its own words from the user agent.
+    #[test]
+    fn the_pages_engine_is_kept_without_the_rest() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        set_enabled(true);
+        page_engine("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.3595.53");
+        assert_eq!(
+            engine().as_deref(),
+            Some("AppleWebKit/537.36 Chrome/142.0.0.0 Edg/142.0.3595.53")
+        );
+        page_engine("nonsense");
+        assert_eq!(engine().as_deref(), Some("sconosciuto"));
+        set_enabled(false);
+        assert_eq!(engine(), None, "off: dropped");
+    }
+
+    /// Format 5: the menus' block sums up each run (one menu, requests
+    /// less than 100 ms apart) and lists every request and placement.
+    #[test]
+    fn the_report_has_the_menus_sizes() {
+        let ask = |id: &str, why: &str, h: f64| {
+            MenuEvent::Asked(Box::new(MenuAsk {
+                id: id.into(),
+                why: why.into(),
+                asked: [401.0, h, 0.0],
+                prev: [Some(401.0), Some(h - 1.0), Some(0.0)],
+                nat: vec![[232.0, h - 2.0]],
+                boxes: vec![[0.0, 0.0, 234.0, h]],
+                scroll: vec![false],
+                win: [401.0, h - 1.0, 401.0, h - 1.0],
+                dpr: 1.5,
+                had: [401.0, (h - 1.0) as f32, 0.0],
+                ..Default::default()
+            }))
+        };
+        let mut frames = vec![];
+        for (k, h) in [695.0, 696.0, 697.0].into_iter().enumerate() {
+            let mut f = frame(0.033 * k as f64, Some(33.0), None, 0, false);
+            f.menu = vec![
+                ask("menu:View > Render", "resize", h),
+                MenuEvent::Placed(MenuPlaced {
+                    points: [113.0, 33.0, 401.0, h as f32],
+                    phys: [170, 50, 602, (h * 1.5).round() as i64],
+                    scale: 1.5,
+                }),
+            ];
+            frames.push(f);
+        }
+        // another menu right after (sliding along the bar): a run of its own
+        let mut e = frame(0.09, Some(24.0), None, 0, false);
+        e.menu = vec![ask("menu:Edit", "contenuto", 500.0)];
+        frames.push(e);
+        // another, later
+        let mut g = frame(2.0, Some(500.0), None, 0, false);
+        g.menu = vec![ask("menu:File", "contenuto", 300.0)];
+        frames.push(g);
+        let text = report(&Context::default(), &frames);
+        for want in [
+            "Formato del rapporto: 5",
+            "[Misure dei menu]",
+            "Richieste di misura: 5, in 3 sequenze",
+            "Sequenza 1: da 0.000 a 0.066 s, 3 richieste; menu menu:View > Render; cause resize 3; larghezza ferma a 401; altezza cresce da 695 a 697 (2 passi di 1)",
+            "Sequenza 2: da 0.090 a 0.090 s, 1 richieste; menu menu:Edit",
+            "Sequenza 3: da 2.000 a 2.000 s, 1 richieste; menu menu:File",
+            "0.033 chiesta | menu:View > Render | causa resize | prima 401x695x0 | ora 401x696",
+            "applicata | punti 113.000,33.000 401.000x696.000 | fisici 170,50 602x1044 | scala 1.5 | arrotondamento larghezza +0.333",
+        ] {
+            assert!(text.contains(want), "the report says {want:?}:\n{text}");
+        }
     }
 
     #[test]
