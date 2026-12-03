@@ -443,6 +443,14 @@ avvio isolato) **lenta**. Rapporto di formato 3, originale:
 P-3, W-1, W-2, W-3 e i formati 4 e 5 sono esclusi. Prossima prova
 `b3da22d` (P-2).
 
+**Esito 2 (3/12/2026, utente):** `b3da22d` **lenta**: "il menu si apre
+ma la parte bassa si apre molto lentamente". È il segno visibile della
+crescita di un punto a giro. P-2 e ciò che segue sono esclusi come
+origine; restano `3d42c70`, `873709c`, `7afdd6a` (P-1), `293f841`.
+Prossima prova `d93293b` (contiene `3d42c70` e `873709c`):
+- fluida: origine in `7afdd6a` o `293f841`, ultima prova `b7d7322`;
+- lenta: origine in `3d42c70` o `873709c`, ultima prova `3d42c70`.
+
 Al massimo quattro prove in tutto. Stessa procedura del confronto
 ridotto: cartella nuova, `avvia-isolato.bat`, Starter house, diagnostica
 **chiusa**.
