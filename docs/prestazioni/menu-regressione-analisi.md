@@ -32,9 +32,13 @@ Dati:
 - Nessuna delle 285 misure chieste è uguale a quella già in uso
   ("Misure chieste dalle pagine uguali a quella in uso: 0 su 285"):
   ogni richiesta chiede davvero una misura diversa.
-- Le richieste arrivano a **raffiche, una per menu aperto**: 15
-  raffiche, di solito 26-30 richieste ciascuna, in 0,4-0,9 s (strumento
-  `prove/analisi-rapporti/pannelli_web.py`).
+- Le richieste arrivano a **raffiche**: 15 in tutto (strumento
+  `prove/analisi-rapporti/pannelli_web.py`). Il conto:
+  - **9 lunghe**, di 26-30 richieste ciascuna, 254 in tutto, ognuna
+    in 0,4-0,9 s;
+  - **6 brevi**, di 8, 8, 4, 3, 7 e 1 richieste, 31 in tutto;
+  - 254 + 31 = 285. Il riassunto "15 sequenze di circa 28 richieste",
+    dato nella prima risposta, era impreciso: lunghe sono solo 9.
 - In una raffica le richieste arrivano una per fotogramma, senza nessun
   input dell'utente, ogni 16-33 ms.
 - La pagina misura da sé l'andata e ritorno di ogni `size` fino al suo
@@ -48,7 +52,7 @@ Dati:
 
 | Prova | Richieste di misura | Raffiche (richieste per raffica) | Ridimensionamenti, tempo totale |
 |---|---|---|---|
-| a, barra dei menu | 285 | 15 (26-30, alcune 1-8) | 289, 3.922 ms |
+| a, barra dei menu | 285 | 15: 9 da 26-30, 6 da 1-8 | 289, 3.922 ms |
 | b, menu contestuale | 37 | 10 (1-6) | 44, 580 ms |
 | c, suggerimenti | 10 | 3 (1-5) | 11, 138 ms |
 | d, finestre e tavolozza | 28 | 8 (1-5) | 37, 424 ms |
@@ -200,6 +204,89 @@ Esito atteso:
   corretto comunque;
 - **lente solo con la diagnostica aperta:** effetto della diagnostica.
 
+### Confronto ridotto: 6f6f94f e versione attuale (preparato il 3/12/2026)
+
+L'utente ha chiesto di cominciare da due sole versioni: quella di prima
+delle ottimizzazioni e quella attuale.
+
+**Sicurezza delle prove con la versione vecchia** (verificato nel codice
+delle due versioni):
+- **Cartelle:**
+  - impostazioni, file recenti, cataloghi e rapporti stanno in
+    `%APPDATA%\CreaBIM`;
+  - registro e dati delle pagine (WebView2) in `%LOCALAPPDATA%\CreaBIM`;
+  - salvataggio automatico di un progetto mai salvato in `%TEMP%`.
+  Le due versioni usano le stesse cartelle.
+- **Formati:** `files.rs`, che scrive `settings.json` e `recent.json`, è
+  identico nelle due versioni; anche lo schema del formato di progetto
+  è identico. La versione vecchia non può quindi rovinare questi file
+  per differenze di formato.
+- **Rischio residuo:** la versione vecchia scriverebbe comunque nelle
+  stesse cartelle. Per esempio cambierebbe l'elenco dei file recenti,
+  oppure sovrascriverebbe il salvataggio automatico di un progetto
+  "senza nome" non salvato della versione nuova.
+
+**Esecuzione isolata.** Il file
+[prove/confronto-versioni/avvia-isolato.bat](prove/confronto-versioni/avvia-isolato.bat),
+copiato accanto a `Volumen.exe`, avvia Volumen con `APPDATA`,
+`LOCALAPPDATA`, `TEMP` e `TMP` dentro una cartella `dati` accanto
+all'eseguibile. Le due versioni leggono quelle cartelle dalle variabili
+di Windows, quindi:
+- non vedono né toccano le impostazioni di tutti i giorni;
+- partono entrambe con le impostazioni iniziali, e così le condizioni
+  sono identiche.
+
+Usare solo la Starter house; non aprire né salvare progetti propri.
+
+**Versioni:**
+- prima delle ottimizzazioni: copia permanente
+  `volumen-anteprima-20261126-1110-6f6f94f`, senza diagnostica;
+- attuale: la copia permanente della versione con la diagnostica di
+  formato 5, la prima pubblicata dopo il commit `913815f`. Il menu si
+  comporta come in `9e6d328`: è cambiata solo la diagnostica. Il nome è
+  `volumen-anteprima-AAAAMMGG-HHMM-<commit>` nella pagina Releases; il
+  collegamento diretto è stato dato all'utente alla pubblicazione.
+
+**Procedura** (stesso PC, scala 150%, finestra massimizzata, altri
+programmi chiusi, corrente collegata):
+1. Estrarre ciascuno zip in una cartella sua (per esempio
+   `Volumen-6f6f94f` e `Volumen-attuale`) e copiare in ognuna
+   `avvia-isolato.bat`.
+2. Annotare la versione del WebView2 Runtime: Impostazioni › App › App
+   installate › "Microsoft Edge WebView2 Runtime". La versione attuale
+   la scrive anche nel rapporto ("Motore delle pagine").
+3. Per ciascuna versione, avviata col doppio clic su
+   `avvia-isolato.bat`:
+   1. File › New project › Starter house;
+   2. **prova percepita**, diagnostica chiusa:
+      - clic su File;
+      - scorrere piano sui menu fino a Help e tornare;
+      - aprire View e passare su Render e su Camera;
+      - Esc.
+      Ripetere tre volte. Voto da 1 (immediato) a 5 (molto in
+      ritardo). Se possibile, filmare col telefono al rallentatore,
+      dalla stessa distanza;
+   3. solo per la versione attuale, **prova misurata**: Help ›
+      Performance diagnostics › Record 30 s, poi la stessa sequenza
+      fino alla fine. Il rapporto di formato 5 dirà, per ogni menu
+      aperto, se le misure crescono, oscillano o altro.
+4. Alternare l'ordine (vecchia, attuale, vecchia, attuale), così che
+   la stanchezza o la memoria non favoriscano una delle due.
+
+**Come si decide:**
+- **vecchia veloce, attuale lenta:** regressione di Volumen tra il 26/11
+  e il 2/12. Si provano allora le versioni intermedie (`3d42c70`,
+  `b7d7322`, `c31149e`, `aff7e2c`) per trovare l'intervallo, e lì si
+  fa un bisect sulle copie permanenti;
+- **lente entrambe:** **non** è dimostrata una causa esterna. Il
+  problema può risalire a modifiche più vecchie del 26/11. Si guardano
+  le misure di formato 5, che dicono come cambiano le misure, e si
+  provano copie permanenti più vecchie (dal 23/11);
+- **veloci entrambe:** il ritardo percepito dipende da altro, per
+  esempio dalla diagnostica aperta o dal progetto. Si ripete la prova
+  misurata con la diagnostica chiusa subito dopo l'avvio della
+  registrazione.
+
 ## Fase 3: prevenzione
 
 ### Perché i test non l'hanno intercettato
@@ -219,11 +306,29 @@ Esito atteso:
 
 ### Verifiche proposte (permanenti)
 
-**Automatizzabili in CI (Linux, senza GPU):**
+Ogni verifica qui sotto dice dove gira: **Chromium** (la pagina vera
+in Chromium attraverso Playwright, sulla CI Linux) oppure **WebView2**
+(il programma vero su Windows). Una verifica in Chromium non sostituisce
+quella in WebView2: nel caso di questi menu, Chromium non mostra il
+ciclo che WebView2 mostra.
+
+Il criterio "al massimo 3 richieste per apertura" va prima validato sui
+menu che cambiano legittimamente contenuto o misura:
+- la tavolozza cambia lista a ogni tasto;
+- un sottomenu che si apre allarga la cascata;
+- un menu più alto dello schermo prende la barra di scorrimento.
+
+Per questi conta la stabilità: dopo l'ultima modifica del contenuto, al
+massimo una richiesta, e nessuna se il pannello viene ricollocato alla
+misura chiesta. Il numero assoluto conta meno. La soglia per tipo di
+menu si fissa dopo i rapporti di formato 5 dell'utente: oggi sarebbe
+un'ipotesi.
+
+**Automatizzabili in CI (Linux, senza GPU), in Chromium:**
 
 | Verifica | Come | Soglia |
 |---|---|---|
-| Stabilità della misura dei menu | la pagina vera in Chromium (Playwright), ogni menu e sottomenu, scala 1, 1,25, 1,5, 1,75; Volumen simulato come in `prova.js`; più la variante di `retroazione.js` col riquadro spostato di ±0,33 e ±0,67 px, come farebbero altri arrotondamenti | al massimo 2 richieste per apertura; una seconda collocazione alla misura chiesta non produce richieste |
+| Stabilità della misura dei menu | la pagina vera in Chromium (Playwright), con gli stati veri di tutti i menu. Contenuti di misure diverse: menu brevi, View (alto, con barra di scorrimento su schermi bassi), Create (a tre colonne), tutti i sottomenu. Scala 1, 1,25, 1,5, 1,75. Ogni menu aperto e chiuso 20 volte. Volumen simulato come in `prova.js`; più la variante di `retroazione.js` col riquadro spostato di ±0,33 e ±0,67 px, come farebbero altri arrotondamenti | dopo l'ultima modifica del contenuto al massimo una richiesta; collocato alla misura chiesta, nessuna richiesta; ad ogni riapertura lo stesso numero di richieste |
 | Apertura e chiusura dei menu, sottomenu, menu contestuale, tavolozza, finestre | stessa base, con conteggio dei messaggi e dei ridimensionamenti | numero di messaggi per apertura entro una soglia per tipo |
 | Lavoro di Volumen per fotogramma: menu, colonne, selezione, snap, zoom, pan, Sposta, mouse fermo, piccolo, medio, grande | i banchi esistenti (`bench_*`) più un banco "menu aperto" con gli stati dei popup | regressione oltre il 15% rispetto alla misura di riferimento salvata = da spiegare prima di pubblicare |
 | Comportamento a mouse fermo | `still_preview`, `bench_move_still_and_typed` (esistono) | 0 aggiornamenti del modello, app a riposo |

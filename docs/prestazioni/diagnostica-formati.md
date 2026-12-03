@@ -1,9 +1,51 @@
 # Formati dei rapporti di diagnostica
 
-Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: N` (2 dal 1/12, 3 dal 2/12, 4 dal 3/12/2026).
+Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: N` (2 dal 1/12, 3 dal 2/12, 4 e 5 dal 3/12/2026).
 I rapporti senza quella riga sono di formato 1 (anteprime da 3d42c70 a
 0df182a, cioè quelli in [rapporti-utente/](rapporti-utente/)). Restano
 validi: questa pagina dice come confrontarli.
+
+## Cosa è cambiato nel formato 5 (3/12/2026): le misure dei menu
+
+Tutto il formato 4 resta, colonne comprese. Si aggiunge il blocco
+**[Misure dei menu]**:
+- **Motore delle pagine:** le sole parole di versione dello user agent
+  (per WebView2 `Edg/…` e `Chrome/…`). Nessun altro dato.
+- **Una riga per sequenza:** richieste dello stesso menu a meno di
+  100 ms l'una dall'altra. Per ogni sequenza:
+  - quante richieste e per quali cause;
+  - l'andamento di larghezza, altezza e spostamento a sinistra: *ferma*,
+    *cresce da … a … (n passi di …)*, *cala*, *oscilla tra … e …*,
+    *irregolare*;
+  - quante richieste avevano barre di scorrimento;
+  - la finestra della pagina all'inizio e alla fine;
+  - la scala.
+- **Ogni richiesta**, con:
+  - menu e sottomenu aperti (`menu:View > Render`);
+  - causa:
+    - `contenuto`: menu disegnato di nuovo;
+    - `sottomenu`;
+    - `resize`: Volumen ha ridimensionato la pagina;
+    - `tavolozza`;
+    - `finestra`;
+    - `altro`;
+  - misura chiesta prima;
+  - misura chiesta ora, e prima dell'arrotondamento;
+  - misure naturali di ogni riquadro e loro posizione;
+  - barre di scorrimento;
+  - finestra della pagina (`innerWidth`/`innerHeight` e
+    `clientWidth`/`clientHeight`);
+  - `devicePixelRatio`;
+  - misura del popup in Volumen al momento della richiesta.
+- **Ogni collocazione del popup:** in punti e in pixel fisici, come li
+  riceve WebView2 (arrotondati), con la scala e il resto
+  dell'arrotondamento.
+
+La pagina aggiunge i dettagli al messaggio `size` solo con la diagnostica
+accesa. Spenta, il messaggio è identico a prima. Provato in Chromium: i
+messaggi senza dettagli sono uguali carattere per carattere.
+
+`pannelli_web.py` legge i rapporti di formato 5 come quelli di formato 4.
 
 ## Cosa è cambiato nel formato 4 (3/12/2026): i pannelli web
 
