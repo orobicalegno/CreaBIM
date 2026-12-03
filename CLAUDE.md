@@ -21,6 +21,22 @@ dirige è un architetto (AutoCAD, Archicad), non un programmatore.
   precedenza.
 - Ogni ottimizzazione: misure prima e dopo nelle stesse condizioni, test
   funzionali e di equivalenza, commit separato.
+- **Nessuna regressione altrove.** Un'ottimizzazione non è riuscita
+  finché non è verificato che non peggiora sensibilmente nessun'altra
+  parte del programma:
+  - menu, sottomenu, menu contestuali, suggerimenti, finestre, pannelli;
+  - selezione, snap, zoom e pan, 2D e 3D, comportamento a mouse fermo;
+  - progetti piccoli, medi e grandi.
+  Un peggioramento segnalato dall'utente si tratta come regressione
+  sospetta, con priorità alta:
+  - prima si capisce e si confronta con le versioni precedenti (le copie
+    permanenti delle anteprime);
+  - poi si corregge;
+  - non si annullano miglioramenti senza averlo deciso con l'utente.
+  Le verifiche trasversali sono descritte in
+  `docs/prestazioni/menu-regressione-analisi.md` (fase 3). Ciò che la CI
+  non può provare (WebView2, GPU vera, scala di Windows) va provato sul
+  PC dell'utente prima di dichiarare riuscito l'intervento.
 
 ## Regole di sviluppo (obbligatorie)
 

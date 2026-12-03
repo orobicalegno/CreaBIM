@@ -1,0 +1,61 @@
+Prova isolata (Chromium di Playwright, mai nel programma), commit 2b3ff4d: prova.js con gli stati veri dei menu.
+v22.23.4
+scala 1 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x600
+scala 1 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+scala 1.25 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1.25 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1.25 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1.25 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1.25 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x600
+scala 1.25 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1.25 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+scala 1.5 menu:Create     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 594x823
+scala 1.5 menu:Edit       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 274x694 401x694
+scala 1.5 menu:File       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 234x695 420x695
+scala 1.5 menu:Help       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 260x353 424x353
+scala 1.5 menu:Materials  | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 329x380 509x600
+scala 1.5 menu:View       | misure: ferme 1, col mouse sulle voci 1, dopo 0 | ridimensionamenti 3 | misure diverse 2 | ultime: 232x999 402x999
+scala 1.5 menu:Window     | misure: ferme 1, col mouse sulle voci 0, dopo 0 | ridimensionamenti 2 | misure diverse 1 | ultime: 203x201
+
+retroazione.js:
+scala 1 menu:File: misura chiesta all'apertura [[234,695,0]]; riquadro {"styleH":"695px","rectH":695,"menuH":693}
+  riquadro portato a 735 px -> misure chieste dopo un evento resize: [[234,735,0]] (altezza del menu misurata ora 733.000)
+  riquadro portato a 695 px -> misure chieste dopo un evento resize: [[234,695,0]] (altezza del menu misurata ora 693.000)
+  riquadro portato a 696 px -> misure chieste dopo un evento resize: [[234,696,0]] (altezza del menu misurata ora 694.000)
+  riquadro portato a 696.5 px -> misure chieste dopo un evento resize: [[234,697,0]] (altezza del menu misurata ora 695.000)
+  dieci eventi resize di fila: altezze chieste ["-","-","-","-","-","-","-","-","-","-"]
+scala 1 menu:View: misura chiesta all'apertura [[232,999,0]]; riquadro {"styleH":"999px","rectH":999,"menuH":997}
+  riquadro portato a 1039 px -> misure chieste dopo un evento resize: [[232,1039,0]] (altezza del menu misurata ora 1037.000)
+  riquadro portato a 999 px -> misure chieste dopo un evento resize: [[232,999,0]] (altezza del menu misurata ora 997.000)
+  riquadro portato a 1000 px -> misure chieste dopo un evento resize: [[232,1000,0]] (altezza del menu misurata ora 998.000)
+  riquadro portato a 1000.5 px -> misure chieste dopo un evento resize: [[232,1001,0]] (altezza del menu misurata ora 999.000)
+  dieci eventi resize di fila: altezze chieste ["-","-","-","-","-","-","-","-","-","-"]
+scala 1.25 menu:File: misura chiesta all'apertura [[234,695,0]]; riquadro {"styleH":"695px","rectH":695,"menuH":693}
+  riquadro portato a 735 px -> misure chieste dopo un evento resize: [[234,735,0]] (altezza del menu misurata ora 733.000)
+  riquadro portato a 695 px -> misure chieste dopo un evento resize: [[234,695,0]] (altezza del menu misurata ora 693.000)
+  riquadro portato a 696 px -> misure chieste dopo un evento resize: [[234,696,0]] (altezza del menu misurata ora 694.000)
+  riquadro portato a 696.5 px -> misure chieste dopo un evento resize: [[234,697,0]] (altezza del menu misurata ora 695.000)
+  dieci eventi resize di fila: altezze chieste ["-","-","-","-","-","-","-","-","-","-"]
+scala 1.25 menu:View: misura chiesta all'apertura [[232,999,0]]; riquadro {"styleH":"999px","rectH":999,"menuH":997}
+  riquadro portato a 1039 px -> misure chieste dopo un evento resize: [[232,1039,0]] (altezza del menu misurata ora 1037.000)
+  riquadro portato a 999 px -> misure chieste dopo un evento resize: [[232,999,0]] (altezza del menu misurata ora 997.000)
+  riquadro portato a 1000 px -> misure chieste dopo un evento resize: [[232,1000,0]] (altezza del menu misurata ora 998.000)
+  riquadro portato a 1000.5 px -> misure chieste dopo un evento resize: [[232,1001,0]] (altezza del menu misurata ora 999.000)
+  dieci eventi resize di fila: altezze chieste ["-","-","-","-","-","-","-","-","-","-"]
+scala 1.5 menu:File: misura chiesta all'apertura [[234,695,0]]; riquadro {"styleH":"695px","rectH":695,"menuH":693}
+  riquadro portato a 735 px -> misure chieste dopo un evento resize: [[234,735,0]] (altezza del menu misurata ora 733.000)
+  riquadro portato a 695 px -> misure chieste dopo un evento resize: [[234,695,0]] (altezza del menu misurata ora 693.000)
+  riquadro portato a 696 px -> misure chieste dopo un evento resize: [[234,696,0]] (altezza del menu misurata ora 694.000)
+  riquadro portato a 696.5 px -> misure chieste dopo un evento resize: [[234,697,0]] (altezza del menu misurata ora 695.000)
+  dieci eventi resize di fila: altezze chieste ["-","-","-","-","-","-","-","-","-","-"]
+scala 1.5 menu:View: misura chiesta all'apertura [[232,999,0]]; riquadro {"styleH":"999px","rectH":999,"menuH":997}
+  riquadro portato a 1039 px -> misure chieste dopo un evento resize: [[232,1039,0]] (altezza del menu misurata ora 1037.000)
+  riquadro portato a 999 px -> misure chieste dopo un evento resize: [[232,999,0]] (altezza del menu misurata ora 997.000)
+  riquadro portato a 1000 px -> misure chieste dopo un evento resize: [[232,1000,0]] (altezza del menu misurata ora 998.000)
+  riquadro portato a 1000.5 px -> misure chieste dopo un evento resize: [[232,1001,0]] (altezza del menu misurata ora 999.000)
+  dieci eventi resize di fila: altezze chieste ["-","-","-","-","-","-","-","-","-","-"]

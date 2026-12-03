@@ -80,12 +80,29 @@ for path in sys.argv[1:]:
     if fmt < 4:
         print("  (formato %d: parti, conteggi e cause dei pannelli web non registrati)" % fmt)
         continue
-    parts = sorted({k for r in rows for k in r["s"] if k.startswith("web: ") and not k.endswith(" cpu")})
+    # "web: covered" is the time told apart into parts (no CPU of its own)
+    parts = sorted({k for r in rows for k in r["s"] if k.startswith("web: ") and not k.endswith(" cpu") and k != "web: covered"})
     for p in parts:
         wall = [r["s"][p][0] for r in rows if p in r["s"]]
         cpu = [r["s"][p + " cpu"][0] for r in rows if p + " cpu" in r["s"]]
         print("%-16s in %4d fotogrammi; per fotogramma %s ms; totale %.1f ms, CPU %.1f, attesa %.1f"
               % (p, len(wall), spread(wall), sum(wall), sum(cpu), max(0.0, sum(wall) - sum(cpu))))
+    # runs of "size" messages: frames with one, less than 100 ms apart
+    runs, cur, last = [], [], None
+    for r in rows:
+        k = r["s"].get("web# recv size", (0, 0))[1]
+        if k:
+            if last is not None and r["t"] - last > 0.1 and cur:
+                runs.append(cur)
+                cur = []
+            cur.append((r["t"], k))
+            last = r["t"]
+    if cur:
+        runs.append(cur)
+    if runs:
+        lens = [sum(k for _, k in x) for x in runs]
+        print("Raffiche di richieste di misura: %d; richieste per raffica %s; durate %s s"
+              % (len(runs), lens, [round(x[-1][0] - x[0][0], 2) for x in runs]))
     counts = {}
     for r in rows:
         for k, (_, n) in r["s"].items():
