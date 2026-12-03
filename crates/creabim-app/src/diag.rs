@@ -268,6 +268,9 @@ struct State {
     recording: Option<(f64, Vec<Frame>)>,
     /// The pages' engine (format 5).
     engine: Option<String>,
+    /// The thread that turned diagnostics on, the only one that makes
+    /// their frames (the app's UI thread; in tests, the test's own).
+    owner: std::thread::ThreadId,
 }
 
 impl State {
@@ -279,6 +282,7 @@ impl State {
             last_begin: None,
             recording: None,
             engine: None,
+            owner: std::thread::current().id(),
         }
     }
 }
@@ -681,6 +685,9 @@ pub fn cpu_clock_check() -> Option<(f64, f64)> {
 /// before (which belongs to that frame).
 pub fn frame_begin(events: u32, pointer_moved: bool, buttons_down: bool, prev_cpu_s: Option<f32>) {
     with(|s| {
+        if s.owner != std::thread::current().id() {
+            return;
+        }
         let now = Instant::now();
         if let Some(f) = s.frames.back_mut() {
             if f.cpu_ms.is_none() {
@@ -709,6 +716,9 @@ pub fn frame_begin(events: u32, pointer_moved: bool, buttons_down: bool, prev_cp
 /// The frame's UI is done, leaving the app `doing` this.
 pub fn frame_end(working: bool, model_changed: bool, doing: Doing) {
     with(|s| {
+        if s.owner != std::thread::current().id() {
+            return;
+        }
         let Some((began, _, mut f)) = s.current.take() else {
             return;
         };
@@ -2621,6 +2631,32 @@ mod tests {
         ] {
             assert!(text.contains(want), "the report says {want:?}:\n{text}");
         }
+    }
+
+    /// Only the thread that turned diagnostics on makes their frames:
+    /// frames begun and ended meanwhile on another thread (tests side by
+    /// side, Windows CI 3/12/2026) neither take the frame being made nor
+    /// add frames of their own.
+    #[test]
+    fn frames_of_other_threads_do_not_take_the_one_being_made() {
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        set_enabled(true);
+        frame_begin(0, false, false, None);
+        std::thread::spawn(|| {
+            frame_begin(1, true, false, None);
+            section("snap exclusion", 1.0);
+            frame_end(false, false, Default::default());
+        })
+        .join()
+        .unwrap();
+        page_samples(&[3.0], &[]);
+        menu_event(MenuEvent::Placed(MenuPlaced::default()));
+        frame_end(false, false, Default::default());
+        let frames = recent(60.0);
+        set_enabled(false);
+        assert_eq!(frames.len(), 1, "only this thread's frame");
+        assert_eq!(frames[0].page_local, vec![3.0]);
+        assert_eq!(frames[0].menu.len(), 1);
     }
 
     #[test]
