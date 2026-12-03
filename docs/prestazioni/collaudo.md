@@ -34,6 +34,46 @@ Il pannello mostra in alto lo stato:
   da fare. È normale: non è lentezza;
 - **Working** = Volumen sta lavorando (stai muovendo qualcosa).
 
+## Reattività dell'interfaccia: a ogni anteprima (dal 3 dicembre 2026)
+
+Le prove sulle prestazioni del disegno non bastano: un'anteprima può
+essere più veloce a spostare i muri e più lenta ad aprire un menu. Queste
+prove si fanno **a ogni anteprima** che tocca l'interfaccia, i pannelli o
+le prestazioni, prima di dichiararla riuscita. Durano pochi minuti.
+
+**1. Prova a vista, diagnostica chiusa** (Starter house):
+- apri ogni menu della barra in alto, da File a Help;
+- in **View** apri Render, Camera, Ground grid e Workspace;
+- **guarda il bordo inferiore del menu**: deve comparire al suo posto
+  e restare fermo. Se scende un poco alla volta per circa un secondo,
+  è il difetto del 3/12/2026 (la misura del menu che cresce);
+- l'evidenziazione delle voci deve seguire il mouse senza scatti;
+- tieni premuto il tasto destro nella pianta: il menu contestuale si
+  apre subito;
+- View › Command palette: scrivi `move` e cancellalo; la lista segue i
+  tasti senza ritardo;
+- fermati su qualche pulsante: il suggerimento compare dopo circa mezzo
+  secondo, sempre uguale.
+
+Voto da 1 (immediato) a 5 (molto in ritardo), per ogni punto.
+
+**2. Prova misurata** (diagnostica aperta, Record 30 s): la prova MB
+della sezione successiva. Nel rapporto, sezione **[Misure dei menu]**:
+- ogni sequenza deve avere **poche richieste**: 1-3 per apertura di un
+  menu o di un sottomenu;
+- nessuna sequenza deve dire "**cresce** … (N passi di 1)" con molti
+  passi;
+- "Ridimensionamento di un pannello" deve restare a pochi fotogrammi.
+
+Le soglie sono provvisorie: si fissano dopo la correzione, sulle misure
+del PC dell'utente.
+
+**3. Confronto con l'anteprima precedente:** se qualcosa sembra più
+lento, si prova la copia permanente precedente (pagina Releases,
+`volumen-anteprima-AAAAMMGG-HHMM-<commit>`) con `avvia-isolato.bat`
+(cartella `prove/confronto-versioni/`), che non tocca le impostazioni
+di tutti i giorni.
+
 ## Le prove dei menu (diagnostica di formato 4, 3 dicembre 2026)
 
 Servono a capire dove va il tempo quando si usano menu, finestre e
