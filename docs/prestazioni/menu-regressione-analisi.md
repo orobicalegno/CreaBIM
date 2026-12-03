@@ -451,6 +451,10 @@ Prossima prova `d93293b` (contiene `3d42c70` e `873709c`):
 - fluida: origine in `7afdd6a` o `293f841`, ultima prova `b7d7322`;
 - lenta: origine in `3d42c70` o `873709c`, ultima prova `3d42c70`.
 
+**Esito 3 (3/12/2026, utente):** `d93293b` **lenta**. Restano
+`3d42c70` e `873709c` (con `cabbe79`, che tocca solo i banchi). Ultima
+prova `3d42c70`: lenta, origine in `3d42c70`; fluida, in `873709c`.
+
 Al massimo quattro prove in tutto. Stessa procedura del confronto
 ridotto: cartella nuova, `avvia-isolato.bat`, Starter house, diagnostica
 **chiusa**.
