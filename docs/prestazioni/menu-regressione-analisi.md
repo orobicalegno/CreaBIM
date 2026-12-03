@@ -437,6 +437,12 @@ W-1, W-2, W-3 e i formati 4 e 5.
 - **f3dc265 lenta:** la causa è tra 1 e 8; prossima prova `b3da22d`
   (P-2).
 
+**Esito 1 (3/12/2026, utente):** `f3dc265` (eseguibile `1b8f735`,
+avvio isolato) **lenta**. Rapporto di formato 3, originale:
+[rapporti-utente/20261203-175240-1b8f735-versione-f3dc265.txt](rapporti-utente/20261203-175240-1b8f735-versione-f3dc265.txt).
+P-3, W-1, W-2, W-3 e i formati 4 e 5 sono esclusi. Prossima prova
+`b3da22d` (P-2).
+
 Al massimo quattro prove in tutto. Stessa procedura del confronto
 ridotto: cartella nuova, `avvia-isolato.bat`, Starter house, diagnostica
 **chiusa**.
