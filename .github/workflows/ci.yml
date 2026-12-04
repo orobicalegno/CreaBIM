@@ -162,13 +162,33 @@ jobs:
             Volumen-*.rpm
             Volumen-linux-x64.tar.gz
 
+  menu-pages:
+    # the menus' web pages ask Volumen for a size that holds still, at every
+    # scale (the menus that grew a pixel at a time, 3/12/2026); Chromium,
+    # with WebView2's borders simulated: not WebView2 itself
+    name: Menu pages (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: crates/creabim-app/ui-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright (the version fixed in package-lock.json) and its Chromium
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Menu sizes
+        run: npm test
+
   preview-release:
     # the Volumen builds of a PR, as a pre-release anyone can download with
     # no GitHub account: one rolling "volumen-anteprima", updated in place
     # only once every check has passed; a failed build, check or upload
     # leaves the last good preview downloadable
     name: Public preview download
-    needs: [test, ifc, windows-build, linux-build]
+    needs: [test, ifc, windows-build, linux-build, menu-pages]
     if: >-
       success() &&
       github.event_name == 'pull_request' &&
