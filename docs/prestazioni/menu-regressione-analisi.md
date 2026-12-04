@@ -539,43 +539,52 @@ diagnostica di formato 4. Cinque prove brevi, ciascuna con soglie:
 A questo si aggiunge la valutazione percepita dell'utente, che resta
 decisiva.
 
-## Correzione proposta (circoscritta, non applicata)
+## Correzione applicata (4/12/2026, autorizzata)
 
-Aggiornata dopo il rapporto di formato 5. **Da autorizzare.**
+Tre commit separati:
+1. `9c9da0c`, **correzione**: `naturalSize()` in `ui/app.js` toglie anche
+   l'altezza del menu (`height: auto`) mentre lo misura, e la
+   ripristina subito dopo. La misura dipende solo dal contenuto. Nessuna
+   tolleranza; Rust non cambia; nessuna ottimizzazione toccata.
+2. `1320ea8`, **test**: `crates/creabim-app/ui-tests/menu-sizes.test.js`
+   (vedi il suo `LEGGIMI.md`).
+3. `9eb0520`, **CI**: il job "Menu pages (Chromium)" esegue il test;
+   l'anteprima si pubblica solo se passa. `release.yml` non cambia.
 
-1. **Alla radice:** in `naturalSize()` (`ui/app.js`) togliere anche
-   l'altezza del menu durante la misura (`height: auto`, poi ripristinata
-   come le altre proprietà). La misura diventa quella del contenuto, e
-   non dipende più dal riquadro né dallo spessore con cui il motore
-   disegna i bordi. Sulla prova simulata elimina la crescita a tutte le
-   scale, con le stesse misure di oggi (vedi sopra).
-2. **Niente tolleranze** per nascondere il problema: non servono, se la
-   misura non dipende dal riquadro. La tolleranza di 1 px, prima
-   proposta come seconda difesa, è tolta dalla proposta. Si potrà
-   rivalutare solo se la prova su WebView2 vero mostrasse un'altra
-   causa.
-3. **Nessuna ottimizzazione annullata:** la modifica è di poche righe
-   nella pagina dei menu; Rust non cambia.
-4. **Da verificare dopo la correzione:**
-   - menu e sottomenu interi, nessuna barra di scorrimento in più;
-   - il menu View su uno schermo basso, che deve ancora scorrere con la
-     barra;
-   - la tavolozza, le finestre, il menu contestuale;
-   - scale 1-2, mouse, tastiera, Esc, focus;
-   - sul PC dell'utente: il rapporto di formato 5 con 1-3 richieste per
-     apertura, e nessuna sequenza che cresce.
+### Verifiche (fatti)
 
-### Test che riproduce il difetto
+| Verifica | Esito |
+|---|---|
+| Test con la correzione | passa, tre volte di fila, 133-142 s, stesso risultato |
+| Test con `app.js` di prima | fallisce: 1052 e 1066 errori in due esecuzioni (il numero varia perché un ciclo senza fine viene interrotto a tempo), **tutti** con i bordi simulati di WebView2, a ogni scala e su entrambi gli schermi; con i bordi di Chromium nessun errore |
+| Cosa copre il test | 7 menu della barra con 17 sottomenu, un menu contestuale che si apre verso l'alto, la tavolozza mentre si scrive (la lista si accorcia e la misura la segue); scale 1, 1,25, 1,5, 1,75, 2; schermo 4K e 1920 × 1040 (View e altri con la barra di scorrimento); tre aperture per menu; nessun menu tagliato o fuori dalla pagina |
+| Aspetto | 110 immagini (22 tra menu e sottomenu × 5 scale), prima e dopo la correzione: identiche pixel per pixel, in Chromium |
+| Rust, prestazioni CAD/BIM | codice Rust non modificato; `cargo fmt`, `clippy`, `cargo test` (banchi compresi) verdi |
 
-- **Simulato (Chromium):** `prova.js` con `SIMULA_BORDI=1`. Oggi conta
-  centinaia di richieste per menu; con la correzione 1-2. Per farne un
-  test permanente della CI serve un passo che esegua Playwright nella
-  CI, cioè una **modifica del workflow**: da autorizzare a parte. Va
-  aggiunto insieme alla correzione, perché prima fallirebbe e
-  bloccherebbe le anteprime. La prova di oggi mostra che fallisce senza
-  la correzione e passa con la correzione (uscite in
-  `misure-grezze/menu-simulazione-bordi-webview2.txt`).
-- **Su WebView2 vero:** solo sul PC dell'utente, con il rapporto di
-  formato 5. La CI Windows ha WebView2, ma i test non aprono finestre:
-  usarla richiederebbe un banco con una finestra vera, oggi non
-  verificato.
+### WebView2: fatti e ipotesi
+
+**Fatti** (dal rapporto dell'utente di formato 5 e dalle prove):
+- sul PC dell'utente il motore delle pagine è `Edg/158.0.0.0` (WebView2
+  Runtime 158.0.4370.45; cartella modificata il 27/11/2026);
+- in 495 misure su 495, la misura del menu era il riquadro precedente
+  meno 1, e la richiesta quindi un pixel più alta;
+- in Chromium 153 (Playwright), con bordo di 1 px, la stessa pagina
+  misura il riquadro meno 2 e non cresce;
+- tutte le versioni provate dall'utente dopo `6f6f94f` sono lente, e il
+  codice dei menu è identico in tutte, compresa `6f6f94f`.
+
+**Ipotesi** (non verificate):
+- che WebView2 158 a 150% disegni il bordo di 1 px come un solo pixel
+  fisico (2/3 di punto): spiega esattamente il "meno 1", ma lo spessore
+  del bordo in WebView2 non è stato misurato;
+- che il cambiamento sia arrivato con l'aggiornamento automatico di
+  WebView2 del 27/11: la data coincide con l'inizio del problema
+  percepito, ma non è dimostrato;
+- perché `6f6f94f` sia sembrata fluida: non spiegato.
+
+La correzione non dipende da queste ipotesi: la misura non dipende più
+dal riquadro, qualunque spessore il motore dia ai bordi.
+
+**Non verificato:** la correzione sul vero WebView2. Si verifica col
+collaudo sul PC dell'utente (`collaudo.md`, "Reattività
+dell'interfaccia").
