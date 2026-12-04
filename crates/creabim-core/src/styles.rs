@@ -923,6 +923,8 @@ impl StylePack {
     }
 
     pub fn from_json(text: &str) -> Result<Self, String> {
+        #[cfg(test)]
+        tests::READ.with(|n| n.set(n.get() + 1));
         let p: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
         p.validate()?;
         Ok(p)
@@ -1062,9 +1064,19 @@ pub fn active_pack(model: &Model) -> Cow<'_, StylePack> {
         .find(|(_, p)| p.default)
         .or(all.first())
         .map_or_else(
-            || Cow::Owned(StylePack::standard()),
+            || Cow::Borrowed(standard_pack()),
             |(_, p)| Cow::Borrowed(*p),
         )
+}
+
+/// The *Standard* pack read once for the whole run (P-7, A2): a project
+/// without a pack of its own asked for it at every line, label and tag a
+/// drawing styles, and each time its text was read and checked again. It
+/// is built into the program, so it cannot change while the program runs;
+/// [`StylePack::standard`] still gives a copy of one's own to change.
+fn standard_pack() -> &'static StylePack {
+    static STANDARD: std::sync::OnceLock<StylePack> = std::sync::OnceLock::new();
+    STANDARD.get_or_init(StylePack::standard)
 }
 
 /// Load `pack` into the project and make it the default: a pack of the
@@ -1280,6 +1292,58 @@ pub fn set_template(model: &Model, views: &[ElementId], name: Option<&str>) -> T
 mod tests {
     use super::*;
     use crate::Document;
+
+    thread_local! {
+        /// How many packs were read from their text, on this thread.
+        pub(super) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn a_project_without_a_pack_draws_with_the_standard_read_once() {
+        let mut doc = Document::new();
+        // read once for the whole run, at the latest on the first call
+        let _ = active_pack(doc.model());
+        let standard = StylePack::standard();
+        let before = READ.with(|n| n.get());
+        for _ in 0..50 {
+            let p = active_pack(doc.model());
+            assert!(matches!(p, Cow::Borrowed(_)), "not a copy of its own");
+            assert_eq!(*p, standard);
+        }
+        assert_eq!(READ.with(|n| n.get()), before, "not read again");
+        // a pack applied: the project draws with it; undone, with the
+        // Standard again; redone, with it again
+        let mut light = StylePack::shipped().remove(1);
+        assert_ne!(light, StylePack::standard());
+        doc.commit(apply_pack(doc.model(), &light)).unwrap();
+        light.default = true;
+        assert_eq!(*active_pack(doc.model()), light);
+        assert!(doc.undo());
+        assert_eq!(*active_pack(doc.model()), StylePack::standard());
+        assert!(doc.redo());
+        assert_eq!(*active_pack(doc.model()), light);
+        // the project's pack changed: drawn with the change
+        let id = packs(doc.model())[0].0;
+        doc.edit(id, "Pens", |e| {
+            if let ElementKind::StylePack(p) = &mut e.kind {
+                p.pens.clear();
+            }
+        })
+        .unwrap();
+        assert!(active_pack(doc.model()).pens.is_empty());
+        // saved and opened again: the same pack
+        let reopened = Model::from_json(&doc.model().to_json()).unwrap();
+        assert_eq!(*active_pack(&reopened), *active_pack(doc.model()));
+        // the pack taken out: the Standard again, untouched by the change
+        let tx = Transaction::new("Remove pack").remove_cascade(doc.model(), id);
+        doc.commit(tx).unwrap();
+        assert_eq!(*active_pack(doc.model()), StylePack::standard());
+        assert!(!active_pack(doc.model()).pens.is_empty());
+        // a copy of the Standard changed by its owner leaves it as it is
+        let mut own = active_pack(doc.model()).into_owned();
+        own.pens.clear();
+        assert_eq!(*active_pack(doc.model()), StylePack::standard());
+    }
 
     #[test]
     fn own_marker_styles_travel_with_the_pack() {
