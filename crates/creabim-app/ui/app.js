@@ -899,15 +899,21 @@
   // The size the menu wants: its content's own width and height, measured
   // apart from the page it is shown in. (Measuring it as placed fed the
   // page's width back into the menu's, so a menu with a scrollbar grew
-  // wider every time it was placed.)
+  // wider every time it was placed. The same with the height: a submenu's
+  // menu fills its box (height: 100%), and where the engine draws the
+  // box's 1px border thinner than 1px, as WebView2 158 at 150% appears
+  // to, the box measured as placed asked for one pixel more each time:
+  // the menu grew a pixel at a time, docs/prestazioni/menu-regressione-
+  // analisi.md.)
   function naturalSize(m) {
-    const keep = [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY];
+    const keep = [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY, m.style.height];
     m.style.minWidth = "0";
     m.style.width = "max-content";
     m.style.maxHeight = "none";
     m.style.overflowY = "hidden";
+    m.style.height = "auto";
     const r = m.getBoundingClientRect();
-    [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY] = keep;
+    [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY, m.style.height] = keep;
     return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
   }
 
