@@ -455,6 +455,25 @@ Prossima prova `d93293b` (contiene `3d42c70` e `873709c`):
 `3d42c70` e `873709c` (con `cabbe79`, che tocca solo i banchi). Ultima
 prova `3d42c70`: lenta, origine in `3d42c70`; fluida, in `873709c`.
 
+**Esito 4 (4/12/2026, utente):** `3d42c70` **lenta**. Il dimezzamento
+indica il passaggio da `6f6f94f` a `3d42c70`. In quell'intervallo il
+programma cambia solo per la diagnostica (`git diff 6f6f94f 3d42c70`):
+- una voce in più nel menu Help (Performance diagnostics);
+- il pannello della diagnostica e la registrazione dei fotogrammi, che
+  a diagnostica chiusa non fanno nulla (`diagnostics_window` esce
+  subito, `frame_begin` non è chiamata);
+- nessuna riga della pagina dei menu, del dimensionamento o della
+  collocazione dei popup.
+
+Nessuna di queste modifiche può produrre la crescita misurata: il
+ciclo nasce nella pagina dei menu (`naturalSize`), identica in tutte le
+versioni provate, insieme al modo in cui WebView2 158 disegna i bordi
+a 150%. **Conclusione:** la causa è individuata nel codice dei menu e
+nell'aggiornamento di WebView2, non in una modifica di Volumen tra il
+26/11 e oggi. Perché `6f6f94f` sia sembrata fluida resta non spiegato
+(non è stata riprovata guardando il bordo inferiore del menu). La
+correzione non dipende da questo punto.
+
 Al massimo quattro prove in tutto. Stessa procedura del confronto
 ridotto: cartella nuova, `avvia-isolato.bat`, Starter house, diagnostica
 **chiusa**.
