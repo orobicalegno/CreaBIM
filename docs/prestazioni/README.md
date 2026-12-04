@@ -16,6 +16,7 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 | [p3-w-risultati.md](p3-w-risultati.md) | P-3 (mouse fermo), W-1, W-2, W-3 (colonna di sinistra e pannelli web): cause, correzioni, prima e dopo, test e guasti intenzionali |
 | [menu-regressione-analisi.md](menu-regressione-analisi.md) | Menu più lenti (3/12/2026): ciclo di misura e ridimensionamento nei rapporti dell'utente, prove isolate, confronto tra versioni da fare su Windows, verifiche antiregressione proposte, correzione proposta |
 | [p7-piano.md](p7-piano.md) | Piano di P-7 (anteprima separata dalla modifica del modello), non implementato: costo che resta oltre 10.000 elementi, crescite più che proporzionali della pianta, fasi, rischi, test di equivalenza |
+| [p7a-risultati.md](p7a-risultati.md) | P-7 fase A, interventi A1 (contorni dei controsoffitti) e A2 (pacchetto stili Standard): costo confermato, prima e dopo su tutti i banchi, test |
 | [d1-p2-p4-risultati.md](d1-p2-p4-risultati.md) | Correzione della diagnostica, P-2 e P-4: prima e dopo; analisi di menu, barre e colonna di sinistra, con proposte |
 | [p0-p1-risultati.md](p0-p1-risultati.md) | Risultati di P-0 e P-1: prima e dopo, sezione per sezione, memoria e costi dell'indice, cause nuove |
 | [diagnostica-formati.md](diagnostica-formati.md) | Formati 1, 2 e 3 dei rapporti: cosa è cambiato e come confrontarli |
