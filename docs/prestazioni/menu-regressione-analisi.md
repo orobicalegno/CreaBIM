@@ -588,3 +588,22 @@ dal riquadro, qualunque spessore il motore dia ai bordi.
 **Non verificato:** la correzione sul vero WebView2. Si verifica col
 collaudo sul PC dell'utente (`collaudo.md`, "Reattività
 dell'interfaccia").
+
+## Collaudo sul PC dell'utente (4/12/2026): chiuso
+
+Anteprima `volumen-anteprima-20261204-0912-608fb00` (eseguibile
+`2995dd7`, merge di `608fb00`), stesso PC, WebView2 158 (`Edg/158.0.0.0`),
+scala 150%. L'utente: "i menu ora sono reattivi". Rapporto originale:
+[rapporti-utente/20261204-100840-2995dd7-formato5-collaudo-correzione.txt](rapporti-utente/20261204-100840-2995dd7-formato5-collaudo-correzione.txt).
+
+| | Prima (3/12, `3d80a18`) | Dopo (4/12, `608fb00`) |
+|---|---|---|
+| Richieste di misura | 312 in 15 sequenze, fino a 55 | 25 in 25 sequenze, **1 ciascuna** |
+| Ridimensionamenti dei pannelli | 310, 3.385,5 ms | 38, 233,3 ms |
+| Andata e ritorno di una richiesta `size`, mediana | 33,3 ms | 12,3 ms |
+| Sequenze che crescono | 13 | 0 |
+
+Ogni apertura di menu e di sottomenu (View con 8 sottomenu, Select,
+Create, Annotation, Disegna, Modifica, Strumenti, Materials con un
+sottomenu, Edit, File, Help) chiede una misura sola, senza barre di
+scorrimento. L'indagine è chiusa.
