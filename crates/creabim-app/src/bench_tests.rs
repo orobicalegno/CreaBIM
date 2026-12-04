@@ -1947,6 +1947,131 @@ fn bench_diagnostics_per_call() {
     crate::diag::set_enabled(false);
 }
 
+/// A plan drawing in a form that two builds of the same model share: each
+/// room's outline starts from its lowest corner (x, then y). The outline
+/// of a room comes out of a walk round the walls that starts wherever a
+/// hash set happens to start, so the same closed polygon can begin at any
+/// of its corners from one build to the next; nothing else is touched,
+/// every coordinate is compared bit for bit.
+fn plan_canon(d: &creabim_geom::section::Drawing) -> Vec<creabim_geom::plan::PlanItem> {
+    d.items
+        .iter()
+        .cloned()
+        .map(|mut i| {
+            if let creabim_geom::plan::PlanItem::Room { points, .. } = &mut i {
+                if let Some(k) = (0..points.len()).min_by(|&a, &b| {
+                    let (p, q) = (points[a], points[b]);
+                    p.x.total_cmp(&q.x).then(p.y.total_cmp(&q.y))
+                }) {
+                    points.rotate_left(k);
+                }
+            }
+            i
+        })
+        .collect()
+}
+
+/// `text` (Debug output) with every element's id written as its place in
+/// the order the model's elements were made: ids are new at every run of
+/// the benchmark, the order is not, so fingerprints compare across runs.
+fn by_order(model: &creabim_core::Model, text: &str) -> String {
+    let place: std::collections::HashMap<String, usize> = model
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.id.to_string(), i))
+        .collect();
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(k) = rest.find("ElementId(") {
+        out.push_str(&rest[..k]);
+        let after = &rest[k + "ElementId(".len()..];
+        let end = after.find(')').unwrap_or(after.len());
+        match place.get(&after[..end]) {
+            Some(i) => out.push_str(&format!("E#{i}")),
+            None => out.push_str(&format!("E?{}", &after[..end])),
+        }
+        rest = &after[(end + 1).min(after.len())..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// One build of the ground floor plan's drawing from scratch (P-7, phase
+/// A): projects of real BIM elements of growing size and the starter house
+/// with growing numbers of lines. Each build is of a new revision (an
+/// unrelated material renamed in between), so nothing kept for a revision
+/// is reused. Prints the median time and a fingerprint of the drawing
+/// (every item, as Debug prints it, hashed, in the form of [`plan_canon`]):
+/// an optimisation must leave every fingerprint as it was.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_plan_build() {
+    use std::hash::{Hash, Hasher};
+    let runs = if quick() { 1 } else { 5 };
+    let mut cases: Vec<(String, creabim_core::Model, usize)> = vec![];
+    for copies in [1, 4, 8, 16] {
+        cases.push((
+            format!("BIM, {copies} copie"),
+            big_bim(copies),
+            if copies >= 16 { 1 } else { runs },
+        ));
+    }
+    for lines in [0, 5000, 10000] {
+        let mut b = Bench::new(creabim_core::starter::starter_house());
+        add_lines(&mut b.app, lines);
+        cases.push((
+            format!("casa + {lines} linee"),
+            b.app.doc.model().clone(),
+            runs,
+        ));
+    }
+    for (name, model, runs) in cases {
+        let b = Bench::new(model);
+        let view = b.app.active_view.unwrap();
+        let mut model = b.app.doc.model().clone();
+        let first = creabim_geom::section::view_drawing_with(&model, view, false).unwrap();
+        let first_canon = plan_canon(&first);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        by_order(&model, &format!("{first_canon:?}")).hash(&mut h);
+        let material = model
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::Material(_)))
+            .cloned()
+            .expect("a material to rename");
+        let mut ms = vec![];
+        for k in 0..runs {
+            let mut m = material.clone();
+            m.name = format!("{} {k}", material.name);
+            Transaction::new("bench rename")
+                .replace(material.clone(), m)
+                .apply(&mut model)
+                .unwrap();
+            let t = Instant::now();
+            let d = creabim_geom::section::view_drawing_with(&model, view, false).unwrap();
+            ms.push(t.elapsed().as_secs_f64() * 1000.0);
+            assert_eq!(
+                plan_canon(&d),
+                first_canon,
+                "{name}: the same drawing at every revision"
+            );
+        }
+        ms.sort_by(|a, b| a.total_cmp(b));
+        let hung = model
+            .iter()
+            .filter(|e| creabim_core::objects::hung(&model, e))
+            .count();
+        println!(
+            "PIANTA {name}: elementi {}, oggetti appesi al soffitto {hung}, controsoffitti {} | costruzione mediana {:.1} ms ({} volte) | disegno {} voci, impronta {:016x}",
+            model.len(),
+            model.iter().filter(|e| matches!(e.kind, ElementKind::Ceiling(_))).count(),
+            ms[ms.len() / 2],
+            runs,
+            first.items.len(),
+            h.finish()
+        );
+    }
+}
+
 /// P-3: what an edit shows, step by step, the mouse still between the
 /// steps, and the same with every preview made again each frame (as
 /// before P-3): the two must not differ in anything.
