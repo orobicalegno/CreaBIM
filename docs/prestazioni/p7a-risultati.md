@@ -1,4 +1,4 @@
-# P-7 fase A (A1 e A2): risultati (dicembre 2026)
+# P-7 fase A (A1 e A2): risultati (dicembre 2026, conclusa)
 
 Sono stati autorizzati solo A1 e A2, secondo il [piano](p7-piano.md). A3,
 A4 e la fase B non sono stati toccati.
@@ -139,9 +139,60 @@ Mediana per fotogramma:
   hanno mostrato che si trattava di un rallentamento passeggero della
   macchina, non del programma.
 
+## Collaudo dell'utente sul PC Windows (5 dicembre 2026)
+
+Esito dell'utente: positivo. Nessuna anomalia funzionale, menu corretti.
+Rapporto: [rapporti-utente/20261205-082757-b3c44e7-collaudo-p7a.txt](rapporti-utente/20261205-082757-b3c44e7-collaudo-p7a.txt)
+(formato 5, Windows, Intel UHD, 3840 × 2160 al 150%).
+
+**Commit dell'eseguibile.** Il rapporto indica b3c44e7, l'anteprima
+3a2e2f0. Non è un errore:
+- b3c44e7 è l'unione automatica che GitHub compila per una PR: 3a2e2f0
+  unito alla base `volumen-linux` (31de310, invariata);
+- verificato con l'API di GitHub che i due commit hanno lo stesso albero
+  dei file (dae1d34), quindi lo stesso codice sorgente;
+- l'anteprima `volumen-anteprima` e la copia permanente
+  `volumen-anteprima-20261204-2249-3a2e2f0` vengono da quella
+  compilazione (CI della PR su 3a2e2f0).
+
+**Selezione che cambia durante la registrazione.** Nel rapporto il
+trascinamento con Sposta (OSNAP acceso) ha due tratti:
+- 43 fotogrammi con 0 elementi selezionati: la finestra di selezione
+  degli oggetti. Interfaccia mediana 10,9 ms.
+- 43 fotogrammi con 10.188 selezionati: lo spostamento vero e proprio.
+  Interfaccia mediana 218 ms, p95 230.
+
+Le medie del rapporto mescolano i due tratti (mediana 33,7 ms, p95 232):
+il confronto va fatto solo sul secondo tratto, fotogramma per fotogramma.
+
+**Confronto con il rapporto del 2 dicembre** (72133f9, stesso progetto,
+casa + 10.000 linee, 10.188 selezionati, OSNAP acceso, 122 fotogrammi),
+mediana per fotogramma:
+
+| Parte | 2 dicembre (72133f9) | 5 dicembre (b3c44e7) |
+|---|---|---|
+| Pianta ricostruita | 101,9 ms | 79,6 ms (−22%, effetto di P-7 A) |
+| Colonna di sinistra | 27,7 ms | 0,6 ms (effetto di W-1…W-3) |
+| Modifica provvisoria del modello | 29,2 ms | 31,0 ms |
+| Vista 2D (disegno, snap, comando) | 44,5 ms | 48,1 ms |
+| Vista 3D | ~0 (non disegnata) | 83,3 ms, di cui snap 3D 52,3 |
+| Interfaccia, totale | 176,6 ms | 218,0 ms |
+
+Il totale non è confrontabile:
+- nel rapporto del 2 dicembre non compare nessuna sezione della vista 3D,
+  che pure esistevano già in quel codice (verificato in 72133f9): quella
+  volta la vista 3D non era disegnata;
+- il 5 dicembre era aperta, con un altro stile (Shaded con occlusione
+  invece di Maquette);
+- le parti comuni sono migliorate o uguali, entro la variazione;
+- la differenza nel totale viene dalla vista 3D, e per due terzi dai suoi
+  snap, ricalcolati a ogni fotogramma mentre si sposta nella pianta.
+  Questo costo è stato poi esaminato con P-5.
+
 ## Cosa non è verificato
 
-- Le misure sono su Linux, solo CPU. Sul PC dell'utente vanno provati:
+- Le misure sono su Linux, solo CPU. Sul PC dell'utente andavano provati
+  (fatto il 5 dicembre, esito positivo, vedi il collaudo qui sopra):
   - l'apertura delle viste;
   - il cambio di livello;
   - lo spostamento nel progetto grande;
