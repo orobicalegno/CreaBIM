@@ -126,6 +126,8 @@ impl Bench {
 
     fn frame_inner(&mut self, events: Vec<egui::Event>) -> Cost {
         self.t += self.dt;
+        // a new frame: no snap marker drawn yet, as in the app
+        crate::snaps::begin_marks();
         let mut raw = egui::RawInput {
             screen_rect: Some(self.rect),
             events,
