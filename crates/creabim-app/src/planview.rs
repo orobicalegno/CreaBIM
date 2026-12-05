@@ -488,6 +488,13 @@ pub struct PlanState {
     pub cmd_pick: Option<(Option<ElementId>, Vec<DVec2>)>,
     /// What a command shows as it goes (a polyline with its arcs).
     pub cmd_preview: Option<(ElementId, Vec<DVec2>)>,
+    /// The press that ended a command (Move, Rotate…) is still held: its
+    /// release and a drag on do nothing else in the views (DF-1).
+    pub point_held: bool,
+    /// In the 3D view, where the primary button went down while a command
+    /// runs, and whether the hand has since gone far enough to orbit
+    /// instead (DF-1).
+    pub press_3d: Option<(Pos2, bool)>,
     /// Until when the view counts as moving (a wheel turn, a pan): the
     /// hatches wait till then.
     pub nav_until: f64,
@@ -765,6 +772,8 @@ impl Default for PlanState {
             cursor_at: None,
             cmd_finish: false,
             cmd_pick: None,
+            point_held: false,
+            press_3d: None,
             cmd_preview: None,
             nav_until: 0.0,
             nav_mesh: None,
@@ -5045,6 +5054,80 @@ fn model_to_pane(space: Space, p: DVec3) -> DVec2 {
     }
 }
 
+/// Where the primary button went down over this pane this frame, if it
+/// did (DF-1). A command takes its point there, as the button goes down,
+/// with the snap of that place: the one its marker showed. A hand that
+/// moves on, or a click made long by slow frames, then loses nothing.
+pub(crate) fn primary_press(ui: &egui::Ui, response: &egui::Response) -> Option<Pos2> {
+    if !response.hovered() {
+        return None;
+    }
+    ui.input(|i| {
+        i.events.iter().find_map(|e| match e {
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                ..
+            } => Some(*pos),
+            _ => None,
+        })
+    })
+}
+
+/// A command's click in the 3D view, where a drag orbits (DF-1): the
+/// point is where the button went down, taken as it comes up, however long
+/// that took; if the hand went more than 6 points from there, the press
+/// orbited and takes no point. `held` keeps the press between frames.
+pub(crate) fn point_click_3d(
+    held: &mut Option<(Pos2, bool)>,
+    pressed: Option<Pos2>,
+    latest: Option<Pos2>,
+    released: bool,
+) -> Option<Pos2> {
+    if let Some(p) = pressed {
+        *held = Some((p, false));
+    }
+    if let (Some((p0, far)), Some(now)) = (held.as_mut(), latest) {
+        if now.distance(*p0) > 6.0 {
+            *far = true;
+        }
+    }
+    let at = match *held {
+        Some((p0, false)) if released => Some(p0),
+        _ => None,
+    };
+    if released {
+        *held = None;
+    }
+    at
+}
+
+/// While the press that ended a command is held, and in the frame after
+/// its release, the views do nothing else with it: no selection, no
+/// window, no other tool (DF-1). A new press ends the wait.
+pub(crate) fn hold_after_point(ui: &egui::Ui, state: &mut PlanState) -> bool {
+    if !state.point_held || state.modal.is_some() {
+        state.point_held = false;
+        return false;
+    }
+    let (pressed, down, released) = ui.input(|i| {
+        (
+            i.pointer.primary_pressed(),
+            i.pointer.primary_down(),
+            i.pointer.primary_released(),
+        )
+    });
+    if pressed {
+        state.point_held = false;
+        return false;
+    }
+    if !down && !released {
+        state.point_held = false;
+    }
+    true
+}
+
 /// The Move and Rotate tools, and G, R and S (move, rotate and scale) and
 /// Shift+D (copy) while the pointer is over this pane. Returns `Some` while
 /// one runs here. `pick` finds the element under the pointer, for
@@ -5063,6 +5146,10 @@ fn keyboard_edits(
     pick: &dyn Fn(Pos2) -> Option<ElementId>,
 ) -> Option<Option<String>> {
     let shift = ui.input(|i| i.modifiers.shift);
+    if hold_after_point(ui, state) {
+        return Some(None);
+    }
+    let press = primary_press(ui, response);
     // the area that runs this view's move: the one that took it, else the
     // one under the pointer takes it now
     let mine = |m: &Modal| {
@@ -5088,10 +5175,10 @@ fn keyboard_edits(
     if let Some(m) = state.modal.as_mut().filter(|m| mine(m)) {
         m.owner = Some(response.id);
         // Shift+click while the base point is picked adds or takes away
-        if m.stage() == Stage::Base && shift && response.clicked() {
-            if let Some(id) = response.interact_pointer_pos().and_then(pick) {
+        if m.stage() == Stage::Base && shift && press.is_some() {
+            if let Some(id) = press.and_then(pick) {
                 selection.toggle(id);
-                let grab = response.hover_pos().unwrap_or_default();
+                let grab = press.unwrap_or_default();
                 state.status = Some(restart_modal(
                     doc,
                     &mut state.modal,
@@ -5104,13 +5191,15 @@ fn keyboard_edits(
             return Some(None);
         }
         m.panel(ui.ctx(), response.rect);
-        let click = response.clicked();
+        // the point is taken as the button goes down, where it went down
+        // (DF-1), as the drawing tools take theirs
+        let click = press.is_some();
         let right = response.secondary_clicked() && !shift;
         match m.update(
             doc,
             ui.ctx(),
             painter,
-            response.hover_pos(),
+            press.or(response.hover_pos()),
             click,
             right,
             map,
@@ -5119,6 +5208,7 @@ fn keyboard_edits(
             Outcome::Done(s) | Outcome::Cancelled(s) => {
                 state.status = Some(s);
                 state.modal = None;
+                state.point_held = click;
             }
         }
         if let Some(m) = &state.modal {
@@ -5184,6 +5274,13 @@ fn keyboard_edits(
             }
             state.status = Some(start_hint(&m));
             state.modal = Some(m);
+            // started as the button went down: that press is its first
+            // point (DF-1)
+            if press.is_some() {
+                return keyboard_edits(
+                    ui, doc, view, space, painter, response, state, selection, map, pick,
+                );
+            }
         }
         Err(e) => state.status = Some(e),
     }
@@ -8804,6 +8901,32 @@ mod dimension_chain_tests {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_3d_command_click_is_where_the_button_went_down_however_slow() {
+        let p = Pos2::new(100.0, 100.0);
+        let mut held = None;
+        // pressed, held over slow frames, the hand still: taken where it
+        // went down, at the release
+        assert_eq!(point_click_3d(&mut held, Some(p), Some(p), false), None);
+        for _ in 0..5 {
+            assert_eq!(point_click_3d(&mut held, None, Some(p), false), None);
+        }
+        assert_eq!(point_click_3d(&mut held, None, Some(p), true), Some(p));
+        assert_eq!(held, None);
+        // a hand that trembles 5 points: still the press's point
+        let q = p + egui::vec2(3.0, 4.0);
+        point_click_3d(&mut held, Some(p), Some(q), false);
+        assert_eq!(point_click_3d(&mut held, None, Some(q), true), Some(p));
+        // pressed and released in one frame
+        assert_eq!(point_click_3d(&mut held, Some(p), Some(p), true), Some(p));
+        // a drag further than 6 points orbits: no point, even if it comes back
+        point_click_3d(&mut held, Some(p), Some(p), false);
+        point_click_3d(&mut held, None, Some(p + egui::vec2(8.0, 0.0)), false);
+        assert_eq!(point_click_3d(&mut held, None, Some(p), true), None);
+        // a release with no press seen here takes nothing
+        assert_eq!(point_click_3d(&mut held, None, Some(p), true), None);
+    }
 
     #[test]
     fn an_arc_wall_passes_through_the_point_clicked() {

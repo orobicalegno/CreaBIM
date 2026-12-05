@@ -322,22 +322,151 @@ mod df1_clicks {
         crate::diag::set_enabled(false);
         assert!(b.app.diag_doing().following, "the base point was taken");
         let text = crate::diag::click_report(&frames).join("\n");
-        let release = text
-            .lines()
-            .find(|l| l.contains("· rilascio a"))
-            .unwrap_or_else(|| panic!("{text}"));
+        // the point is taken as the button goes down (DF-1): the press
+        // moves the command on
+        let line = |what: &str| {
+            text.lines()
+                .find(|l| l.contains(what))
+                .unwrap_or_else(|| panic!("{what}\n{text}"))
+                .to_string()
+        };
+        let press = line("· pressione a");
         for want in [
             "comando Move",
             "snap mostrato nel fotogramma prima: Endpoint",
-            "clic per egui: sì",
             "stato del comando cambiato: sì",
         ] {
-            assert!(release.contains(want), "{want}\n{text}");
+            assert!(press.contains(want), "{want}\n{text}");
         }
+        assert!(line("· rilascio a").contains("clic per egui: sì"), "{text}");
         assert!(
-            text.contains("Riepilogo: 1 pressioni, 1 rilasci, 1 contati come clic da egui; rilasci senza cambiamento del comando: 0"),
+            text.contains("Riepilogo: 1 pressioni, 1 rilasci, 1 contati come clic da egui; clic (pressione e rilascio) senza cambiamento del comando: 0"),
             "{text}"
         );
+    }
+
+    /// DF-1, fixed: a Move takes each point as the button goes down, where
+    /// it went down, with the snap shown there; a hand that moves while
+    /// the button is down, or frames slow enough to make the click last
+    /// longer than egui allows, lose no point. Each point is the marker.
+    #[test]
+    fn move_takes_each_point_as_the_button_goes_down() {
+        let ends = |b: &Bench, id: ElementId| match &b.app.doc.model().get(id).unwrap().kind {
+            ElementKind::Wall(w) => (w.start, w.end),
+            _ => unreachable!(),
+        };
+        for (pat, dt) in [
+            (
+                "mano che trema di 8 punti tra pressione e rilascio",
+                1.0 / 60.0,
+            ),
+            ("pressione e rilascio in fotogrammi diversi", 1.0),
+            ("pressione tenuta 3 fotogrammi", 0.5),
+            ("pressione e rilascio nello stesso fotogramma", 1.0 / 60.0),
+        ] {
+            let (mut b, wall) = house_and_wall();
+            let other = b
+                .app
+                .doc
+                .model()
+                .iter()
+                .filter(|e| matches!(e.kind, ElementKind::Wall(_)) && e.id != wall)
+                .map(|e| e.id)
+                .last()
+                .unwrap();
+            let (a0, _) = ends(&b, wall);
+            let (o0, _) = ends(&b, other);
+            b.dt = dt;
+            b.select(&[wall]);
+            let ctx = b.ctx.clone();
+            b.app
+                .run_command(&ctx, crate::commands::Command::Move, None);
+            let mut shown = vec![];
+            for p in [a0, o0] {
+                let at = b.on_screen(p) + egui::vec2(3.0, 2.0);
+                b.hover(at + egui::vec2(-30.0, 0.0));
+                b.hover(at);
+                shown.push(
+                    crate::snaps::last_mark()
+                        .map(|m| b.in_model(m))
+                        .expect("a marker"),
+                );
+                for f in patterns(at).into_iter().find(|(n, _)| *n == pat).unwrap().1 {
+                    b.frame(f);
+                }
+            }
+            assert!(
+                b.app.plan.modal.is_none(),
+                "{pat}, {dt} s: both points taken, placed"
+            );
+            let (a1, _) = ends(&b, wall);
+            let err = ((a1 - a0) - (shown[1] - shown[0])).length();
+            assert!(
+                err < 1e-5,
+                "{pat}, {dt} s: moved by the markers' difference (off by {err} m)"
+            );
+        }
+    }
+
+    /// DF-1: a Move armed from its button starts as the pointer comes into
+    /// the plan; a press in that very frame is its base point, not lost.
+    #[test]
+    fn a_press_as_the_move_starts_is_its_base_point() {
+        let (mut b, wall) = house_and_wall();
+        b.select(&[wall]);
+        let ctx = b.ctx.clone();
+        b.app
+            .run_command(&ctx, crate::commands::Command::Move, None);
+        assert!(b.app.plan.modal.is_none(), "armed, waiting for a view");
+        let p = egui::Pos2::new(600.0, 500.0);
+        b.frame(vec![
+            egui::Event::PointerMoved(p),
+            egui::Event::PointerButton {
+                pos: p,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+        ]);
+        b.button(p, egui::PointerButton::Primary, false);
+        b.hover(p + egui::vec2(30.0, 0.0));
+        assert!(b.app.diag_doing().following, "the base point was taken");
+        esc_until_over(&mut b);
+    }
+
+    /// DF-1: the press that places a Move is the Move's. Its release over
+    /// another element selects nothing, and a hand that drags on while
+    /// it is held draws no selection window.
+    #[test]
+    fn the_press_that_places_a_move_selects_nothing_after() {
+        for drag in [false, true] {
+            let (mut b, wall) = house_and_wall();
+            b.select(&[wall]);
+            let ctx = b.ctx.clone();
+            b.app
+                .run_command(&ctx, crate::commands::Command::Move, None);
+            b.click(egui::Pos2::new(600.0, 500.0));
+            // place it over the house, where other walls are
+            let to = egui::Pos2::new(640.0, 540.0);
+            b.hover(to);
+            b.button(to, egui::PointerButton::Primary, true);
+            assert!(b.app.plan.modal.is_none(), "placed as the button went down");
+            let mut at = to;
+            if drag {
+                for _ in 0..6 {
+                    at += egui::vec2(15.0, 12.0);
+                    b.hover(at);
+                }
+            }
+            b.button(at, egui::PointerButton::Primary, false);
+            b.frame(vec![]);
+            b.frame(vec![]);
+            assert_eq!(
+                b.app.selection.all(),
+                vec![wall],
+                "drag {drag}: the moved wall stays selected, nothing else"
+            );
+        }
     }
 
     /// Exploration, printed: whether each click was taken, at each pace.

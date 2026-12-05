@@ -15,7 +15,7 @@ correzione avrà un test che fallisce senza di essa.
 
 | Codice | Difetto | Stato |
 |---|---|---|
-| DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco; primo rapporto di formato 6 dal PC dell'utente senza episodi; correzione **autorizzata** il 5/12 |
+| DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco; primo rapporto di formato 6 dal PC dell'utente senza episodi; **correzione applicata** il 5/12 (punto alla pressione), da collaudare |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | aperto, trovato il 5/12; correzione **autorizzata** il 5/12 |
 | DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | aperto, trovato il 5/12 nel banco; correzione nella fase B-S di P-7 (D6), confermato dall'utente il 5/12 |
@@ -198,6 +198,54 @@ collaudo sul PC dell'utente non lo conferma.
   clic destro; tutti già coperti o da coprire con test prima.
 - Dove: è il percorso del clic che P-7 fase B-1 rifà; si può fare prima,
   in un commit a sé, o dentro B-1. Da decidere con l'utente.
+
+**Correzione applicata (5 dicembre 2026, autorizzata)**
+- **Pianta e sezioni:** Sposta, Ruota, Scala, Specchia, Offset, copie
+  con Ctrl, Duplica e le maniglie avviate dalla palette prendono il
+  punto **alla pressione** del tasto, nella posizione della pressione,
+  con lo Snap di quel punto (quello del marcatore). Shift+clic per
+  aggiungere o togliere elementi al punto base funziona anch'esso alla
+  pressione (`planview::primary_press`).
+  - La pressione che conclude un comando gli appartiene: finché il tasto
+    resta premuto, e nel fotogramma del rilascio, le viste non ne fanno
+    altro (niente selezione, niente finestra di selezione;
+    `hold_after_point`). Una nuova pressione la libera subito.
+  - Se il comando parte nello stesso fotogramma in cui il cursore entra
+    nella vista e preme, quella pressione è il suo primo punto.
+- **Vista 3D:** lì il trascinamento col tasto sinistro ruota la vista,
+  quindi il punto si prende **al rilascio**, ma **nella posizione e con
+  lo Snap della pressione**, senza limite di tempo (i fotogrammi lenti
+  non fanno più perdere il clic). Se la mano si sposta più di 6 punti è
+  una rotazione e non prende punti, come prima (`point_click_3d`).
+- **Non cambiati:** gli strumenti di disegno in pianta e sezione (già
+  alla pressione); la selezione (resta al clic); il clic destro; gli
+  strumenti di disegno nella vista 3D, Allinea, gli schizzi, le
+  etichette e le note nelle assonometrie, che prendono ancora il punto
+  al rilascio. Per questi ultimi non c'è un episodio segnalato né una
+  prova nel banco: si valuteranno solo con l'autorizzazione dell'utente.
+- **Diagnostica:** il riepilogo del blocco [Clic] conta ora il clic
+  intero (preso se cambia lo stato alla pressione o al rilascio).
+
+**Test** (falliscono senza la correzione, verificato):
+- `move_takes_each_point_as_the_button_goes_down`: mano che trema 8
+  punti, fotogrammi da 1 s, pressione tenuta per tre fotogrammi da
+  0,5 s, clic normale; il muro si sposta esattamente della differenza
+  tra i due marcatori Snap (scarto sotto 0,00001 m);
+- `the_press_that_places_a_move_selects_nothing_after`: rilascio e
+  trascinamento dopo la pressione che posa non cambiano la selezione
+  (fallisce togliendo `point_held`);
+- `a_press_as_the_move_starts_is_its_base_point` (fallisce togliendo la
+  ripresa del primo fotogramma);
+- `a_3d_command_click_is_where_the_button_went_down_however_slow`
+  (regola del 3D, solo la funzione: il banco non disegna la vista 3D,
+  che ha bisogno della scheda grafica).
+
+Il test del rapporto `the_diagnostics_list_each_click_with_the_snap_shown`
+è stato cambiato di proposito: ora il clic di Sposta è preso alla
+pressione, non al rilascio.
+
+**Non verificato:** la vista 3D con una vera scheda grafica; il
+comportamento sul PC dell'utente. DF-1 resta aperto fino al collaudo.
 
 **Rapporto con P-7 fase B.** Il requisito "corrispondenza esatta tra il
 punto Snap visualizzato e quello acquisito al clic" è tra quelli di P-7

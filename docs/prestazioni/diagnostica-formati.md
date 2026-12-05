@@ -27,9 +27,18 @@ una riga per ogni pressione e ogni rilascio del tasto sinistro, con
   trascinamento di maniglie.
 
 In fondo un **riepilogo**: pressioni, rilasci, clic contati da egui,
-rilasci senza effetto sul comando, e quanti di questi sono stati seguiti
+clic senza effetto sul comando, e quanti di questi sono stati seguiti
 entro 2 s da un altro clic a meno di 12 punti che invece è stato preso
 ("secondo clic necessario"). È il numero che misura DF-1.
+
+Dalla correzione di DF-1 (5/12, punto preso alla pressione) un clic
+conta come preso se lo stato del comando cambia alla pressione **o** al
+rilascio: prima contava solo il rilascio. Nei rapporti fatti prima della
+correzione (per esempio quello delle 13:11 del 5/12) le due regole danno
+lo stesso risultato, perché i comandi prendevano il punto al rilascio.
+La riga del riepilogo dice ora "clic (pressione e rilascio) senza
+cambiamento del comando" invece di "rilasci senza cambiamento del
+comando". Il numero di formato resta 6.
 
 Limiti: un rilascio "senza effetto" può essere normale (per esempio un
 clic nel vuoto con lo strumento Seleziona e nulla selezionato); conta il

@@ -1702,9 +1702,12 @@ pub fn click_report(frames: &[Frame]) -> Vec<String> {
         ),
         None => "nessuno".into(),
     };
-    // (time, where, taken) of each release, for the second clicks
+    // (time, where, taken) of each click, at its release, for the second
+    // clicks: a click is taken if its press or its release moved the
+    // command on (commands take their point as the button goes down)
     let mut releases: Vec<(f64, [f32; 2], bool, bool)> = vec![];
     let (mut presses, mut ups, mut counted) = (0, 0, 0);
+    let mut press_taken = false;
     for (i, f) in frames.iter().enumerate() {
         if f.buttons.is_empty() {
             continue;
@@ -1716,12 +1719,14 @@ pub fn click_report(frames: &[Frame]) -> Vec<String> {
         for b in &f.buttons {
             if b.pressed {
                 presses += 1;
+                press_taken = taken;
             } else {
                 ups += 1;
                 if f.clicked {
                     counted += 1;
                 }
-                releases.push((f.t, b.at, f.clicked, taken));
+                releases.push((f.t, b.at, f.clicked, taken || press_taken));
+                press_taken = false;
             }
             out.push(format!(
                 "t {:.3} s · fotogramma {i} ({} ms dal precedente) · {} a {} · fase {} · comando {} · snap mostrato nel fotogramma prima: {} · snap mostrato in questo fotogramma: {} · cursore letto dal fotogramma: {}{} · stato del comando cambiato: {}",
@@ -1753,7 +1758,7 @@ pub fn click_report(frames: &[Frame]) -> Vec<String> {
         .filter(|w| !w[0].3 && w[1].3 && w[1].0 - w[0].0 < 2.0 && dist(w[0].1, w[1].1) < 12.0)
         .count();
     out.push(format!(
-        "Riepilogo: {presses} pressioni, {ups} rilasci, {counted} contati come clic da egui; rilasci senza cambiamento del comando: {idle}; di questi, seguiti entro 2 s da un altro clic a meno di 12 punti che ha cambiato il comando (\"secondo clic necessario\"): {second}"
+        "Riepilogo: {presses} pressioni, {ups} rilasci, {counted} contati come clic da egui; clic (pressione e rilascio) senza cambiamento del comando: {idle}; di questi, seguiti entro 2 s da un altro clic a meno di 12 punti che ha cambiato il comando (\"secondo clic necessario\"): {second}"
     ));
     out
 }
@@ -2344,7 +2349,7 @@ mod tests {
             "rilascio a (101.0, 50.0)",
             "snap mostrato nel fotogramma prima: Endpoint a (100.0, 50.0) (a 1.0 dal tasto)",
             "clic per egui: no",
-            "Riepilogo: 3 pressioni, 3 rilasci, 2 contati come clic da egui; rilasci senza cambiamento del comando: 1; di questi, seguiti entro 2 s da un altro clic a meno di 12 punti che ha cambiato il comando (\"secondo clic necessario\"): 1",
+            "Riepilogo: 3 pressioni, 3 rilasci, 2 contati come clic da egui; clic (pressione e rilascio) senza cambiamento del comando: 1; di questi, seguiti entro 2 s da un altro clic a meno di 12 punti che ha cambiato il comando (\"secondo clic necessario\"): 1",
         ] {
             assert!(text.contains(want), "{want}\n{text}");
         }

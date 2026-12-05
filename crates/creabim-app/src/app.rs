@@ -4032,6 +4032,18 @@ impl CreaBimApp {
             };
             let ctx = ui.ctx().clone();
             let shift = ui.input(|i| i.modifiers.shift);
+            // DF-1: here a drag orbits, so the point is taken as the
+            // button comes up, but where it went down, with the snap shown
+            // there, however slow the frames; a hand gone more than 6
+            // points away orbited instead
+            let (latest, released) =
+                ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_released()));
+            let pressed_at = planview::point_click_3d(
+                &mut self.plan.press_3d,
+                planview::primary_press(ui, &response),
+                latest,
+                released,
+            );
             let base_stage = self
                 .plan
                 .modal
@@ -4066,8 +4078,8 @@ impl CreaBimApp {
                     &mut self.doc,
                     &ctx,
                     &painter,
-                    hover,
-                    response.clicked(),
+                    pressed_at.or(hover),
+                    pressed_at.is_some(),
                     right,
                     &map,
                 ) {
