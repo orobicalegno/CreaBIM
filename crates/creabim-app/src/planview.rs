@@ -1991,7 +1991,7 @@ pub fn show(
         _ => vec![],
     };
     if matches!(kind, PaneKind::Plan { .. } | PaneKind::Section { .. }) {
-        refresh_snaps(state, doc.model(), view, plan, &exclude);
+        refresh_snaps(state, doc.model(), doc.confirmed(), view, plan, &exclude);
     }
     drop(snap_exclusion);
     let pane_project = |p: DVec3| Some(xf.to_screen(p.truncate()));
@@ -5616,6 +5616,7 @@ fn drawing_print(items: &[PlanItem]) -> u64 {
 fn refresh_snaps(
     state: &mut PlanState,
     model: &creabim_core::Model,
+    confirmed: &creabim_core::Model,
     view: ElementId,
     plan: &Drawing,
     exclude: &[ElementId],
@@ -5625,6 +5626,14 @@ fn refresh_snaps(
     // built again from it (they were built from the drawing before, and an
     // object just drawn never snapped)
     let revision = model.revision() ^ drawing_print(&plan.items).rotate_left(17);
+    // (kept for the tests that check the snaps, not while a benchmark
+    // measures: they turn the checks off)
+    #[cfg(test)]
+    if creabim_core::verifying_index() {
+        SNAP_DRAWING.with(|d| {
+            *d.borrow_mut() = Some((view, plan.clone(), model.clone(), confirmed.clone()))
+        });
+    }
     let dragging = state.grip.is_some()
         || state
             .modal
@@ -5637,22 +5646,119 @@ fn refresh_snaps(
         .get(&view)
         .is_some_and(|(r, _, _)| *r == revision || dragging);
     if !fresh {
-        let _p = crate::app::Perf::new("plan snaps: build");
-        let mut s = Snapper::from_drawing(&plan.items, &[]);
-        s.add_underlay_centres(model, view);
-        // a DXF's lines cross each other and the model's: those crossings
-        // snap too (they were found before the references came in)
-        if add_reference_snaps(&mut s, state, model, view) > 0 {
-            s.add_intersections();
-        }
+        let s = build_snaps(state, model, view, plan);
         state.snaps.insert(view, (revision, vec![], s));
+        #[cfg(test)]
+        if creabim_core::verifying_index() {
+            SNAP_GATHERED.with(|d| d.borrow_mut().insert(view, plan.clone()));
+        }
     }
-    if let Some((_, ex, s)) = state.snaps.get_mut(&view) {
+    if let Some((built, ex, s)) = state.snaps.get_mut(&view) {
+        // P-7 B-S: while they are kept, what changed in the model since
+        // they were gathered from the project (the walls that follow,
+        // the doors in them) snaps where the drawing shows it now, only
+        // where it did not move with the pointer (D6); the rest as
+        // gathered. Kept from anything else (the classic preview, a step
+        // made at the start), as before B-S
         if ex != exclude {
             *ex = exclude.to_vec();
             s.hide(exclude);
         }
+        if *built == revision
+            || crate::snaps::classic_snaps()
+            || s.gathered_at() != Some(confirmed.revision())
+        {
+            s.clear_moving();
+        } else {
+            let _p = crate::app::Perf::new("plan snaps: moving");
+            s.follow_drawing(&plan.items, &|id| {
+                crate::snaps::moved_in_model(confirmed, model, id)
+            });
+        }
     }
+}
+
+/// Every snap of `view` from its drawing `plan`, as gathered when the
+/// model changes.
+fn build_snaps(
+    state: &mut PlanState,
+    model: &creabim_core::Model,
+    view: ElementId,
+    plan: &Drawing,
+) -> Snapper {
+    let _p = crate::app::Perf::new("plan snaps: build");
+    #[cfg(test)]
+    SNAP_BUILDS.with(|n| n.set(n.get() + 1));
+    let mut s = Snapper::from_drawing(&plan.items, &[]);
+    s.add_underlay_centres(model, view);
+    // a DXF's lines cross each other and the model's: those crossings
+    // snap too (they were found before the references came in)
+    if add_reference_snaps(&mut s, state, model, view) > 0 {
+        s.add_intersections();
+    }
+    // (not for the snaps as before B-S, which never follow)
+    if !crate::snaps::classic_snaps() {
+        s.remember_drawing(&plan.items, model.revision());
+    }
+    s
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times the plan's snaps were gathered whole (P-7 B-S).
+    pub(crate) static SNAP_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The drawing the plan's snaps were last brought up to date with,
+    /// with the model shown and the project then.
+    #[allow(clippy::type_complexity)]
+    static SNAP_DRAWING: std::cell::RefCell<
+        Option<(ElementId, Drawing, creabim_core::Model, creabim_core::Model)>,
+    > = const { std::cell::RefCell::new(None) };
+    /// The drawing each plan's snaps were last gathered from.
+    static SNAP_GATHERED: std::cell::RefCell<std::collections::HashMap<ElementId, Drawing>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(test)]
+impl PlanState {
+    /// The snaps `view` uses now.
+    pub(crate) fn snaps_of(&self, view: ElementId) -> Option<&Snapper> {
+        self.snaps.get(&view).map(|(_, _, s)| s)
+    }
+}
+
+/// For the tests: the snaps `view` uses now, and the same gathered
+/// afresh, the same elements left out, from the drawing they were
+/// gathered from with, in place of the elements changed in the model
+/// since (the model shown then against the project then: see
+/// [`crate::snaps::moved_in_model`]), how the drawing they were last
+/// brought up to date with draws them (P-7 B-S).
+#[cfg(test)]
+pub(crate) fn snaps_and_fresh(
+    state: &mut PlanState,
+    view: ElementId,
+) -> Option<(Snapper, Snapper)> {
+    let (_, ex, now) = state.snaps.get(&view)?.clone();
+    let (v, plan, model, confirmed) = SNAP_DRAWING.with(|d| d.borrow().clone())?;
+    assert_eq!(v, view, "the snaps of the plan asked for");
+    let (model, confirmed) = (&model, &confirmed);
+    let first = SNAP_GATHERED.with(|d| d.borrow().get(&view).cloned())?;
+    let following =
+        !crate::snaps::classic_snaps() && now.gathered_at() == Some(confirmed.revision());
+    let moved = |id| following && crate::snaps::moved_in_model(confirmed, model, id);
+    let mut mixed = plan.clone();
+    mixed.items = first
+        .items
+        .iter()
+        .filter(|i| !moved(i.id()))
+        .chain(plan.items.iter().filter(|i| moved(i.id())))
+        .cloned()
+        .collect();
+    // not counted: the app did not gather it
+    let n = SNAP_BUILDS.with(|n| n.get());
+    let mut fresh = build_snaps(state, model, view, &mixed);
+    SNAP_BUILDS.with(|c| c.set(n));
+    fresh.hide(&ex);
+    Some((now, fresh))
 }
 
 /// The lines of the references shown in `view` (another view's linework,

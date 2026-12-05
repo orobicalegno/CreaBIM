@@ -97,6 +97,11 @@ mod wallsui;
 
 #[cfg(test)]
 thread_local! {
+    /// How many times the 3D view's snaps were gathered whole (P-7 B-S).
+    pub(crate) static SNAP_BUILDS_3D: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The scene the 3D view's snaps were last gathered from (P-7 B-S).
+    static SNAP_SCENE_3D: std::cell::RefCell<Vec<SceneItem>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// The drawing the plan in front was last drawn from, as the view got
     /// it (before hidden elements and guides are left out): the tests of
     /// equivalence (P-7, E1) compare it with the whole plan built again.
@@ -4898,6 +4903,22 @@ impl CreaBimApp {
                 .modal
                 .as_ref()
                 .is_some_and(|m| m.pane.is_none() && m.freezes_snaps());
+        // P-7 B-S: a command following the pointer in a plan keeps them
+        // too (they were gathered again at every move: 50-350 ms a frame
+        // beside the plan); what it changes snaps where the scene shows
+        // it now (below). Not when a reference shows another view's
+        // drawing: its lines change with the model, gathered again
+        let frozen = frozen
+            || (self
+                .plan
+                .modal
+                .as_ref()
+                .is_some_and(|m| m.pane.is_some() && m.freezes_snaps())
+                && !crate::snaps::classic_snaps()
+                && !self
+                    .refs_in_3d()
+                    .iter()
+                    .any(|(_, r)| matches!(r.source, creabim_core::RefSource::View(_))));
         // built once per scene with everything; the selection is hidden
         // from it, not left out of a new one (MU39: 60 ms a click)
         // and not while a drag runs anywhere (a grip dragged in a plan
@@ -4920,35 +4941,97 @@ impl CreaBimApp {
             self.snaps_3d_bare = true;
         } else if !fresh {
             self.snaps_3d_bare = false;
-            let mut snapper = Snapper::from_scene(&self.scene, &[]);
-            snapper.add_guides(self.doc.model(), GUIDE_REACH_3D);
-            snapper.add_grids(self.doc.model(), &self.hidden_in_3d());
-            snapper.add_sketches(self.doc.model(), &[]);
-            // the references' lines, where 3D shows them (MU33)
-            let mut n = 0usize;
-            for (id, r) in self.refs_in_3d() {
-                let model = self.doc.model();
-                if let crate::trace::Shown::Lines(lines) = self.plan.ref_cache.get(model, id, &r) {
-                    for l in lines.iter() {
-                        for w in l.windows(2) {
-                            if n < 20_000 {
-                                let a = crate::handles::ref_world(model, &r, r.place(w[0]));
-                                let b = crate::handles::ref_world(model, &r, r.place(w[1]));
-                                snapper.add_segment(a, b, crate::snaps::Source::Underlay, Some(id));
-                                n += 1;
-                            }
-                        }
-                    }
-                }
-            }
+            let snapper = self.build_snaps_3d();
             self.snaps_3d = Some((rev, vec![], snapper));
+            #[cfg(test)]
+            if creabim_core::verifying_index() {
+                SNAP_SCENE_3D.with(|d| *d.borrow_mut() = self.scene.clone());
+            }
         }
-        if let Some((_, ex, s)) = &mut self.snaps_3d {
+        // the scene changes only when built again, with this number
+        let shown = self.geometry_gen;
+        if let Some((built, ex, s)) = &mut self.snaps_3d {
+            // P-7 B-S: kept while something follows the pointer, what
+            // changed in the model since (the walls that follow, the
+            // doors in them) snaps where the scene shows it now, only
+            // where it did not move with the pointer (D6); the rest as
+            // gathered (see refresh_snaps in planview.rs)
             if ex != exclude {
                 *ex = exclude.to_vec();
                 s.hide(exclude);
             }
+            let (now, confirmed) = (self.doc.model(), self.doc.confirmed());
+            if *built == rev
+                || crate::snaps::classic_snaps()
+                || s.gathered_at() != Some(confirmed.revision())
+            {
+                s.clear_moving();
+            } else {
+                let _p = Perf::new("snaps_3d: moving");
+                s.follow_scene(shown, &self.scene, &|id| {
+                    crate::snaps::moved_in_model(confirmed, now, id)
+                });
+            }
         }
+    }
+
+    /// Every snap of the 3D view, from the scene shown and the model.
+    fn build_snaps_3d(&mut self) -> Snapper {
+        #[cfg(test)]
+        SNAP_BUILDS_3D.with(|n| n.set(n.get() + 1));
+        let mut snapper = Snapper::from_scene(&self.scene, &[]);
+        snapper.add_guides(self.doc.model(), GUIDE_REACH_3D);
+        snapper.add_grids(self.doc.model(), &self.hidden_in_3d());
+        snapper.add_sketches(self.doc.model(), &[]);
+        // the references' lines, where 3D shows them (MU33)
+        let mut n = 0usize;
+        for (id, r) in self.refs_in_3d() {
+            let model = self.doc.model();
+            if let crate::trace::Shown::Lines(lines) = self.plan.ref_cache.get(model, id, &r) {
+                for l in lines.iter() {
+                    for w in l.windows(2) {
+                        if n < 20_000 {
+                            let a = crate::handles::ref_world(model, &r, r.place(w[0]));
+                            let b = crate::handles::ref_world(model, &r, r.place(w[1]));
+                            snapper.add_segment(a, b, crate::snaps::Source::Underlay, Some(id));
+                            n += 1;
+                        }
+                    }
+                }
+            }
+        }
+        // (not for the snaps as before B-S, which never follow)
+        if !crate::snaps::classic_snaps() {
+            snapper.remember_scene(&self.scene, self.doc.model().revision());
+        }
+        snapper
+    }
+
+    /// For the tests: the 3D snaps in use, and the same gathered afresh
+    /// from the scene shown, the same elements left out.
+    #[cfg(test)]
+    pub(crate) fn snaps_3d_and_fresh(&mut self) -> Option<(Snapper, Snapper)> {
+        let (_, ex, now) = self.snaps_3d.clone()?;
+        // as gathered, with the elements changed in the model since as
+        // the scene shows them now (see planview::snaps_and_fresh)
+        let (model, confirmed) = (self.doc.model(), self.doc.confirmed());
+        let following =
+            !crate::snaps::classic_snaps() && now.gathered_at() == Some(confirmed.revision());
+        let moved = |id| following && crate::snaps::moved_in_model(confirmed, model, id);
+        let first = SNAP_SCENE_3D.with(|d| d.borrow().clone());
+        let mixed: Vec<SceneItem> = first
+            .iter()
+            .filter(|i| !moved(i.id))
+            .chain(self.scene.iter().filter(|i| moved(i.id)))
+            .cloned()
+            .collect();
+        let shown = std::mem::replace(&mut self.scene, mixed);
+        let n = SNAP_BUILDS_3D.with(|n| n.get());
+        let mut fresh = self.build_snaps_3d();
+        SNAP_BUILDS_3D.with(|c| c.set(n));
+        self.scene = shown;
+        fresh.hide(&ex);
+        Some((now, fresh))
     }
 
     fn set_workplane(&mut self, plane: Workplane, name: String) {

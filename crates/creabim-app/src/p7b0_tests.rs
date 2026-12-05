@@ -1297,7 +1297,7 @@ mod equivalenza {
     /// The model the plan is drawn from now: the document's model, which
     /// is the preview while a command shows one (B-1), or (classic
     /// preview) the project with the preview written in it.
-    fn model_shown(b: &Bench) -> creabim_core::Model {
+    pub(super) fn model_shown(b: &Bench) -> creabim_core::Model {
         b.app.doc.model().clone()
     }
 
@@ -1343,7 +1343,7 @@ mod equivalenza {
     }
 
     #[derive(Clone, Copy, Debug)]
-    enum Scene {
+    pub(super) enum Scene {
         /// A wall of the starter house: the walls joined to it follow.
         HouseWall,
         /// A wall of the house of layered walls.
@@ -1354,7 +1354,7 @@ mod equivalenza {
         Line,
     }
 
-    fn scene(s: Scene) -> (Bench, Vec<ElementId>) {
+    pub(super) fn scene(s: Scene) -> (Bench, Vec<ElementId>) {
         use crate::app::diagui::BimSet;
         CHECK_ONLY.with(|c| c.set(true));
         match s {
@@ -1384,7 +1384,13 @@ mod equivalenza {
 
     /// The command started on `ids` and its points but the last clicked,
     /// each frame checked; then the pointer brought to `at`.
-    fn up_to_last(b: &mut Bench, ids: &[ElementId], c: Command, stages: usize, at: egui::Pos2) {
+    pub(super) fn up_to_last(
+        b: &mut Bench,
+        ids: &[ElementId],
+        c: Command,
+        stages: usize,
+        at: egui::Pos2,
+    ) {
         b.select(ids);
         let ctx = b.ctx.clone();
         b.app.run_command(&ctx, c, None);
@@ -1446,7 +1452,7 @@ mod equivalenza {
     /// Mirror refuses the whole mixed group of the starter house today
     /// ("references missing element"), though Move, Rotate and Scale take
     /// it: noted in docs/difetti-prioritari.md (OS-1), not changed here.
-    fn refused(s: Scene, c: Command) -> bool {
+    pub(super) fn refused(s: Scene, c: Command) -> bool {
         matches!(s, Scene::HouseMixed) && c == Command::Mirror
     }
 
@@ -1791,3 +1797,7 @@ mod b1 {
         assert_eq!(now.2, was.2, "Esc: the history as it was");
     }
 }
+
+/// P-7 fase B-S: snaps kept and snaps that move, DF-4.
+#[path = "p7bs_tests.rs"]
+mod bs;

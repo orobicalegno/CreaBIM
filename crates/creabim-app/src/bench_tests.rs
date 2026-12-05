@@ -491,16 +491,28 @@ thread_local! {
 
 /// A frame of `b` as [`Bench::hover`], with, when [`WITH_3D`] is set, the
 /// 3D view's snaps gathered as the app does for a 3D view beside the
-/// plan, their time added to the frame's.
+/// plan, their time added to the frame's. The scene shown is brought up
+/// to date first, as the app's worker does, and not timed (P-7 B-S: the
+/// snaps follow the scene shown; before, the bench kept the first one);
+/// what is left out is what the app leaves out during a command.
 fn hover_with_3d(b: &mut Bench, p: egui::Pos2) -> Cost {
     let mut c = b.hover(p);
     if WITH_3D.with(|w| w.get()) {
+        b.app.scene = (*creabim_geom::shared_scene(b.app.doc.model())).clone();
+        b.app.geometry_gen += 1;
         let exclude = b
             .app
-            .selection
-            .active
-            .map(|id| crate::planview::joined_with(&b.app.doc, id))
-            .unwrap_or_default();
+            .plan
+            .modal
+            .as_ref()
+            .and_then(|m| m.snap_exclude(&b.app.doc))
+            .unwrap_or_else(|| {
+                b.app
+                    .selection
+                    .active
+                    .map(|id| crate::planview::joined_with(&b.app.doc, id))
+                    .unwrap_or_default()
+            });
         let t = Instant::now();
         b.app.refresh_snaps_3d(&exclude);
         c.ui += t.elapsed().as_secs_f64() * 1000.0;
@@ -1160,6 +1172,62 @@ fn bench_p7_b1_before_after() {
         let mut b = Bench::new(creabim_core::starter::starter_house());
         let ids = add_lines(&mut b.app, 10000);
         bench_move("Sposta 1 linea su 10.000", b, &ids[..1], true);
+    }
+    crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(None));
+}
+
+/// P-7 B-S: before and after, in the same conditions (run once on the
+/// code before B-S, once after): 1 wall and 1 line in BIM 8, Mirror and
+/// Offset, with and without the 3D view's snaps, OSNAP on; then 1 line
+/// among 10,000.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_p7_bs() {
+    b0_scenarios(true, &[8], &[false, true]);
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    let ids = add_lines(&mut b.app, 10000);
+    bench_move("Sposta 1 linea su 10.000", b, &ids[..1], true);
+}
+
+/// P-7 B-S, before and after in the same program, taking turns (the
+/// machine's speed changes from one run to the next more than B-S
+/// does): the snaps as before (see `snaps::TEST_CLASSIC_SNAPS`) and as
+/// now, twice each.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_p7_bs_turns() {
+    for round in 1..=2 {
+        for classic in [true, false] {
+            crate::snaps::TEST_CLASSIC_SNAPS.with(|c| c.set(classic));
+            println!(
+                "== giro {round}, snap {}",
+                if classic { "come prima di B-S" } else { "B-S" }
+            );
+            bench_p7_bs();
+        }
+    }
+    crate::snaps::TEST_CLASSIC_SNAPS.with(|c| c.set(false));
+}
+
+/// The difference of B-1 on 1 line among 10,000 (112 ms with the classic
+/// preview, 123 ms with B-1's, measured once each), measured again:
+/// three rounds, the two previews taking turns, in the same build.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_p7_b1_line_among_10000_again() {
+    for round in 1..=3 {
+        for classic in [true, false] {
+            crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(classic)));
+            let mut b = Bench::new(creabim_core::starter::starter_house());
+            let ids = add_lines(&mut b.app, 10000);
+            let what = if classic { "classica" } else { "B-1" };
+            bench_move(
+                &format!("Sposta 1 linea su 10.000, giro {round}, anteprima {what}"),
+                b,
+                &ids[..1],
+                true,
+            );
+        }
     }
     crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(None));
 }
