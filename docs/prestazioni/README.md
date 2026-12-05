@@ -16,9 +16,10 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 | [p3-w-risultati.md](p3-w-risultati.md) | P-3 (mouse fermo), W-1, W-2, W-3 (colonna di sinistra e pannelli web): cause, correzioni, prima e dopo, test e guasti intenzionali |
 | [menu-regressione-analisi.md](menu-regressione-analisi.md) | Menu più lenti (3/12/2026): ciclo di misura e ridimensionamento nei rapporti dell'utente, prove isolate, confronto tra versioni da fare su Windows, verifiche antiregressione proposte, correzione proposta |
 | [p7-piano.md](p7-piano.md) | Piano di P-7, aggiornato il 5/12: fase A (A1, A2 fatte), fase B da approvare: anteprima separata dalla modifica del modello, comune a CAD e BIM, 2D e 3D; snap senza riferimenti obsoleti; fasi B-0…B-5, test, rischi, decisioni |
+| [p7-b0-risultati.md](p7-b0-risultati.md) | P-7 fase B-0 (5/12): DF-2 corretto, diagnosi di DF-1 nel banco, rapporto di diagnostica formato 6, test di riferimento, DF-3 e DF-4 trovati |
 | [p7a-risultati.md](p7a-risultati.md) | P-7 fase A, interventi A1 (contorni dei controsoffitti) e A2 (pacchetto stili Standard): costo confermato, prima e dopo su tutti i banchi, test |
 | [p5-risultati.md](p5-risultati.md) | P-5, OSNAP spento (conclusa): elaborazioni degli snap rimaste e misurate, snap 3D non raccolti, test, prima e dopo, collaudo dell'utente del 5/12 |
-| [../difetti-prioritari.md](../difetti-prioritari.md) | Difetti funzionali prioritari: DF-1, a volte due clic per acquisire un punto Snap nei progetti complessi; DF-2, il salvataggio automatico salva la posizione provvisoria durante un comando |
+| [../difetti-prioritari.md](../difetti-prioritari.md) | Difetti funzionali prioritari: DF-1, a volte due clic per acquisire un punto Snap (diagnosi B-0); DF-2, salvataggio automatico durante un comando (corretto); DF-3, salvataggio manuale durante un comando; DF-4, Snap obsoleto dei muri che seguono |
 | [d1-p2-p4-risultati.md](d1-p2-p4-risultati.md) | Correzione della diagnostica, P-2 e P-4: prima e dopo; analisi di menu, barre e colonna di sinistra, con proposte |
 | [p0-p1-risultati.md](p0-p1-risultati.md) | Risultati di P-0 e P-1: prima e dopo, sezione per sezione, memoria e costi dell'indice, cause nuove |
 | [diagnostica-formati.md](diagnostica-formati.md) | Formati 1, 2 e 3 dei rapporti: cosa è cambiato e come confrontarli |

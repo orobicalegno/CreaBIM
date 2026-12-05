@@ -521,3 +521,419 @@ mod df1_clicks {
         }
     }
 }
+
+/// B-0: today's behaviour of the commands, fixed by tests before P-7
+/// phase B touches the way they show what they would do (R1-R3, S4, D2).
+/// They go through the whole app in the bench, as the user does, so that
+/// they hold whatever B-1 changes underneath.
+mod riferimenti {
+    use super::*;
+    use crate::commands::Command;
+
+    fn elements(b: &Bench) -> Vec<Element> {
+        b.app.doc.model().iter().cloned().collect()
+    }
+
+    /// The points clicked, one per stage, near the wall.
+    const POINTS: [egui::Pos2; 4] = [
+        egui::Pos2::new(600.0, 500.0),
+        egui::Pos2::new(660.0, 520.0),
+        egui::Pos2::new(630.0, 580.0),
+        egui::Pos2::new(700.0, 560.0),
+    ];
+
+    fn start(b: &mut Bench, wall: ElementId, c: Command) {
+        b.select(&[wall]);
+        let ctx = b.ctx.clone();
+        // armed from the command, it starts as the pointer enters the plan
+        b.app.run_command(&ctx, c, None);
+        b.hover(egui::Pos2::new(540.0, 450.0));
+    }
+
+    /// A click at `p`, the hand coming from a little way off.
+    fn stage_click(b: &mut Bench, p: egui::Pos2) {
+        b.hover(p + egui::vec2(-5.0, 3.0));
+        b.click(p);
+    }
+
+    /// How many clicks the command takes to finish on the wall.
+    fn clicks_to_finish(c: Command) -> usize {
+        let (mut b, wall) = house_and_wall();
+        start(&mut b, wall, c);
+        for (n, p) in POINTS.iter().enumerate() {
+            stage_click(&mut b, *p);
+            if b.app.plan.modal.is_none() {
+                return n + 1;
+            }
+        }
+        panic!("{c:?} not finished after {} clicks", POINTS.len());
+    }
+
+    /// R1: Esc in every stage of every command leaves the project as it
+    /// was, with the same undo list and nothing left of the command.
+    #[test]
+    fn esc_in_every_stage_leaves_the_project_as_it_was() {
+        for c in [
+            Command::Move,
+            Command::Rotate,
+            Command::Scale,
+            Command::Mirror,
+            Command::Offset,
+        ] {
+            let n = clicks_to_finish(c);
+            for k in 0..n {
+                let (mut b, wall) = house_and_wall();
+                let before = elements(&b);
+                let steps = b.app.doc.undo_steps().len();
+                start(&mut b, wall, c);
+                for p in &POINTS[..k] {
+                    stage_click(&mut b, *p);
+                }
+                // the pointer moved on: the command shows what it would do
+                b.hover(POINTS[k] + egui::vec2(10.0, 7.0));
+                esc_until_over(&mut b);
+                assert!(b.app.plan.modal.is_none(), "{c:?}, stage {k}: Esc ends it");
+                assert!(
+                    elements(&b) == before,
+                    "{c:?}, stage {k}: the project is as it was"
+                );
+                assert_eq!(
+                    b.app.doc.undo_steps().len(),
+                    steps,
+                    "{c:?}, stage {k}: no step left"
+                );
+                assert!(
+                    !b.app.unconfirmed(),
+                    "{c:?}, stage {k}: nothing unconfirmed"
+                );
+            }
+        }
+    }
+
+    /// R2: a command confirmed is one undo step; Undo takes the project
+    /// back exactly, Redo forward exactly; two commands in a row are two
+    /// steps.
+    #[test]
+    fn each_confirmed_command_is_one_step_undone_and_redone_exactly() {
+        for c in [
+            Command::Move,
+            Command::Rotate,
+            Command::Scale,
+            Command::Mirror,
+            Command::Offset,
+        ] {
+            let n = clicks_to_finish(c);
+            let (mut b, wall) = house_and_wall();
+            let before = elements(&b);
+            let steps = b.app.doc.undo_steps().len();
+            let ctx = b.ctx.clone();
+            start(&mut b, wall, c);
+            for p in &POINTS[..n] {
+                stage_click(&mut b, *p);
+            }
+            let once = elements(&b);
+            assert!(
+                once != before,
+                "{c:?} changed something ({n} clicks; {:?})",
+                b.app.plan.status
+            );
+            assert_eq!(b.app.doc.undo_steps().len(), steps + 1, "{c:?}: one step");
+            // the same again, on what is selected now
+            let wall_now = b.app.selection.all().first().copied().unwrap_or(wall);
+            start(&mut b, wall_now, c);
+            for p in &POINTS[..n] {
+                stage_click(&mut b, *p);
+            }
+            let twice = elements(&b);
+            assert_eq!(b.app.doc.undo_steps().len(), steps + 2, "{c:?}: two steps");
+            b.app.run_command(&ctx, Command::Undo, None);
+            assert!(
+                elements(&b) == once,
+                "{c:?}: Undo takes back the second only"
+            );
+            b.app.run_command(&ctx, Command::Undo, None);
+            assert!(elements(&b) == before, "{c:?}: and then the first");
+            b.app.run_command(&ctx, Command::Redo, None);
+            assert!(elements(&b) == once, "{c:?}: Redo puts back the first");
+            b.app.run_command(&ctx, Command::Redo, None);
+            assert!(elements(&b) == twice, "{c:?}: and the second");
+        }
+    }
+
+    /// R3 and D2: during Move the readout says how far the pointer takes
+    /// the selection, the same figure as the move shown; a length typed
+    /// goes exactly that far along the pointer's way, and Enter places it.
+    #[test]
+    fn move_reads_out_the_distance_and_a_typed_length_goes_exactly_that_far() {
+        let (mut b, wall) = house_and_wall();
+        let a0 = match &b.app.doc.model().get(wall).unwrap().kind {
+            ElementKind::Wall(w) => w.start,
+            _ => unreachable!(),
+        };
+        start(&mut b, wall, Command::Move);
+        b.click(POINTS[0]);
+        b.hover(POINTS[0] + egui::vec2(40.0, 0.0));
+        let m = b.app.plan.modal.as_ref().unwrap();
+        let d = m.delta();
+        assert!(d.length() > 0.0);
+        let status = b.app.plan.status.clone().unwrap_or_default();
+        assert!(
+            status.contains(&crate::units::len(d.length())),
+            "the readout {status:?} says {}",
+            crate::units::len(d.length())
+        );
+        let way = d.truncate().normalize();
+        b.frame(vec![egui::Event::Text("2m".into())]);
+        b.frame(vec![key(egui::Key::Enter)]);
+        b.frame(vec![]);
+        assert!(b.app.plan.modal.is_none(), "Enter places it");
+        let a1 = match &b.app.doc.model().get(wall).unwrap().kind {
+            ElementKind::Wall(w) => w.start,
+            _ => unreachable!(),
+        };
+        assert!(
+            ((a1 - a0) - way * 2.0).length() < 1e-9,
+            "moved {:?}, wanted 2 m along {way:?}",
+            a1 - a0
+        );
+    }
+
+    /// R3: Ctrl during Move leaves a copy at each click (the wall with
+    /// what it hosts), one undo step each.
+    #[test]
+    fn ctrl_during_move_leaves_a_copy_at_each_click() {
+        let (mut b, wall) = house_and_wall();
+        let n0 = b.app.doc.model().iter().count();
+        let steps = b.app.doc.undo_steps().len();
+        start(&mut b, wall, Command::Move);
+        b.click(POINTS[0]);
+        let ctrl = egui::Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        b.frame_with(vec![egui::Event::PointerMoved(POINTS[1])], ctrl);
+        b.frame_with(vec![], ctrl);
+        b.click(POINTS[1]);
+        b.click(POINTS[2]);
+        b.frame_with(vec![], egui::Modifiers::NONE);
+        esc_until_over(&mut b);
+        let n1 = b.app.doc.model().iter().count();
+        // the wall copied with what it hosts, twice: one step per click
+        let added = n1 - n0;
+        assert!(
+            added >= 2 && added % 2 == 0,
+            "copies left: {added} elements"
+        );
+        assert_eq!(
+            b.app.doc.undo_steps().len() - steps,
+            2,
+            "one step per click"
+        );
+    }
+
+    /// S4: F3 (OSNAP off and on again) in the middle of Move: on, the
+    /// pointer near a wall's end shows a marker; off, none; on again, the
+    /// same marker as before.
+    #[test]
+    fn f3_during_move_turns_the_snaps_off_and_on() {
+        let (mut b, wall) = house_and_wall();
+        let end = match &b.app.doc.model().get(wall).unwrap().kind {
+            ElementKind::Wall(w) => w.start,
+            _ => unreachable!(),
+        };
+        let near = b.on_screen(end) + egui::vec2(3.0, 2.0);
+        assert!(b.app.plan.snap.on, "OSNAP starts on");
+        start(&mut b, wall, Command::Move);
+        let ctx = b.ctx.clone();
+        let settle = |b: &mut Bench| {
+            b.hover(near + egui::vec2(-20.0, 0.0));
+            b.hover(near + egui::vec2(-0.5, 0.0));
+            b.hover(near);
+            crate::snaps::last_mark().map(|m| b.in_model(m))
+        };
+        let shown = settle(&mut b);
+        let at = shown.expect("OSNAP on: a marker near the wall's end");
+        assert!(
+            at.distance(end) < 0.5,
+            "the marker {at:?} is by the end {end:?}"
+        );
+        b.app.run_action(&ctx, "snap.on");
+        assert!(!b.app.plan.snap.on);
+        let off = settle(&mut b);
+        assert!(off.is_none(), "OSNAP off: no marker ({off:?})");
+        b.app.run_action(&ctx, "snap.on");
+        assert!(b.app.plan.snap.on);
+        let back = settle(&mut b);
+        assert!(
+            back.is_some_and(|p| p.distance(at) < 1e-6),
+            "OSNAP on again: the same marker ({back:?}, before {at:?})"
+        );
+        esc_until_over(&mut b);
+    }
+}
+
+/// D6, exploration (printed): during Move of a wall, the walls joined to
+/// it follow. Near the end of a following wall where it is now, and where
+/// it was before the move: is there a snap marker, and where?
+#[test]
+#[ignore = "exploration for D6: run with --ignored --nocapture"]
+fn esplora_snap_dei_muri_che_seguono() {
+    use crate::commands::Command;
+    let wall_of = |b: &Bench, id: ElementId| match &b.app.doc.model().get(id).unwrap().kind {
+        ElementKind::Wall(w) => (w.start, w.end),
+        _ => unreachable!(),
+    };
+    let (mut b, wall) = house_and_wall();
+    let (a0, e0) = wall_of(&b, wall);
+    // a wall joined at one of its ends, and which of its ends
+    let (other, at_start, joint) = b
+        .app
+        .doc
+        .model()
+        .iter()
+        .filter(|e| e.id != wall)
+        .find_map(|e| match &e.kind {
+            ElementKind::Wall(w) => [a0, e0].into_iter().find_map(|p| {
+                if w.start.distance(p) < 1e-6 {
+                    Some((e.id, true, p))
+                } else if w.end.distance(p) < 1e-6 {
+                    Some((e.id, false, p))
+                } else {
+                    None
+                }
+            }),
+            _ => None,
+        })
+        .expect("a wall joined at an end");
+    let ctx = b.ctx.clone();
+    b.select(&[wall]);
+    b.app.run_command(&ctx, Command::Move, None);
+    let base = b.on_screen(joint) + egui::vec2(40.0, 40.0);
+    b.hover(base + egui::vec2(-10.0, 0.0));
+    b.click(base);
+    // the wall moved across its own length's direction, by 60 points
+    let way = (e0 - a0).perp().normalize();
+    let target = base + egui::vec2(way.x as f32, -way.y as f32) * 60.0;
+    b.hover(target + egui::vec2(-3.0, 0.0));
+    b.hover(target);
+    let (s1, t1) = wall_of(&b, other);
+    let walls: Vec<_> = b
+        .app
+        .doc
+        .model()
+        .iter()
+        .filter_map(|e| match &e.kind {
+            ElementKind::Wall(w) => Some((w.start, w.end, w.thickness)),
+            _ => None,
+        })
+        .collect();
+    eprintln!("D6 muri: {walls:?}");
+    let now = if at_start { s1 } else { t1 };
+    eprintln!(
+        "D6 muro che segue: estremo prima {joint:?}, adesso {now:?} (spostato di {:.3} m)",
+        now.distance(joint)
+    );
+    for (name, p) in [("posizione attuale", now), ("posizione iniziale", joint)] {
+        let at = b.on_screen(p) + egui::vec2(3.0, 2.0);
+        b.hover(at + egui::vec2(-12.0, 0.0));
+        b.hover(at);
+        let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        crate::diag::set_enabled(true);
+        b.hover(at);
+        let kind = crate::diag::recent(1e9)
+            .last()
+            .and_then(|f| f.snap_shown)
+            .map(|s| s.1);
+        crate::diag::set_enabled(false);
+        let mark = crate::snaps::last_mark().map(|m| b.in_model(m));
+        eprintln!(
+            "D6 cursore vicino alla {name}: tipo {kind:?}, marcatore {}",
+            mark.map_or("nessuno".into(), |m| format!(
+                "a {m:?}, a {:.3} m dalla posizione attuale e {:.3} m da quella iniziale",
+                m.distance(now),
+                m.distance(joint)
+            ))
+        );
+    }
+    // the same move placed: the command over, near the same two places
+    b.click(target);
+    assert!(b.app.plan.modal.is_none(), "placed");
+    // another Move, of a wall far away, to see the snaps of the plan now
+    let far = b
+        .app
+        .doc
+        .model()
+        .iter()
+        .filter(|e| matches!(e.kind, ElementKind::Wall(_)) && e.id != wall && e.id != other)
+        .last()
+        .unwrap()
+        .id;
+    b.select(&[far]);
+    b.app.run_command(&ctx, Command::Move, None);
+    for (name, p) in [("posizione attuale", now), ("posizione iniziale", joint)] {
+        let at = b.on_screen(p) + egui::vec2(3.0, 2.0);
+        b.hover(at + egui::vec2(-12.0, 0.0));
+        let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        crate::diag::set_enabled(true);
+        b.hover(at);
+        let kind = crate::diag::recent(1e9)
+            .last()
+            .and_then(|f| f.snap_shown)
+            .map(|s| s.1);
+        crate::diag::set_enabled(false);
+        let mark = crate::snaps::last_mark().map(|m| b.in_model(m));
+        eprintln!(
+            "D6 comando finito, nuovo Sposta di un altro muro, cursore vicino alla {name}: tipo {kind:?}, marcatore {mark:?}"
+        );
+    }
+}
+
+/// DF-3, probe (printed; today's behaviour, wrong): Save during Move
+/// writes the wall where the preview shows it, and marks the project
+/// saved; the recovery copy at exit writes it there too.
+#[test]
+#[ignore = "probe of DF-3: run with --ignored --nocapture"]
+fn sonda_df3_salva_durante_sposta() {
+    let (mut b, wall) = house_and_wall();
+    let dir = scratch("df3");
+    b.app.path = dir.join("p.creabim").display().to_string();
+    b.app.save_file().unwrap();
+    let original = b.app.doc.model().get(wall).cloned().unwrap();
+    moving(&mut b, wall);
+    let shown = b.app.doc.model().get(wall).cloned().unwrap();
+    assert!(shown != original, "the preview moved the wall");
+    let saved = b.app.save_file();
+    let file = wall_in(&dir.join("p.creabim"), wall).unwrap();
+    eprintln!(
+        "DF3 salva durante Sposta: esito {saved:?}; nel file il muro è {}; progetto segnato da salvare: {}",
+        if file == shown {
+            "nella posizione provvisoria"
+        } else if file == original {
+            "nella posizione originale"
+        } else {
+            "altrove"
+        },
+        b.app.unsaved()
+    );
+    esc_until_over(&mut b);
+    eprintln!(
+        "DF3 dopo Esc: muro nel progetto = originale {}; progetto segnato da salvare: {}",
+        b.app.doc.model().get(wall) == Some(&original),
+        b.app.unsaved()
+    );
+    // the recovery copy at exit, while a Move shows its preview
+    moving(&mut b, wall);
+    b.app.recovery_copy();
+    let rec = wall_in(&dir.join("p.recovered.creabim"), wall);
+    eprintln!(
+        "DF3 copia di recupero durante Sposta: {}",
+        match rec {
+            None => "non scritta".to_string(),
+            Some(w) if w == original => "muro nella posizione originale".into(),
+            Some(_) => "muro in una posizione non confermata".into(),
+        }
+    );
+    esc_until_over(&mut b);
+    let _ = std::fs::remove_dir_all(&dir);
+}

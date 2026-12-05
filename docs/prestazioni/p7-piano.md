@@ -5,8 +5,9 @@ Stato:
   ([p7a-risultati.md](p7a-risultati.md)); A3 e A4 non fatte;
 - **fase B**: piano aggiornato il 5 dicembre 2026, **impostazione
   approvata dall'utente** il 5 dicembre, con le decisioni D1-D8
-  (sezione 8.1). Autorizzati finora solo B-0 e la correzione di DF-2.
-  B-1 e le fasi successive aspettano un'autorizzazione esplicita.
+  (sezione 8.1). B-0 e la correzione di DF-2 fatti il 5 dicembre
+  ([p7-b0-risultati.md](p7-b0-risultati.md)). B-1 e le fasi successive
+  aspettano un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
