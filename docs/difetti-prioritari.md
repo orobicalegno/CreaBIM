@@ -15,10 +15,10 @@ correzione avrà un test che fallisce senza di essa.
 
 | Codice | Difetto | Stato |
 |---|---|---|
-| DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco, non ancora sul PC dell'utente; correzione proposta, **non autorizzata** |
+| DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco; primo rapporto di formato 6 dal PC dell'utente senza episodi; correzione **autorizzata** il 5/12 |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
-| DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | aperto, trovato il 5/12; correzione proposta, **non autorizzata** |
-| DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | aperto, trovato il 5/12 nel banco; correzione prevista in P-7 fase B-S (D6), **non autorizzata** |
+| DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | aperto, trovato il 5/12; correzione **autorizzata** il 5/12 |
+| DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | aperto, trovato il 5/12 nel banco; correzione nella fase B-S di P-7 (D6), confermato dall'utente il 5/12 |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -143,7 +143,44 @@ egui ha contato un clic e se il comando l'ha preso, con il conteggio dei
 rapporto dal PC dell'utente, nel progetto complesso, dirà quale caso
 succede davvero.
 
-**Correzione proposta (non applicata, da autorizzare)**
+**Primo rapporto di formato 6 dal PC dell'utente (5/12, 13:11)**
+[rapporti-utente/20261205-131112-43c1aef-formato6-df1-schermo-2560.txt](prestazioni/rapporti-utente/20261205-131112-43c1aef-formato6-df1-schermo-2560.txt).
+- Eseguibile 43c1aef: è l'unione che la CI compila di 1b16a8a (fine di
+  B-0) nella base 31de310, cioè l'anteprima di B-0.
+- **Schermo diverso dai rapporti precedenti:** 2560 × 1600 a 165 Hz,
+  scala 1,5 (prima: 3840 × 2160 a 60 Hz, scala 1,5).
+- Progetto: 10.018 dettagli (linee) e il resto della casa; Sposta di
+  10.188 elementi, OSNAP acceso. Durante lo spostamento: mediana 134 ms
+  tra fotogrammi (8,2 fotogrammi al secondo), massimo 192 ms.
+- **Clic:** due Sposta completi, ciascuno con punto base e punto di
+  arrivo. Tutti e quattro presi al primo clic; nessun "secondo clic
+  necessario".
+  - Pressione → rilascio: 51, 54, 65 e 103 ms; movimento della mano tra
+    pressione e rilascio: 0 punti in tre clic, 0,7 punti nell'ultimo.
+    Sono clic "puliti": lontani dai due limiti di egui (6 punti,
+    0,8 s) che nel banco fanno perdere il clic.
+  - Punti base: marcatore Endpoint a 6,8 e 10,2 punti dal cursore,
+    presi (stato del comando cambiato).
+  - Il primo rilascio del rapporto (0 s, in alto sullo schermo, comando
+    in attesa) è la fine di un clic cominciato prima della
+    registrazione: non è un clic perso.
+- **Che cosa dice:** in questa sessione le condizioni che nel banco
+  fanno perdere il clic non si sono presentate, e nessun clic è andato
+  perso. Non dice quale fosse la causa degli episodi segnalati né che
+  DF-1 sia risolto: l'episodio non si è ripresentato durante la
+  registrazione, e lo schermo era un altro.
+- Il rapporto non contiene il punto acquisito in coordinate del
+  modello: la coincidenza tra marcatore e punto preso si verifica nel
+  banco, non da qui.
+
+**Decisione dell'utente (5/12):** autorizzata la correzione
+"acquisizione dei punti alla pressione del mouse", nel rispetto delle
+condizioni già indicate (punto Snap mostrato = punto acquisito, test che
+falliscono prima e passano dopo, nessuna regressione su selezione,
+trascinamenti, doppio clic, clic destro). DF-1 resta aperto finché il
+collaudo sul PC dell'utente non lo conferma.
+
+**Correzione (proposta, poi autorizzata il 5/12)**
 - Tutti i comandi che prendono un punto (Sposta, Ruota, Scala,
   Specchia, Offset, maniglie, comandi nella vista 3D, prospetti e
   assonometrie, schizzi) lo prendono **alla pressione**, nel punto e con
