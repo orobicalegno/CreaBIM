@@ -130,3 +130,16 @@ classica" rimette il comportamento di prima durante la sessione.
 - Salva durante un comando: rifiutato con il messaggio (DF-3).
 - Se qualcosa non va: accendere "Anteprima classica" nel pannello di
   diagnostica, ripetere, e dire se la differenza sparisce.
+
+## 7. Esito del collaudo (5 dicembre 2026)
+
+L'utente: "Collaudo B-1 sul mio PC completato con esito positivo. Tutte
+le dieci verifiche sono state superate senza problemi riscontrati."
+
+L'anteprima permanente `volumen-anteprima-20261205-1519-e41ce8e`
+(commit e41ce8e) è il **punto di riferimento verificato dall'utente**
+per i confronti delle fasi successive: va conservata.
+
+Resta da ricontrollare, senza aprire un nuovo fronte di ottimizzazione,
+lo scostamento di "Sposta 1 linea su 10.000" (112 → 123 ms): lo fa la
+fase B-S.

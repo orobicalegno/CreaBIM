@@ -8,8 +8,11 @@ Stato:
   (sezione 8.1). B-0 e la correzione di DF-2 fatti il 5 dicembre
   ([p7-b0-risultati.md](p7-b0-risultati.md)); B-0 completato e B-1
   fatta il 5 dicembre, su autorizzazione dell'utente
-  ([p7-b1-risultati.md](p7-b1-risultati.md)), da collaudare. Le fasi
-  successive (B-S, con DF-4) aspettano un'autorizzazione esplicita.
+  ([p7-b1-risultati.md](p7-b1-risultati.md)), **collaudata con esito
+  positivo sul PC dell'utente** (dieci verifiche superate; anteprima di
+  riferimento `volumen-anteprima-20261205-1519-e41ce8e`). B-S (con DF-4)
+  autorizzata il 5 dicembre; le fasi successive (B-2…) aspettano
+  un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
