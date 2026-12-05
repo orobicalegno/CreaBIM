@@ -15,7 +15,7 @@ correzione avrà un test che fallisce senza di essa.
 
 | Codice | Difetto | Stato |
 |---|---|---|
-| DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto, causa non dimostrata |
+| DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco, non ancora sul PC dell'utente; correzione proposta, **non autorizzata** |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
@@ -81,6 +81,84 @@ due direzioni possibili, prestazioni o sincronizzazione degli eventi.
    Per ogni caso il banco verifica che il punto acquisito sia quello
    mostrato.
 3. Con i dati, scegliere la correzione.
+
+**Diagnosi B-0 (5 dicembre 2026)**
+
+*Strumenti.* Due prove nel banco senza interfaccia, con fotogrammi di
+durata simulata (17, 200, 500 e 1000 ms), sette modi di cliccare
+(pressione e rilascio in fotogrammi diversi o nello stesso; mano che
+trema di 2-3, 5 e 8 punti; mouse ancora in arrivo; pressione tenuta per
+3 fotogrammi), casa d'esempio e casa + 10.000 linee. Per ogni clic: se
+il comando l'ha preso e la distanza tra il punto preso e il marcatore
+Snap disegnato prima del clic. Risultati completi:
+[prove/20261205-df1-clic-e-punto-snap.txt](prestazioni/prove/20261205-df1-clic-e-punto-snap.txt).
+Test: `df1_clicks::esplora_clic_a_fotogrammi_lenti`,
+`df1_clicks::esplora_punto_snap_preso` (ignorati, si lanciano a mano).
+
+*Che cosa è dimostrato nel banco*
+- **Due strade diverse per il clic.**
+  - Muri, linee e gli altri strumenti di disegno, in pianta e in sezione,
+    prendono il punto **alla pressione** del tasto (come AutoCAD).
+  - Sposta, Ruota, Scala, Specchia, Offset, le maniglie, tutti i comandi
+    nella vista 3D, gli strumenti nei prospetti e nelle assonometrie e
+    gli schizzi prendono il punto **al rilascio**, e solo se egui conta un
+    clic.
+- **Alla pressione: nessun clic perso** in tutti i 56 casi, e il punto
+  preso coincide con il marcatore Snap (scarto 0,000001 m, cioè
+  l'arrotondamento dello schermo).
+- **Al rilascio: il clic si perde in due casi**, con il progetto piccolo
+  come con quello grande:
+  - **la mano si sposta più di 6 punti** tra pressione e rilascio (egui
+    lo considera un trascinamento);
+  - **tra pressione e rilascio passano più di 0,8 s di "tempo dei
+    fotogrammi"**. egui data ogni evento con l'inizio del fotogramma che
+    lo legge: con fotogrammi lenti un clic normale sembra lungo. Nel
+    banco: pressione e rilascio in due fotogrammi da 1 s, o pressione
+    tenuta per tre fotogrammi da 500 ms.
+- **Al rilascio, con la mano che si muove di 5 punti** (clic ancora
+  contato), il punto preso è dove si rilascia, non il marcatore Snap
+  mostrato: 0,17-0,19 m di scarto nel campione. Senza movimento lo
+  scarto è zero.
+
+*Che cosa non è dimostrato*
+- Quale dei due casi succede sul PC dell'utente. Nei quattro rapporti
+  del collaudo di P-5 nessun fotogramma supera 0,8 s (il più lungo
+  506 ms, durante Sposta), quindi il secondo caso chiederebbe una
+  pressione tenuta per più fotogrammi lenti; il primo (mano che si
+  muove) non dipende dalla velocità, ma fotogrammi lenti rendono più
+  probabile cliccare mentre la mano è ancora in movimento. I rapporti
+  di formato 5 non registrano i clic: non si può dire di più.
+- H3 (doppio clic) e H4 (clic durante il cambio di fase): non esaminate
+  in questa fase; nessun indizio a favore nel banco.
+- Il banco non usa una finestra vera né il mouse vero: gli eventi sono
+  simulati.
+
+*Registrazione dei clic nella diagnostica (formato 6).* Il rapporto
+registra ora ogni pressione e ogni rilascio, il punto Snap mostrato, se
+egui ha contato un clic e se il comando l'ha preso, con il conteggio dei
+"secondi clic necessari"
+([diagnostica-formati.md](prestazioni/diagnostica-formati.md)). Un
+rapporto dal PC dell'utente, nel progetto complesso, dirà quale caso
+succede davvero.
+
+**Correzione proposta (non applicata, da autorizzare)**
+- Tutti i comandi che prendono un punto (Sposta, Ruota, Scala,
+  Specchia, Offset, maniglie, comandi nella vista 3D, prospetti e
+  assonometrie, schizzi) lo prendono **alla pressione**, nel punto e con
+  lo Snap della pressione, come già fanno gli strumenti di disegno in
+  pianta. La selezione con Seleziona resta al clic (premere e trascinare
+  vuol dire finestra di selezione).
+- Il punto preso è quello del marcatore mostrato: nessun ricalcolo al
+  rilascio.
+- Test che falliscono oggi e passeranno dopo: i casi persi del banco
+  (mano che si muove 8 punti; fotogrammi da 1 s; pressione tenuta tre
+  fotogrammi da 500 ms) per Sposta, Ruota, maniglie e un comando 3D,
+  con il punto preso uguale al marcatore.
+- Rischi da controllare: trascinamenti che oggi partono da una pressione
+  durante un comando (`press_on_selected`), doppio clic per finire,
+  clic destro; tutti già coperti o da coprire con test prima.
+- Dove: è il percorso del clic che P-7 fase B-1 rifà; si può fare prima,
+  in un commit a sé, o dentro B-1. Da decidere con l'utente.
 
 **Rapporto con P-7 fase B.** Il requisito "corrispondenza esatta tra il
 punto Snap visualizzato e quello acquisito al clic" è tra quelli di P-7
@@ -160,3 +238,4 @@ contenuto.
 In modo definitivo, P-7 fase B-1 toglierà la modifica provvisoria dal
 documento per tutti i comandi insieme
 ([p7-piano.md](prestazioni/p7-piano.md)).
+
