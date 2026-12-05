@@ -18,7 +18,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco; primo rapporto di formato 6 dal PC dell'utente senza episodi; **correzione applicata** il 5/12 (punto alla pressione), da collaudare |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | **corretto** il 5/12 (autorizzato dall'utente il 5/12), da collaudare |
-| DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | **corretto** il 5/12 nella fase B-S di P-7 (D6, autorizzata dall'utente il 5/12), da collaudare |
+| DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | **corretto** il 5/12 nella fase B-S di P-7 (D6, autorizzata dall'utente il 5/12), **collaudato** con esito positivo sul PC dell'utente il 5/12 |
 | OS-1 | Specchia rifiuta il gruppo misto del piano terra della casa d'esempio ("references missing element"), che Sposta, Ruota e Scala accettano | osservazione registrata il 5/12 (B-0), nessun danno al progetto; non analizzata né corretta |
 | OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta (B-1 deve lasciare il disegno com'è) |
 

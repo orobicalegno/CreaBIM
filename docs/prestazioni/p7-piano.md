@@ -11,9 +11,11 @@ Stato:
   ([p7-b1-risultati.md](p7-b1-risultati.md)), **collaudata con esito
   positivo sul PC dell'utente** (dieci verifiche superate; anteprima di
   riferimento `volumen-anteprima-20261205-1519-e41ce8e`). B-S (con DF-4)
-  autorizzata e fatta il 5 dicembre
-  ([p7-bs-risultati.md](p7-bs-risultati.md)), da collaudare; le fasi
-  successive (B-2…) aspettano un'autorizzazione esplicita.
+  fatta il 5 dicembre ([p7-bs-risultati.md](p7-bs-risultati.md)),
+  **collaudata con esito positivo** (sei verifiche superate; anteprima
+  di riferimento `volumen-anteprima-20261205-1907-28a92f3`). B-2
+  autorizzata il 5 dicembre; le fasi successive (B-3, B-4, B-5, P-6)
+  aspettano un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:

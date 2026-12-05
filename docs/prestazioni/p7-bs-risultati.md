@@ -239,3 +239,13 @@ Indispensabile (nessuna di queste cose si può provare qui):
 
 Se qualcosa non va: dire in quale vista, con quale comando e su quale
 elemento; il commit di B-S si può togliere da solo (sezione 5).
+
+## 7. Esito del collaudo (5 dicembre 2026)
+
+L'utente: "Collaudo B-S sul mio PC completato con esito positivo. Tutte
+le sei verifiche sono state superate senza problemi."
+
+L'anteprima permanente `volumen-anteprima-20261205-1907-28a92f3`
+(commit 28a92f3) è il **punto di riferimento verificato dall'utente**
+per i confronti delle fasi successive: va conservata, come
+`volumen-anteprima-20261205-1519-e41ce8e` (B-1).
