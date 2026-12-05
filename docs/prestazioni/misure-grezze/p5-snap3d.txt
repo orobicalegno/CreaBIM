@@ -1,0 +1,26 @@
+# bench_snaps_3d_beside_plan: prima (77838c7, due esecuzioni), dopo (214211f, due esecuzioni), stessa macchina, 5/12
+SNAP3D casa, 1 muro: OSNAP spento | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 62.08 ms, massimo 116.33 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP spento | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 65.29 ms, massimo 97.37 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP spento | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 366.61 ms, massimo 474.91 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D casa, 1 muro: OSNAP acceso | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 61.81 ms, massimo 110.82 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP acceso | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 62.24 ms, massimo 96.44 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP acceso | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 346.20 ms, massimo 413.94 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D casa, 1 muro: OSNAP spento | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 62.98 ms, massimo 74.32 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP spento | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 63.91 ms, massimo 84.35 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP spento | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 404.97 ms, massimo 507.10 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D casa, 1 muro: OSNAP acceso | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 51.93 ms, massimo 77.26 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP acceso | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 66.32 ms, massimo 95.67 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP acceso | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 365.53 ms, massimo 513.24 ms | raccolti di nuovo in 30 fotogrammi su 30
+## dopo
+SNAP3D casa, 1 muro: OSNAP spento | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 0.00 ms, massimo 0.02 ms | raccolti di nuovo in 0 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP spento | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 0.00 ms, massimo 0.01 ms | raccolti di nuovo in 0 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP spento | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 0.00 ms, massimo 0.01 ms | raccolti di nuovo in 0 fotogrammi su 30
+SNAP3D casa, 1 muro: OSNAP acceso | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 62.25 ms, massimo 68.78 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP acceso | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 60.09 ms, massimo 97.39 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP acceso | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 339.88 ms, massimo 417.61 ms | raccolti di nuovo in 30 fotogrammi su 30
+SNAP3D casa, 1 muro: OSNAP spento | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 0.00 ms, massimo 0.01 ms | raccolti di nuovo in 0 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP spento | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 0.00 ms, massimo 0.02 ms | raccolti di nuovo in 0 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP spento | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 0.00 ms, massimo 0.05 ms | raccolti di nuovo in 0 fotogrammi su 30
+SNAP3D casa, 1 muro: OSNAP acceso | elementi 640 selezionati 1 | snap 3D per fotogramma: mediana 61.43 ms, massimo 80.70 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D casa + 10.000 linee, tutte le linee: OSNAP acceso | elementi 10640 selezionati 10000 | snap 3D per fotogramma: mediana 59.92 ms, massimo 87.41 ms | raccolti di nuovo in 25 fotogrammi su 30
+SNAP3D BIM 8 copie, 1 muro: OSNAP acceso | elementi 1680 selezionati 1 | snap 3D per fotogramma: mediana 341.21 ms, massimo 390.83 ms | raccolti di nuovo in 30 fotogrammi su 30
