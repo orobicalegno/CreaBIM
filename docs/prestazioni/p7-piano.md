@@ -14,8 +14,10 @@ Stato:
   fatta il 5 dicembre ([p7-bs-risultati.md](p7-bs-risultati.md)),
   **collaudata con esito positivo** (sei verifiche superate; anteprima
   di riferimento `volumen-anteprima-20261205-1907-28a92f3`). B-2
-  autorizzata il 5 dicembre; le fasi successive (B-3, B-4, B-5, P-6)
-  aspettano un'autorizzazione esplicita.
+  autorizzata e fatta il 5 dicembre
+  ([p7-b2-risultati.md](p7-b2-risultati.md)), da collaudare sul PC
+  dell'utente; le fasi successive (B-3, B-4, B-5, P-6) aspettano
+  un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
@@ -432,6 +434,13 @@ variante anticipata (decisione D4).
   - scale non uniformi.
 
   Nel dubbio, M3.
+
+**Come è stata fatta** ([p7-b2-risultati.md](p7-b2-risultati.md)):
+invece di trasformare i tratti già disegnati, si ridisegnano solo gli
+elementi cambiati, con le stesse funzioni della pianta intera, dentro il
+disegno del progetto com'era (il fondo); le eccezioni qui sopra escono
+quindi giuste da sé. Il disegno è uguale alla pianta intera, tratto per
+tratto; nel dubbio, pianta intera (M3).
 
 ### B-3. Ricostruzione locale in pianta (M2)
 
