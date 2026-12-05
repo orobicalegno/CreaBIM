@@ -45,6 +45,9 @@ struct Bench {
     sent: crate::webui::Sent,
     ctx: egui::Context,
     t: f64,
+    /// Seconds from one frame to the next, as the app's clock sees them
+    /// (1/60 unless a test makes the frames slow: DF-1).
+    dt: f64,
     rect: Rect,
     ppp: f32,
 }
@@ -99,6 +102,7 @@ impl Bench {
             sent: Default::default(),
             ctx,
             t: 0.0,
+            dt: 1.0 / 60.0,
             rect: Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w / ppp, h / ppp)),
             ppp,
         };
@@ -121,7 +125,7 @@ impl Bench {
     }
 
     fn frame_inner(&mut self, events: Vec<egui::Event>) -> Cost {
-        self.t += 1.0 / 60.0;
+        self.t += self.dt;
         let mut raw = egui::RawInput {
             screen_rect: Some(self.rect),
             events,
@@ -145,6 +149,9 @@ impl Bench {
         let mut right = 0.0;
         let mut panels = 0.0;
         let mut out = self.ctx.run_ui(raw, |ui| {
+            if diag {
+                crate::app::diagui::frame_clicks(ui.ctx());
+            }
             // the web panes' bands, as the app works them out every frame
             let w = Instant::now();
             let states = app.pane_states(ui.ctx());
@@ -246,6 +253,19 @@ impl Bench {
             rot: 0.0,
         }
         .to_screen(p)
+    }
+
+    /// Where a point of the screen is in the model (the plan in front).
+    fn in_model(&self, p: egui::Pos2) -> DVec2 {
+        let view = self.app.active_view.unwrap();
+        let (center, scale) = self.app.plan.cameras[&view];
+        crate::planview::Xf {
+            rect: self.rect,
+            center,
+            scale,
+            rot: 0.0,
+        }
+        .to_world(p)
     }
 
     fn elements(&self) -> usize {

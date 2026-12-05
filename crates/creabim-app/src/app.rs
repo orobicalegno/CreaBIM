@@ -12143,6 +12143,8 @@ impl eframe::App for CreaBimApp {
                 )
             });
             crate::diag::frame_begin(events, moved, down, frame.info().cpu_usage);
+            // the primary button's presses and releases (format 6, DF-1)
+            crate::app::diagui::frame_clicks(ui.ctx());
             // what asked for this frame since the one before (format 4)
             crate::diag::frame_causes(
                 ui.ctx()

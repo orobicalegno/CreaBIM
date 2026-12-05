@@ -94,6 +94,23 @@ pub struct Frame {
     pub page_round: Vec<(&'static str, f64)>,
     /// The menus' sizes asked for and the popup's placements (format 5).
     pub menu: Vec<MenuEvent>,
+    /// The primary button's presses and releases this frame, in order,
+    /// where egui read each (format 6, DF-1).
+    pub buttons: Vec<Button>,
+    /// egui counted a click of the primary button this frame (format 6).
+    pub clicked: bool,
+    /// The pointer where the frame read it, its last position (format 6).
+    pub pointer: Option<[f32; 2]>,
+    /// The last snap marker the frame drew in a view: where, and its kind
+    /// (format 6).
+    pub snap_shown: Option<([f32; 2], &'static str)>,
+}
+
+/// A press or release of the primary button (format 6, DF-1), in points.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Button {
+    pub pressed: bool,
+    pub at: [f32; 2],
 }
 
 /// A size a page asked for its popup, or the popup's placement
@@ -164,6 +181,10 @@ pub struct Doing {
     /// Object snaps (OSNAP) on.
     pub osnap: bool,
     pub selected: usize,
+    /// A fingerprint of how far the command has got (its stage, the
+    /// points it holds, the steps done, the selection): it changes when a
+    /// click is taken (format 6, DF-1). Only compared, never shown.
+    pub progress: u64,
 }
 
 /// The part of a command a frame belongs to.
@@ -710,6 +731,33 @@ pub fn frame_begin(events: u32, pointer_moved: bool, buttons_down: bool, prev_cp
         };
         s.last_begin = Some(now);
         s.current = Some((now, std::thread::current().id(), f));
+    });
+}
+
+/// What the frame read of the pointer (format 6, DF-1): the primary
+/// button's presses and releases, whether egui counted a click, where the
+/// pointer is.
+pub fn frame_input(buttons: Vec<Button>, clicked: bool, pointer: Option<[f32; 2]>) {
+    with(|s| {
+        if let Some((_, who, f)) = s.current.as_mut() {
+            if *who == std::thread::current().id() {
+                f.buttons = buttons;
+                f.clicked = clicked;
+                f.pointer = pointer;
+            }
+        }
+    });
+}
+
+/// A snap marker drawn at `at` (points) in a view (format 6, DF-1): the
+/// last of the frame is kept.
+pub fn snap_shown(at: [f32; 2], kind: &'static str) {
+    with(|s| {
+        if let Some((_, who, f)) = s.current.as_mut() {
+            if *who == std::thread::current().id() {
+                f.snap_shown = Some((at, kind));
+            }
+        }
     });
 }
 
@@ -1327,6 +1375,9 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
     for l in menu_report(frames) {
         line(l);
     }
+    for l in click_report(frames) {
+        line(l);
+    }
     line(String::new());
     line("[Fotogrammi] t_s;intervallo_ms;interfaccia_ms;cpu_ms;eventi;puntatore;tasti;lavoro;modello_cambiato;sezioni;fase;osnap;selezionati;comando;causa;latenze_pagina_ms".into());
     for f in frames {
@@ -1629,6 +1680,84 @@ pub fn trend(v: &[f64]) -> String {
 
 /// The report's lines on the menus' sizes (format 5): the engine, each run
 /// of requests summed up, then every request and placement.
+/// The clicks, one by one (format 6, DF-1): where each press and release
+/// fell, whether egui counted a click, the snap marker shown the frame
+/// before and in that frame, and whether the command took it (its
+/// progress changed in that frame or the next). Then how many clicks did
+/// nothing, and how many of those were followed by a second click close
+/// by that did.
+pub fn click_report(frames: &[Frame]) -> Vec<String> {
+    let mut out = vec![
+        String::new(),
+        "[Clic] (formato 6, DF-1: ogni pressione e rilascio del tasto sinistro; posizioni in punti di Volumen; \"preso\" = lo stato del comando è cambiato in quel fotogramma o nel successivo)".into(),
+    ];
+    let pt = |p: [f32; 2]| format!("({:.1}, {:.1})", p[0], p[1]);
+    let dist = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+    let snap = |s: Option<([f32; 2], &'static str)>, from: [f32; 2]| match s {
+        Some((at, kind)) => format!(
+            "{} a {} (a {:.1} dal tasto)",
+            if kind.is_empty() { "punto" } else { kind },
+            pt(at),
+            dist(at, from)
+        ),
+        None => "nessuno".into(),
+    };
+    // (time, where, taken) of each release, for the second clicks
+    let mut releases: Vec<(f64, [f32; 2], bool, bool)> = vec![];
+    let (mut presses, mut ups, mut counted) = (0, 0, 0);
+    for (i, f) in frames.iter().enumerate() {
+        if f.buttons.is_empty() {
+            continue;
+        }
+        let before = i.checked_sub(1).map(|j| &frames[j]);
+        let after = frames.get(i + 1);
+        let taken = before.is_some_and(|b| b.doing.progress != f.doing.progress)
+            || after.is_some_and(|a| a.doing.progress != f.doing.progress);
+        for b in &f.buttons {
+            if b.pressed {
+                presses += 1;
+            } else {
+                ups += 1;
+                if f.clicked {
+                    counted += 1;
+                }
+                releases.push((f.t, b.at, f.clicked, taken));
+            }
+            out.push(format!(
+                "t {:.3} s · fotogramma {i} ({} ms dal precedente) · {} a {} · fase {} · comando {} · snap mostrato nel fotogramma prima: {} · snap mostrato in questo fotogramma: {} · cursore letto dal fotogramma: {}{} · stato del comando cambiato: {}",
+                f.t,
+                f.interval_ms.map_or("-".into(), |v| format!("{v:.0}")),
+                if b.pressed { "pressione" } else { "rilascio" },
+                pt(b.at),
+                f.phase().label(),
+                f.doing.command,
+                snap(before.and_then(|p| p.snap_shown), b.at),
+                snap(f.snap_shown, b.at),
+                f.pointer.map_or("-".into(), pt),
+                if b.pressed {
+                    String::new()
+                } else {
+                    format!(" · clic per egui: {}", if f.clicked { "sì" } else { "no" })
+                },
+                if taken { "sì" } else { "no" },
+            ));
+        }
+    }
+    if presses + ups == 0 {
+        out.push("Nessun clic registrato.".into());
+        return out;
+    }
+    let idle = releases.iter().filter(|r| !r.3).count();
+    let second = releases
+        .windows(2)
+        .filter(|w| !w[0].3 && w[1].3 && w[1].0 - w[0].0 < 2.0 && dist(w[0].1, w[1].1) < 12.0)
+        .count();
+    out.push(format!(
+        "Riepilogo: {presses} pressioni, {ups} rilasci, {counted} contati come clic da egui; rilasci senza cambiamento del comando: {idle}; di questi, seguiti entro 2 s da un altro clic a meno di 12 punti che ha cambiato il comando (\"secondo clic necessario\"): {second}"
+    ));
+    out
+}
+
 fn menu_report(frames: &[Frame]) -> Vec<String> {
     let mut o = vec![
         String::new(),
@@ -1932,7 +2061,7 @@ fn web_report(frames: &[Frame]) -> Vec<String> {
 /// FPS from frames over time, OSNAP, selection and command per frame, the
 /// right column measured as a difference); 1 before. What changed is in
 /// docs/prestazioni/diagnostica-formati.md.
-pub const REPORT_FORMAT: u32 = 5;
+pub const REPORT_FORMAT: u32 = 6;
 
 /// The civil date (year, month, day) of a count of days since 1/1/1970
 /// (Howard Hinnant's algorithm).
@@ -2164,8 +2293,64 @@ mod tests {
             following: after,
             osnap: true,
             selected: 640,
+            progress: 0,
         };
         f
+    }
+
+    /// Format 6 (DF-1): each press and release with the snap shown the
+    /// frame before, and whether the command took it; a click that did
+    /// nothing followed by one close by that did is a second click needed.
+    #[test]
+    fn the_report_lists_the_clicks_and_the_ones_lost() {
+        let at = |t: f64, progress: u64| {
+            let mut f = moving(t, 16.0, 5.0, true, true, true);
+            f.doing.progress = progress;
+            f.snap_shown = Some(([100.0, 50.0], "Endpoint"));
+            f
+        };
+        let press = |f: &mut Frame, p: bool, x: f32| {
+            f.buttons.push(Button {
+                pressed: p,
+                at: [x, 50.0],
+            })
+        };
+        let mut frames = vec![at(0.0, 1)];
+        // a click taken: the command moves on in the frame of the release
+        let mut f = at(0.1, 1);
+        press(&mut f, true, 101.0);
+        frames.push(f);
+        let mut f = at(0.2, 2);
+        press(&mut f, false, 101.0);
+        f.clicked = true;
+        frames.push(f);
+        frames.push(at(0.3, 2));
+        // one lost (egui saw no click), then a second one that is taken
+        let mut f = at(1.0, 2);
+        press(&mut f, true, 103.0);
+        press(&mut f, false, 103.0);
+        frames.push(f);
+        frames.push(at(1.1, 2));
+        let mut f = at(1.5, 2);
+        press(&mut f, true, 104.0);
+        frames.push(f);
+        let mut f = at(1.6, 3);
+        press(&mut f, false, 104.0);
+        f.clicked = true;
+        frames.push(f);
+        let text = click_report(&frames).join("\n");
+        for want in [
+            "[Clic]",
+            "rilascio a (101.0, 50.0)",
+            "snap mostrato nel fotogramma prima: Endpoint a (100.0, 50.0) (a 1.0 dal tasto)",
+            "clic per egui: no",
+            "Riepilogo: 3 pressioni, 3 rilasci, 2 contati come clic da egui; rilasci senza cambiamento del comando: 1; di questi, seguiti entro 2 s da un altro clic a meno di 12 punti che ha cambiato il comando (\"secondo clic necessario\"): 1",
+        ] {
+            assert!(text.contains(want), "{want}\n{text}");
+        }
+        assert!(click_report(&[at(0.0, 1)])
+            .join("\n")
+            .contains("Nessun clic registrato."));
     }
 
     #[test]
@@ -2620,7 +2805,7 @@ mod tests {
         frames.push(g);
         let text = report(&Context::default(), &frames);
         for want in [
-            "Formato del rapporto: 5",
+            "Formato del rapporto: 6",
             "[Misure dei menu]",
             "Richieste di misura: 5, in 3 sequenze",
             "Sequenza 1: da 0.000 a 0.066 s, 3 richieste; menu menu:View > Render; cause resize 3; larghezza ferma a 401; altezza cresce da 695 a 697 (2 passi di 1)",

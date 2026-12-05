@@ -1043,6 +1043,20 @@ impl Modal {
         out
     }
 
+    /// How far the edit has got, for the diagnostics' clicks (format 6,
+    /// DF-1): its stage, its base and reference points, the copies placed.
+    /// It changes when a click is taken.
+    pub fn diag_key(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        format!("{:?}", self.stage).hash(&mut h);
+        for p in [self.base, self.reference].into_iter().flatten() {
+            p.to_array().map(f64::to_bits).hash(&mut h);
+        }
+        self.placed.hash(&mut h);
+        h.finish()
+    }
+
     /// Does the document hold something of this edit not yet confirmed:
     /// its preview, the copies Ctrl leaves, a pushed face, or the copy a
     /// Duplicate began with (all taken back by Cancel)? Saves leave such a

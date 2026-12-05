@@ -283,7 +283,31 @@ impl CreaBimApp {
             following,
             osnap: self.plan.snap.on,
             selected: self.selection.len(),
+            progress: self.diag_progress(),
         }
+    }
+
+    /// A fingerprint of how far the command has got (format 6, DF-1): the
+    /// steps done, the edit's stage and points, the points a tool holds,
+    /// the selection. A click taken changes it; one lost leaves it.
+    fn diag_progress(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let p = &self.plan;
+        let bits = |v: glam::DVec2| v.to_array().map(f64::to_bits);
+        self.doc.undo_steps().len().hash(&mut h);
+        p.modal.as_ref().map(|m| m.diag_key()).hash(&mut h);
+        p.pending.map(bits).hash(&mut h);
+        p.last_point
+            .map(|(id, v)| (format!("{id:?}"), bits(v)))
+            .hash(&mut h);
+        p.sketch.is_some().hash(&mut h);
+        p.outline.is_some().hash(&mut h);
+        p.cmd_pick.as_ref().map(|(_, v)| v.len()).hash(&mut h);
+        p.grip.is_some().hash(&mut h);
+        self.handle_drag.is_some().hash(&mut h);
+        self.selection.len().hash(&mut h);
+        h.finish()
     }
 
     /// The report's context: no names, no paths.
@@ -544,6 +568,35 @@ impl CreaBimApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
     }
+}
+
+/// The frame's primary button presses and releases, whether egui counted
+/// a click, and where the pointer is, for the diagnostics (format 6, DF-1).
+pub(crate) fn frame_clicks(ctx: &egui::Context) {
+    let (buttons, clicked, pointer) = ctx.input(|i| {
+        let buttons = i
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    ..
+                } => Some(crate::diag::Button {
+                    pressed: *pressed,
+                    at: [pos.x, pos.y],
+                }),
+                _ => None,
+            })
+            .collect();
+        (
+            buttons,
+            i.pointer.primary_clicked(),
+            i.pointer.latest_pos().map(|p| [p.x, p.y]),
+        )
+    });
+    crate::diag::frame_input(buttons, clicked, pointer);
 }
 
 #[cfg(test)]

@@ -2089,6 +2089,8 @@ fn marker(painter: &Painter, snap: Snap, at: Pos2, from: Option<Pos2>) -> Option
     if c == MARKER {
         MARK.with(|m| m.set(Some(at)));
     }
+    // the snap shown, for the diagnostics' clicks (format 6, DF-1)
+    crate::diag::snap_shown([at.x, at.y], snap.kind.label());
     let seg = |a: egui::Vec2, b: egui::Vec2| painter.line_segment([at + a, at + b], s);
     let square = |k: f32| {
         painter.rect_stroke(

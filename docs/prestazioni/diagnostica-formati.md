@@ -1,9 +1,41 @@
 # Formati dei rapporti di diagnostica
 
-Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: N` (2 dal 1/12, 3 dal 2/12, 4 e 5 dal 3/12/2026).
+Ogni rapporto dal 1/12/2026 ha in testa la riga `Formato del rapporto: N` (2 dal 1/12, 3 dal 2/12, 4 e 5 dal 3/12, 6 dal 5/12/2026).
 I rapporti senza quella riga sono di formato 1 (anteprime da 3d42c70 a
 0df182a, cioè quelli in [rapporti-utente/](rapporti-utente/)). Restano
 validi: questa pagina dice come confrontarli.
+
+## Cosa è cambiato nel formato 6 (5/12/2026): i clic (DF-1)
+
+Tutto il formato 5 resta. Si aggiunge il blocco **[Clic]**, per la
+diagnosi del difetto DF-1 ([../difetti-prioritari.md](../difetti-prioritari.md)):
+una riga per ogni pressione e ogni rilascio del tasto sinistro, con
+- l'istante, il fotogramma e quanto è durato il fotogramma prima;
+- dove il tasto è stato premuto o rilasciato (punti di Volumen);
+- la fase e il comando;
+- il **punto Snap mostrato nel fotogramma prima** (quello che si vedeva
+  quando si è cliccato): tipo, posizione e distanza dal tasto;
+- il punto Snap mostrato nel fotogramma stesso (disegnato dopo il clic);
+- la posizione del cursore letta dal fotogramma;
+- per i rilasci, se egui l'ha contato come clic (egui non conta un clic se
+  tra pressione e rilascio il mouse si sposta più di 6 punti o passano più
+  di 0,8 s);
+- se lo **stato del comando è cambiato** in quel fotogramma o nel
+  successivo ("preso"). Lo stato è un'impronta di: passi annullabili, fase
+  e punti del comando Sposta/Ruota/…, punto in sospeso di muri e linee,
+  ultimo punto preso, punti di un comando in corso, selezione,
+  trascinamento di maniglie.
+
+In fondo un **riepilogo**: pressioni, rilasci, clic contati da egui,
+rilasci senza effetto sul comando, e quanti di questi sono stati seguiti
+entro 2 s da un altro clic a meno di 12 punti che invece è stato preso
+("secondo clic necessario"). È il numero che misura DF-1.
+
+Limiti: un rilascio "senza effetto" può essere normale (per esempio un
+clic nel vuoto con lo strumento Seleziona e nulla selezionato); conta il
+confronto con il comando in corso. Il punto acquisito in coordinate del
+modello non è nel rapporto: si vede dal cambiamento di stato e dal punto
+Snap mostrato.
 
 ## Cosa è cambiato nel formato 5 (3/12/2026): le misure dei menu
 
