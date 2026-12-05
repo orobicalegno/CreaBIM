@@ -324,3 +324,68 @@ fn each_document_has_an_identity_of_its_own() {
     let d = Document::from_parts(model, undo, redo).unwrap();
     assert_ne!(d.id(), b.id());
 }
+
+/// P-7 B-1: a preview is shown by the document's model and is nowhere
+/// else: the project as confirmed, its revision and its history stay;
+/// kept, it is one undo step and the project is exactly what was shown;
+/// dropped, nothing changed; any change to the project ends it.
+#[test]
+fn a_preview_is_shown_and_nowhere_else_until_it_is_kept() {
+    let l = level();
+    let w = wall(l.id);
+    let mut doc = Document::new();
+    doc.commit(Transaction::new("Add").insert(l).insert(w.clone()))
+        .unwrap();
+    let (before, rev, steps) = (
+        doc.confirmed().clone(),
+        doc.confirmed().revision(),
+        doc.undo_steps().len(),
+    );
+    let mut moved = w.clone();
+    if let ElementKind::Wall(x) = &mut moved.kind {
+        x.start.y += 1.0;
+        x.end.y += 1.0;
+    }
+    let move_it = || Transaction::new("Move Wall").replace(w.clone(), moved.clone());
+    let id = doc.preview(move_it()).unwrap();
+    assert_eq!(doc.preview_id(), Some(id));
+    assert_eq!(doc.model().get(w.id), Some(&moved), "shown");
+    assert_eq!(doc.confirmed(), &before, "not in the project");
+    assert_eq!(doc.confirmed().revision(), rev);
+    assert_eq!(doc.undo_steps().len(), steps, "no step");
+    // dropped: nothing changed
+    assert!(doc.drop_preview(id));
+    assert!(!doc.drop_preview(id), "only once");
+    assert_eq!(doc.model(), &before);
+    // shown again, then kept: one step, the project what was shown
+    let id = doc.preview(move_it()).unwrap();
+    let shown = doc.model().clone();
+    let other = doc.preview(move_it()).unwrap();
+    assert!(!doc.keep_preview(id), "a preview replaced is not kept");
+    assert!(doc.keep_preview(other));
+    assert_eq!(doc.confirmed(), &shown);
+    assert_eq!(doc.undo_steps().len(), steps + 1);
+    assert_eq!(doc.undo_label(), Some("Move Wall"));
+    assert!(doc.undo());
+    assert_eq!(doc.model(), &before, "undone exactly");
+    assert!(doc.redo());
+    assert_eq!(doc.model(), &shown, "redone exactly");
+    // a change to the project ends the preview built on it
+    let id = doc
+        .preview(Transaction::new("Move Wall").replace(moved.clone(), w.clone()))
+        .unwrap();
+    let mut renamed = doc.confirmed().get(w.id).unwrap().clone();
+    renamed.name = "Renamed".into();
+    doc.commit(Transaction::new("Rename").replace(moved.clone(), renamed))
+        .unwrap();
+    assert_eq!(doc.preview_id(), None);
+    assert!(!doc.keep_preview(id));
+    assert_eq!(doc.model(), doc.confirmed());
+    // taken apart: the project as confirmed
+    let _ = doc.preview(
+        Transaction::new("Rename").replace(doc.confirmed().get(w.id).unwrap().clone(), w.clone()),
+    );
+    let confirmed = doc.confirmed().clone();
+    let (model, _, _) = doc.into_parts();
+    assert_eq!(model, confirmed);
+}

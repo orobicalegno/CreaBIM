@@ -1158,6 +1158,20 @@ impl CreaBimApp {
             || self.previewing_styles()
     }
 
+    /// A preview (P-7 B-1) that no command and no drag shows any more
+    /// (one dropped without being ended, as after an internal error) is
+    /// taken back: the views show the project as confirmed.
+    pub(crate) fn drop_orphan_preview(&mut self) {
+        let Some(id) = self.doc.preview_id() else {
+            return;
+        };
+        if self.plan.modal.is_some() || self.dragging() {
+            return;
+        }
+        crate::actlog::line("a preview no command shows was taken back");
+        self.doc.drop_preview(id);
+    }
+
     /// The box round the selected elements in 3D.
     fn selection_bounds(&self) -> Option<(GVec3, GVec3)> {
         self.scene
@@ -7438,7 +7452,13 @@ impl CreaBimApp {
         let _perf = Perf::new("show_plan");
         let Some(view) = self.active_view else { return };
         self.rect_2d = Some(rect);
-        let (before, revision) = (self.selection.clone(), self.doc.model().revision());
+        // the project's revision (a change confirmed: its label in the
+        // status bar) and the revision shown (a preview's changes too)
+        let (before, revision, shown) = (
+            self.selection.clone(),
+            self.doc.confirmed().revision(),
+            self.doc.model().revision(),
+        );
         let schedule = match self.view(view).map(|v| &v.kind) {
             Some(ViewKind::Schedule { category, by_type }) => Some((*category, *by_type)),
             _ => None,
@@ -7588,7 +7608,7 @@ impl CreaBimApp {
         let _pt = Perf::new("show_plan: after");
         if let Some(err) = result {
             self.status = format!("Couldn't do that: {err}");
-        } else if self.doc.model().revision() != revision {
+        } else if self.doc.confirmed().revision() != revision {
             if let Some(label) = self.doc.undo_label() {
                 self.status = format!("{label}. Ctrl+Z to undo.");
                 if label.starts_with("Add Section") || label.starts_with("Add Elevation") {
@@ -7600,7 +7620,7 @@ impl CreaBimApp {
         if self.selection != before {
             self.face = None;
         }
-        if self.selection != before || self.doc.model().revision() != revision {
+        if self.selection != before || self.doc.model().revision() != shown {
             // other views drew this frame before the edit; draw them again
             ui.ctx().request_repaint();
         }
@@ -13660,6 +13680,7 @@ impl CreaBimApp {
     }
 
     fn frame_body(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.drop_orphan_preview();
         self.autosave(&ui.ctx().clone());
         self.add_pending_pattern();
         let _perf = Perf::new("frame");

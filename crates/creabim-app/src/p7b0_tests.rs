@@ -826,6 +826,17 @@ mod riferimenti {
     /// was, with the same undo list and nothing left of the command.
     #[test]
     fn esc_in_every_stage_leaves_the_project_as_it_was() {
+        esc_in_every_stage();
+    }
+
+    /// R1 with the classic preview (D5).
+    #[test]
+    fn esc_in_every_stage_leaves_the_project_as_it_was_classic_preview() {
+        crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(true)));
+        esc_in_every_stage();
+    }
+
+    fn esc_in_every_stage() {
         for c in [
             Command::Move,
             Command::Rotate,
@@ -868,6 +879,17 @@ mod riferimenti {
     /// steps.
     #[test]
     fn each_confirmed_command_is_one_step_undone_and_redone_exactly() {
+        one_step_each();
+    }
+
+    /// R2 with the classic preview (D5).
+    #[test]
+    fn each_confirmed_command_is_one_step_undone_and_redone_exactly_classic_preview() {
+        crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(true)));
+        one_step_each();
+    }
+
+    fn one_step_each() {
         for c in [
             Command::Move,
             Command::Rotate,
@@ -1272,8 +1294,9 @@ mod equivalenza {
     use crate::commands::Command;
     use creabim_geom::plan::PlanItem;
 
-    /// The model the plan is drawn from now. Today the preview is written
-    /// in the document, so it is the document's model.
+    /// The model the plan is drawn from now: the document's model, which
+    /// is the preview while a command shows one (B-1), or (classic
+    /// preview) the project with the preview written in it.
     fn model_shown(b: &Bench) -> creabim_core::Model {
         b.app.doc.model().clone()
     }
@@ -1546,11 +1569,225 @@ mod equivalenza {
         }
     }
 
+    /// E1 and E2 with the classic preview (D5), on the wall of the house.
+    #[test]
+    fn what_the_classic_preview_shows_is_what_it_confirms() {
+        crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(true)));
+        for c in [
+            Command::Move,
+            Command::Rotate,
+            Command::Scale,
+            Command::Mirror,
+            Command::Offset,
+        ] {
+            shown_is_confirmed(Scene::HouseWall, c, clicks_to_finish(c));
+        }
+    }
+
     #[test]
     fn what_offset_shows_is_what_it_confirms() {
         // drafted lines are not offset in a plan (the command says so)
         for s in [Scene::HouseWall, Scene::LayeredWall] {
             shown_is_confirmed(s, Command::Offset, clicks_to_finish(Command::Offset));
         }
+    }
+}
+
+/// P-7 B-1 (docs/prestazioni/p7-piano.md): the preview is no longer
+/// written in the project. R6: while a command follows the pointer, the
+/// project as confirmed, its revision and its history do not change, and
+/// a copy saved holds the project as it was; confirmed, it is one step
+/// and the project is exactly what was shown (E2).
+mod b1 {
+    use super::riferimenti::{clicks_to_finish, stage_click, start, POINTS};
+    use super::*;
+    use crate::commands::Command;
+
+    /// The confirmed project, its revision and the number of undo steps.
+    fn confirmed(b: &Bench) -> (Vec<Element>, u64, usize) {
+        (
+            b.app.doc.confirmed().iter().cloned().collect(),
+            b.app.doc.confirmed().revision(),
+            b.app.doc.undo_steps().len(),
+        )
+    }
+
+    #[track_caller]
+    fn untouched(b: &Bench, was: &(Vec<Element>, u64, usize), what: &str) {
+        let now = confirmed(b);
+        assert!(now.0 == was.0, "{what}: the project as confirmed changed");
+        assert_eq!(now.1, was.1, "{what}: its revision changed");
+        assert_eq!(now.2, was.2, "{what}: its history changed");
+    }
+
+    /// R6 and E2 for the commands of the reference tests, in every stage.
+    #[test]
+    fn r6_the_project_does_not_change_before_the_click_that_confirms() {
+        for c in [
+            Command::Move,
+            Command::Rotate,
+            Command::Scale,
+            Command::Mirror,
+            Command::Offset,
+        ] {
+            let n = clicks_to_finish(c);
+            let (mut b, wall) = house_and_wall();
+            let was = confirmed(&b);
+            start(&mut b, wall, c);
+            for (k, p) in POINTS[..n - 1].iter().enumerate() {
+                stage_click(&mut b, *p);
+                untouched(&b, &was, &format!("{c:?}, point {}", k + 1));
+            }
+            let last = POINTS[n - 1];
+            for (k, p) in path(last + egui::vec2(-40.0, -20.0), 12).iter().enumerate() {
+                b.hover(*p);
+                untouched(&b, &was, &format!("{c:?}, following, frame {k}"));
+            }
+            b.hover(last + egui::vec2(-5.0, 3.0));
+            b.hover(last);
+            b.frame(vec![]);
+            assert!(b.app.doc.preview_id().is_some(), "{c:?}: a preview shown");
+            assert!(
+                b.app.doc.model().iter().ne(b.app.doc.confirmed().iter()),
+                "{c:?}: the views show the change"
+            );
+            untouched(&b, &was, &format!("{c:?}, still"));
+            // a copy saved now holds the project as confirmed
+            let dir = scratch(&format!("b1-r6-{c:?}"));
+            let file = dir.join("p.creabim");
+            creabim_store::save(&file, &b.app.doc).unwrap();
+            let saved: Vec<Element> = creabim_store::open(&file)
+                .unwrap()
+                .model()
+                .iter()
+                .cloned()
+                .collect();
+            assert!(
+                saved == was.0,
+                "{c:?}: the copy saved is the project as it was"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+            let shown: Vec<Element> = b.app.doc.model().iter().cloned().collect();
+            b.click(last);
+            assert!(b.app.plan.modal.is_none(), "{c:?}: confirmed");
+            assert!(b.app.doc.preview_id().is_none(), "{c:?}: no preview left");
+            let now = confirmed(&b);
+            assert_eq!(now.2, was.2 + 1, "{c:?}: one step");
+            assert!(now.0 == shown, "{c:?}: the project is what was shown");
+        }
+    }
+
+    /// R6 for the copies that follow the pointer with Ctrl during Move:
+    /// none is in the project until its click, one step each.
+    #[test]
+    fn r6_copies_following_the_pointer_are_not_in_the_project() {
+        let (mut b, wall) = house_and_wall();
+        let was = confirmed(&b);
+        start(&mut b, wall, Command::Move);
+        b.click(POINTS[0]);
+        let ctrl = egui::Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        for p in path(POINTS[1], 6) {
+            b.frame_with(vec![egui::Event::PointerMoved(p)], ctrl);
+            untouched(&b, &was, "a copy following");
+        }
+        assert!(
+            b.app.doc.model().len() > b.app.doc.confirmed().len(),
+            "the copy is shown"
+        );
+        b.frame_with(vec![egui::Event::PointerMoved(POINTS[1])], ctrl);
+        b.click(POINTS[1]);
+        let one = confirmed(&b);
+        assert_eq!(one.2, was.2 + 1, "the click leaves one copy: one step");
+        assert!(one.0.len() > was.0.len());
+        b.frame_with(vec![egui::Event::PointerMoved(POINTS[2])], ctrl);
+        b.frame_with(vec![], ctrl);
+        untouched(&b, &one, "the next copy following");
+        b.frame_with(vec![], egui::Modifiers::NONE);
+        esc_until_over(&mut b);
+        untouched(&b, &one, "Esc: the copy left stays, nothing else");
+        assert!(b.app.doc.preview_id().is_none());
+    }
+
+    /// R6 for a wall dragged by its grip in the plan: the project changes
+    /// at the release, one step, to what was shown.
+    #[test]
+    fn r6_a_grip_drag_changes_the_project_at_the_release() {
+        let (mut b, wall) = house_and_wall();
+        b.select(&[wall]);
+        let mid = match &b.app.doc.model().get(wall).unwrap().kind {
+            ElementKind::Wall(x) => x.start + (x.end - x.start) * 0.3,
+            _ => unreachable!(),
+        };
+        let at = b.on_screen(mid);
+        let was = confirmed(&b);
+        b.hover(at);
+        b.button(at, egui::PointerButton::Primary, true);
+        for i in 1..10 {
+            b.hover(at + egui::vec2(i as f32 * 4.0, i as f32 * 2.0));
+            untouched(&b, &was, &format!("dragging, frame {i}"));
+        }
+        assert!(b.app.plan.grip.is_some(), "the wall is being dragged");
+        assert!(b.app.doc.preview_id().is_some(), "a preview shown");
+        let shown: Vec<Element> = b.app.doc.model().iter().cloned().collect();
+        let end = at + egui::vec2(36.0, 18.0);
+        b.button(end, egui::PointerButton::Primary, false);
+        b.frame(vec![]);
+        assert!(b.app.plan.grip.is_none(), "released");
+        let now = confirmed(&b);
+        assert_eq!(now.2, was.2 + 1, "one step");
+        assert!(now.0 == shown, "the project is what was shown");
+        assert!(b.app.doc.preview_id().is_none());
+        // Undo and Redo, exactly
+        let ctx = b.ctx.clone();
+        b.app.run_command(&ctx, Command::Undo, None);
+        assert!(confirmed(&b).0 == was.0, "Undo: as it was");
+        b.app.run_command(&ctx, Command::Redo, None);
+        assert!(confirmed(&b).0 == shown, "Redo: as placed");
+    }
+
+    /// A preview no command shows any more (a command dropped without
+    /// being ended, as after an internal error) is taken back at the next
+    /// frame; one a command shows is left alone.
+    #[test]
+    fn a_preview_no_command_shows_is_taken_back() {
+        let (mut b, wall) = house_and_wall();
+        let was = confirmed(&b);
+        moving(&mut b, wall);
+        assert!(b.app.doc.preview_id().is_some());
+        b.app.drop_orphan_preview();
+        assert!(b.app.doc.preview_id().is_some(), "the command's own stays");
+        // the command dropped as the recovery from an internal error does
+        b.app.plan.modal = None;
+        b.app.drop_orphan_preview();
+        assert!(b.app.doc.preview_id().is_none(), "taken back");
+        assert!(
+            b.app.doc.model().iter().eq(b.app.doc.confirmed().iter()),
+            "the views show the project as confirmed"
+        );
+        untouched(&b, &was, "nothing confirmed");
+    }
+
+    /// D5: the classic preview (as before B-1) still works and gives the
+    /// same results: the reference tests R1 and R2 and the equivalence
+    /// tests run with it in the tests that follow; here, that it really
+    /// is the classic one (a step while following).
+    #[test]
+    fn the_classic_preview_is_a_step_while_following() {
+        crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(true)));
+        let (mut b, wall) = house_and_wall();
+        let was = confirmed(&b);
+        moving(&mut b, wall);
+        assert!(b.app.doc.preview_id().is_none(), "no preview of B-1");
+        assert_eq!(confirmed(&b).2, was.2 + 1, "a step while following");
+        esc_until_over(&mut b);
+        // Esc takes the step back: the same elements and history (the
+        // revision, as before B-1, is a new one)
+        let now = confirmed(&b);
+        assert!(now.0 == was.0, "Esc: the project as it was");
+        assert_eq!(now.2, was.2, "Esc: the history as it was");
     }
 }

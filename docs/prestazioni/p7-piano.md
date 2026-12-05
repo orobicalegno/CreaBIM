@@ -6,8 +6,10 @@ Stato:
 - **fase B**: piano aggiornato il 5 dicembre 2026, **impostazione
   approvata dall'utente** il 5 dicembre, con le decisioni D1-D8
   (sezione 8.1). B-0 e la correzione di DF-2 fatti il 5 dicembre
-  ([p7-b0-risultati.md](p7-b0-risultati.md)). B-1 e le fasi successive
-  aspettano un'autorizzazione esplicita.
+  ([p7-b0-risultati.md](p7-b0-risultati.md)); B-0 completato e B-1
+  fatta il 5 dicembre, su autorizzazione dell'utente
+  ([p7-b1-risultati.md](p7-b1-risultati.md)), da collaudare. Le fasi
+  successive (B-S, con DF-4) aspettano un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:

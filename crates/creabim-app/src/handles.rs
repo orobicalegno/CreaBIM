@@ -3426,6 +3426,10 @@ pub fn interact(
     status: &mut Option<String>,
 ) -> bool {
     let Some(id) = selection else {
+        // what it showed stays, as the step it was before P-7 B-1
+        if let Some(d) = drag {
+            d.edit.keep(doc);
+        }
         *drag = None;
         grips.reset(None);
         return false;
@@ -4135,6 +4139,8 @@ pub fn interact(
     if d.typed.is_some() {
         grips.typing = true;
         if typed_length(doc, painter, d, input, status) {
+            // the length typed is placed: what it shows is the project
+            d.edit.keep(doc);
             *drag = None;
             grips.typing = false;
         }
@@ -4150,6 +4156,8 @@ pub fn interact(
     if response.drag_stopped() || !response.dragged() {
         let kind = d.kind;
         let applied = d.edit.applied();
+        // released: what it shows is the project now, one undo step
+        d.edit.keep(doc);
         if applied {
             // the full summary in the status bar; by the grip, for a
             // second, only the value that changed
@@ -4687,7 +4695,8 @@ fn typed_length(
     let now = d.grab + dir * v;
     follow(doc, painter, d, input, now, false, None, status);
     if d.edit.applied() {
-        *status = doc.undo_label().map(|l| format!("{l}. Ctrl+Z to undo."));
+        // the step it becomes is named as the edit (kept by the caller)
+        *status = Some(format!("{}. Ctrl+Z to undo.", d.edit.label()));
     }
     true
 }

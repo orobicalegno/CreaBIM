@@ -342,6 +342,10 @@ impl CreaBimApp {
                 ("Mirino".into(), s.crosshair.to_string()),
                 ("Linee degli assi".into(), s.axis_lines.to_string()),
                 ("Snap attivi".into(), self.plan.snap.on.to_string()),
+                (
+                    "Anteprima classica".into(),
+                    crate::modal::classic_preview().to_string(),
+                ),
                 ("Tema".into(), s.theme.clone()),
             ],
             elements: crate::diag::kinds(self.doc.model()),
@@ -453,6 +457,20 @@ impl CreaBimApp {
                             }
                         }
                     });
+                }
+                // P-7 B-1, decision D5: the preview of before, to compare
+                // (not kept: the program starts with the new one)
+                let mut classic = crate::modal::classic_preview();
+                if ui
+                    .checkbox(&mut classic, "Anteprima classica (com'era prima di B-1)")
+                    .on_hover_text(
+                        "Durante Sposta e gli altri comandi, l'anteprima scritta nel progetto \
+                         come passo provvisorio, com'era prima. Per confronto; vale fino alla \
+                         chiusura del programma.",
+                    )
+                    .changed()
+                {
+                    crate::modal::set_classic_preview(classic);
                 }
                 ui.label("Test project (opens as a new project):");
                 ui.horizontal_wrapped(|ui| {

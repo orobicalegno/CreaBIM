@@ -26,21 +26,54 @@ use creabim_core::{
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use glam::{DVec2, DVec3};
 
+/// The preview of the commands as before P-7 B-1, chosen in the
+/// diagnostics panel ("anteprima classica", decision D5): written in the
+/// document as an undo step, taken back at every frame. Off, as shipped:
+/// the preview is the document's preview ([`Document::preview`]), and the
+/// project, its history and what is saved stay as confirmed.
+static CLASSIC_PREVIEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn classic_preview() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_CLASSIC_PREVIEW.with(|c| c.get()) {
+        return on;
+    }
+    CLASSIC_PREVIEW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own choice of preview (tests run side by side).
+    pub static TEST_CLASSIC_PREVIEW: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn set_classic_preview(on: bool) {
+    CLASSIC_PREVIEW.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// An edit remade from the same starting elements every frame, so it can
 /// follow the pointer and still undo, or cancel, as one step.
 ///
-/// Its preview is told apart by the step it committed and the project it
-/// belongs to, never by its name (V-01, V-10): cancelling it removes that
-/// step only while it is the last one, and the edit goes on only while the
-/// project still holds what it started from.
+/// Its preview is the document's preview ([`Document::preview`]): shown,
+/// not committed, until it is kept ([`LiveEdit::keep`]). With the classic
+/// preview ([`classic_preview`]) it is a step committed and taken back at
+/// every frame, kept by staying.
+///
+/// Its preview is told apart by its id and the project it belongs to,
+/// never by its name (V-01, V-10): cancelling it removes that preview
+/// (or, classic, that step only while it is the last one), and the edit
+/// goes on only while the project still holds what it started from.
 #[derive(Debug, Default)]
 pub struct LiveEdit {
     originals: Vec<Element>,
     label: String,
     /// The project it works on, from its first change.
     doc: Option<DocId>,
-    /// The step its preview is, while it shows.
+    /// The step its preview is, while it shows (the document's preview,
+    /// or with the classic preview the step committed).
     step: Option<StepId>,
+    /// The step is a committed one (classic preview).
+    classic: bool,
     /// Nothing else follows: a wall end dragged free of its joins.
     free: bool,
     /// What the last update was asked to show (and whether free), in
@@ -78,6 +111,7 @@ impl LiveEdit {
             label: label.into(),
             doc: None,
             step: None,
+            classic: false,
             free: false,
             shown: None,
         }
@@ -121,7 +155,7 @@ impl LiveEdit {
                 *d == doc.id()
                     && *free == self.free
                     && *rev == doc.model().revision()
-                    && (self.step.is_none() || self.step == doc.last_step_id())
+                    && (self.step.is_none() || self.step == self.current(doc))
                     && *asked == changed
             })
         {
@@ -162,11 +196,40 @@ impl LiveEdit {
             tx = tx.replace(o, n);
         }
         if !tx.ops.is_empty() {
-            doc.commit(tx)?;
-            self.step = doc.last_step_id();
+            self.classic = classic_preview();
+            if self.classic {
+                doc.commit(tx)?;
+                self.step = doc.last_step_id();
+            } else {
+                self.step = Some(doc.preview(tx)?);
+            }
         }
         self.shown = Some((doc.id(), doc.model().revision(), self.free, asked));
         Ok(())
+    }
+
+    /// The step a preview of this edit would be now: the document's
+    /// preview, or (classic) its last step.
+    fn current(&self, doc: &Document) -> Option<StepId> {
+        if self.classic {
+            doc.last_step_id()
+        } else {
+            doc.preview_id()
+        }
+    }
+
+    /// The preview shown becomes the project, one undo step (classic: the
+    /// step committed simply stays). False when its preview was taken back
+    /// meanwhile; true when there was none to keep.
+    pub fn keep(&mut self, doc: &mut Document) -> bool {
+        self.shown = None;
+        let Some(step) = self.step.take() else {
+            return true;
+        };
+        if self.classic {
+            return true;
+        }
+        self.doc == Some(doc.id()) && doc.keep_preview(step)
     }
 
     /// Put everything back as it was: its own preview step taken away,
@@ -178,7 +241,12 @@ impl LiveEdit {
         let Some(step) = self.step.take() else {
             return true;
         };
-        self.doc == Some(doc.id()) && doc.discard_step(step)
+        self.doc == Some(doc.id())
+            && if self.classic {
+                doc.discard_step(step)
+            } else {
+                doc.drop_preview(step)
+            }
     }
 
     pub fn applied(&self) -> bool {
@@ -425,8 +493,11 @@ struct CopyPreview {
     copies: Vec<Element>,
     /// Which copies move (a door in a copied wall goes with its wall).
     moves: Vec<bool>,
-    /// The project and the step of the copies shown, while they show.
+    /// The project and the step of the copies shown, while they show (the
+    /// document's preview, or with the classic preview a step committed).
     step: Option<(DocId, StepId)>,
+    /// The step is a committed one (classic preview).
+    classic: bool,
     /// What the copies shown were made for (the edit's own figures), in
     /// which project, and the model's revision just after: asked the same
     /// again with the model as they left it, they stay (P-3).
@@ -468,6 +539,7 @@ impl CopyPreview {
             copies,
             moves,
             step: None,
+            classic: false,
             shown: None,
         })
     }
@@ -476,10 +548,15 @@ impl CopyPreview {
     /// edit's own figures), so that asked the same again, nothing else
     /// having changed, the copies shown stay as they are.
     fn update(&mut self, doc: &mut Document, key: String, f: &Change) -> Result<(), String> {
+        let current = if self.classic {
+            doc.last_step_id()
+        } else {
+            doc.preview_id()
+        };
         if keeps_shown()
             && self
                 .step
-                .is_some_and(|(d, s)| d == doc.id() && doc.last_step_id() == Some(s))
+                .is_some_and(|(d, s)| d == doc.id() && current == Some(s))
             && self.shown.as_ref().is_some_and(|(d, rev, k)| {
                 *d == doc.id() && *rev == doc.model().revision() && *k == key
             })
@@ -498,25 +575,44 @@ impl CopyPreview {
             };
             tx = tx.insert(c);
         }
-        doc.commit(tx).map_err(|e| e.to_string())?;
-        self.step = doc.last_step_id().map(|s| (doc.id(), s));
+        self.classic = classic_preview();
+        if self.classic {
+            doc.commit(tx).map_err(|e| e.to_string())?;
+            self.step = doc.last_step_id().map(|s| (doc.id(), s));
+        } else {
+            let s = doc.preview(tx).map_err(|e| e.to_string())?;
+            self.step = Some((doc.id(), s));
+        }
         self.shown = Some((doc.id(), doc.model().revision(), key));
         Ok(())
     }
 
-    /// Its own copies taken away, only while they are the last step.
+    /// Its own copies taken away (classic: only while they are the last
+    /// step).
     fn cancel(&mut self, doc: &mut Document) -> bool {
         self.shown = None;
         match self.step.take() {
             None => true,
-            Some((d, s)) => d == doc.id() && doc.discard_step(s),
+            Some((d, s)) => {
+                d == doc.id()
+                    && if self.classic {
+                        doc.discard_step(s)
+                    } else {
+                        doc.drop_preview(s)
+                    }
+            }
         }
     }
 
-    /// The copies shown stay, placed: true when there were some.
-    fn keep(&mut self) -> bool {
+    /// The copies shown stay, placed (one undo step): true when there were
+    /// some.
+    fn keep(&mut self, doc: &mut Document) -> bool {
         self.shown = None;
-        self.step.take().is_some()
+        match self.step.take() {
+            None => false,
+            Some(_) if self.classic => true,
+            Some((d, s)) => d == doc.id() && doc.keep_preview(s),
+        }
     }
 }
 
@@ -1126,8 +1222,22 @@ impl Modal {
                     "The copy would sit exactly on its original, so it was taken away. Click a base point, then somewhere else.".into(),
                 );
             }
+            // done: what it shows is the project now (P-7 B-1)
+            self.keep(doc);
         }
         out
+    }
+
+    /// What the edit shows becomes the project: its preview kept as one
+    /// undo step (with the classic preview, the step committed stays).
+    fn keep(&mut self, doc: &mut Document) {
+        self.edit.keep(doc);
+        if let Some(c) = &mut self.copies {
+            c.keep(doc);
+        }
+        if let Some(p) = &mut self.push {
+            p.edit.keep(doc);
+        }
     }
 
     fn step_inner(&mut self, doc: &mut Document, ev: &Events, map: &PaneMap) -> Outcome {
@@ -1563,7 +1673,7 @@ impl Modal {
     fn place(&mut self, doc: &mut Document) -> Outcome {
         if matches!(self.mode, Mode::Mirror | Mode::Offset) {
             let placed = match &mut self.copies {
-                Some(c) if self.copy => c.keep(),
+                Some(c) if self.copy => c.keep(doc),
                 _ => self.edit.applied(),
             };
             if !placed {
@@ -1580,7 +1690,7 @@ impl Modal {
         }
         if self.copy {
             if let Some(c) = &mut self.copies {
-                if c.keep() {
+                if c.keep(doc) {
                     self.placed += 1;
                     // the next copy has ids of its own
                     self.copies = CopyPreview::new(doc, self.edit.originals());
@@ -2866,6 +2976,8 @@ mod tests {
     /// it stops and leaves the history alone.
     #[test]
     fn a_live_edit_never_discards_a_step_with_its_name_that_it_did_not_make() {
+        // the classic preview, a step (see the test after this one)
+        TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(true)));
         let (mut doc, w) = wall_doc();
         let mut a = LiveEdit::new("Move Wall", vec![w.clone()]);
         a.update(&mut doc, vec![shifted(&w, 1.0)]).unwrap();
@@ -2881,6 +2993,43 @@ mod tests {
         b.cancel(&mut doc);
         assert_eq!(doc.model(), &after_a, "move A's result stays");
         assert_eq!(doc.last_step_id(), a_step, "move A's step stays");
+        TEST_CLASSIC_PREVIEW.with(|c| c.set(None));
+    }
+
+    /// V-01 with the preview of P-7 B-1: a live edit's preview is no step;
+    /// kept, it is one. A preview taken back by something else (an Undo,
+    /// which takes back move A as the user asked) leaves the edit nothing
+    /// to take back: its cancel touches neither the project nor the
+    /// history.
+    #[test]
+    fn a_live_edit_taken_back_meanwhile_touches_no_step() {
+        let (mut doc, w) = wall_doc();
+        let steps = doc.undo_steps().len();
+        let mut a = LiveEdit::new("Move Wall", vec![w.clone()]);
+        a.update(&mut doc, vec![shifted(&w, 1.0)]).unwrap();
+        assert_eq!(doc.undo_steps().len(), steps, "a preview is no step");
+        let shown = doc.model().clone();
+        assert!(a.keep(&mut doc));
+        assert_eq!(doc.model(), &shown, "kept: the project is what was shown");
+        assert_eq!(doc.confirmed(), &shown);
+        assert_eq!(doc.undo_steps().len(), steps + 1, "one step");
+        let w1 = doc.model().get(w.id).unwrap().clone();
+        let mut b = LiveEdit::new("Move Wall", vec![w1.clone()]);
+        b.update(&mut doc, vec![shifted(&w1, 0.5)]).unwrap();
+        assert!(doc.undo(), "the user's Undo: move A taken back");
+        let (model, undo, redo) = (
+            doc.model().clone(),
+            doc.undo_steps().len(),
+            doc.redo_steps().len(),
+        );
+        assert!(b.update(&mut doc, vec![shifted(&w1, 0.7)]).is_err());
+        b.cancel(&mut doc);
+        assert_eq!(doc.model(), &model, "nothing touched");
+        assert_eq!(
+            (doc.undo_steps().len(), doc.redo_steps().len()),
+            (undo, redo),
+            "the history as it was: move A can be redone"
+        );
     }
 
     /// P-3: asked again for what it shows, a live edit keeps it only while
@@ -2889,6 +3038,8 @@ mod tests {
     /// touches nothing); left alone, it is kept, the model as it was.
     #[test]
     fn a_live_edit_asked_the_same_again_keeps_it_only_if_nothing_else_changed() {
+        // the classic preview, a step (see the test after this one)
+        TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(true)));
         let (mut doc, w) = wall_doc();
         let ask = || vec![shifted(&w, 1.0)];
         // left alone: kept, no new step, no new revision
@@ -2953,6 +3104,61 @@ mod tests {
             1,
             "free, it alone moves"
         );
+        TEST_CLASSIC_PREVIEW.with(|c| c.set(None));
+    }
+
+    /// P-3 with the preview of P-7 B-1: asked again for what it shows, a
+    /// live edit keeps its preview while nothing else has touched the
+    /// project; a change meanwhile takes the preview back, and the same
+    /// request then fails, touching nothing; free of its joins, it alone
+    /// moves.
+    #[test]
+    fn a_live_edit_preview_asked_the_same_again_is_kept_only_if_nothing_else_changed() {
+        let (mut doc, w) = wall_doc();
+        let before = doc.model().clone();
+        let ask = || vec![shifted(&w, 1.0)];
+        let mut edit = LiveEdit::new("Move Wall", vec![w.clone()]);
+        edit.update(&mut doc, ask()).unwrap();
+        let (rev, shown) = (doc.model().revision(), doc.preview_id());
+        assert!(shown.is_some(), "a preview");
+        assert_eq!(doc.confirmed(), &before, "the project untouched");
+        edit.update(&mut doc, ask()).unwrap();
+        assert_eq!(doc.model().revision(), rev, "kept as it is");
+        assert_eq!(doc.preview_id(), shown);
+        let joined = doc.model().clone();
+        assert!(
+            joined
+                .iter()
+                .filter(|e| before.get(e.id) != Some(*e))
+                .count()
+                > 1,
+            "the walls joined to it follow"
+        );
+        edit.free = true;
+        edit.update(&mut doc, ask()).unwrap();
+        assert_eq!(
+            doc.model()
+                .iter()
+                .filter(|e| before.get(e.id) != Some(*e))
+                .count(),
+            1,
+            "free, it alone moves"
+        );
+        // a change meanwhile
+        let other = doc.model().iter().find(|e| e.id != w.id).unwrap().clone();
+        let mut renamed = other.clone();
+        renamed.name.push_str(" (renamed)");
+        doc.commit(Transaction::new("Rename").replace(other, renamed))
+            .unwrap();
+        let after = doc.model().clone();
+        assert!(
+            edit.update(&mut doc, ask()).is_err(),
+            "taken back meanwhile"
+        );
+        assert_eq!(doc.model(), &after, "nothing touched");
+        assert_eq!(doc.undo_label(), Some("Rename"));
+        assert!(edit.cancel(&mut doc));
+        assert_eq!(doc.model(), &after);
     }
 
     /// V-10: a live edit belongs to the project it began in: in another
@@ -2998,13 +3204,15 @@ mod tests {
     /// following the pointer are cancelled, even with the same name.
     #[test]
     fn copies_left_behind_stay_when_the_next_copies_are_cancelled() {
+        // the classic preview (a step): taken back by an Undo
+        TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(true)));
         let (mut doc, w) = wall_doc();
         let f = |m: &creabim_core::Model, e: &Element| {
             transform::transformed(m, e, &Xform::Move(DVec3::new(0.0, 3.0, 0.0)))
         };
         let mut first = CopyPreview::new(&doc, std::slice::from_ref(&w)).unwrap();
         first.update(&mut doc, "3 m".into(), &f).unwrap();
-        assert!(first.keep(), "the first copy left behind");
+        assert!(first.keep(&mut doc), "the first copy left behind");
         let after = doc.model().clone();
         let step = doc.last_step_id();
         let mut next = CopyPreview::new(&doc, std::slice::from_ref(&w)).unwrap();
@@ -3014,6 +3222,36 @@ mod tests {
         next.cancel(&mut doc);
         assert_eq!(doc.model(), &after, "the copy left behind stays");
         assert_eq!(doc.last_step_id(), step);
+        TEST_CLASSIC_PREVIEW.with(|c| c.set(None));
+    }
+
+    /// The same with the preview of P-7 B-1: the next copies are no step,
+    /// and a change made meanwhile (here a rename) takes their preview
+    /// back; cancelling them then takes nothing else.
+    #[test]
+    fn copies_left_behind_stay_when_the_next_copies_are_taken_back() {
+        let (mut doc, w) = wall_doc();
+        let f = |m: &creabim_core::Model, e: &Element| {
+            transform::transformed(m, e, &Xform::Move(DVec3::new(0.0, 3.0, 0.0)))
+        };
+        let mut first = CopyPreview::new(&doc, std::slice::from_ref(&w)).unwrap();
+        first.update(&mut doc, "3 m".into(), &f).unwrap();
+        assert!(first.keep(&mut doc), "the first copy left behind");
+        let left = doc.model().clone();
+        let mut next = CopyPreview::new(&doc, std::slice::from_ref(&w)).unwrap();
+        next.update(&mut doc, "3 m".into(), &f).unwrap();
+        assert!(doc.model().len() > left.len(), "the next copies shown");
+        assert_eq!(doc.confirmed(), &left, "and not in the project");
+        let now = doc.model().get(w.id).unwrap().clone();
+        let mut renamed = now.clone();
+        renamed.name = "Renamed".into();
+        doc.commit(Transaction::new("Rename").replace(now, renamed))
+            .unwrap();
+        let step = doc.last_step_id();
+        assert!(next.update(&mut doc, "3 m".into(), &f).is_err());
+        next.cancel(&mut doc);
+        assert_eq!(doc.model().len(), left.len(), "the copy left behind stays");
+        assert_eq!(doc.last_step_id(), step, "and the rename");
     }
 
     #[test]

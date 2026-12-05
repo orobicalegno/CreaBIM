@@ -1139,11 +1139,97 @@ fn bench_p7_b0_scenarios() {
     }
 }
 
+/// P-7 B-1 before and after, in the same build and conditions: the
+/// classic preview (the path before B-1, D5) and the preview of B-1, on
+/// 1 wall and 1 line in BIM 8, Mirror and Offset, with and without the 3D
+/// view's snaps, OSNAP on; then 1 line among 10,000.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_p7_b1_before_after() {
+    for classic in [true, false] {
+        crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(classic)));
+        println!(
+            "== anteprima {}",
+            if classic {
+                "classica (prima di B-1)"
+            } else {
+                "B-1"
+            }
+        );
+        b0_scenarios(true, &[8], &[false, true]);
+        let mut b = Bench::new(creabim_core::starter::starter_house());
+        let ids = add_lines(&mut b.app, 10000);
+        bench_move("Sposta 1 linea su 10.000", b, &ids[..1], true);
+    }
+    crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(None));
+}
+
 /// The B-0 benches check what they measure (2 copies, a short run).
 #[test]
 fn b0_benches_do_what_they_say() {
     CHECK_ONLY.with(|c| c.set(true));
     b0_scenarios(true, &[2], &[false, true]);
+}
+
+/// P-7 B-1: what one change of a command's preview costs, as the
+/// classic preview made it (a step committed, the one before taken back)
+/// and as B-1 makes it (a copy of the project with the change in it):
+/// one element moved a little further at each call, 40 calls.
+fn preview_cost(name: &str, b: &mut Bench, id: ElementId) {
+    for classic in [true, false] {
+        crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(Some(classic)));
+        let original = b.app.doc.model().get(id).unwrap().clone();
+        let mut edit = crate::modal::LiveEdit::new("Move", vec![original.clone()]);
+        let mut ms = vec![];
+        for i in 0..43 {
+            let shift = creabim_core::transform::Xform::Move(glam::DVec3::new(
+                0.01 * (i + 1) as f64,
+                0.0,
+                0.0,
+            ));
+            let moved =
+                creabim_core::transform::transformed(b.app.doc.model(), &original, &shift).unwrap();
+            let t = Instant::now();
+            edit.update(&mut b.app.doc, vec![moved]).unwrap();
+            if i >= 3 {
+                ms.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        assert!(edit.cancel(&mut b.app.doc), "{name}: taken back");
+        println!(
+            "B1COSTO {name} | {} | elementi {} | anteprima per cambiamento: mediana {:.2} ms, p95 {:.2} ms, massimo {:.2} ms",
+            if classic { "classica (passo)" } else { "B-1 (copia)" },
+            b.elements(),
+            quantile(&ms, 0.5),
+            quantile(&ms, 0.95),
+            ms.iter().copied().fold(0.0, f64::max)
+        );
+    }
+    crate::modal::TEST_CLASSIC_PREVIEW.with(|c| c.set(None));
+}
+
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_p7_b1_preview_cost() {
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    let lines = add_lines(&mut b.app, 10000);
+    preview_cost("casa + 10.000 linee, 1 linea", &mut b, lines[0]);
+    for copies in [8, 24] {
+        let mut b = Bench::new(big_bim(copies));
+        let walls = bim(&mut b, super::diagui::BimSet::Walls);
+        preview_cost(&format!("BIM {copies} copie, 1 muro"), &mut b, walls[0]);
+    }
+}
+
+/// The preview cost bench checks what it measures (a short run).
+#[test]
+fn preview_cost_bench_does_what_it_says() {
+    CHECK_ONLY.with(|c| c.set(true));
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    let lines = add_lines(&mut b.app, 50);
+    let before = b.app.doc.model().clone();
+    preview_cost("verifica", &mut b, lines[0]);
+    assert!(b.app.doc.model() == &before, "the project as it was");
 }
 
 /// Move following the pointer, then the mouse still: what each frame
