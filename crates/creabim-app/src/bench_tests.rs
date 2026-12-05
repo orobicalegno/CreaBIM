@@ -1947,6 +1947,136 @@ fn bench_diagnostics_per_call() {
     crate::diag::set_enabled(false);
 }
 
+/// P-5: with OSNAP off the 3D view gathers no snaps while a command runs
+/// in a plan; turned on in the middle of the command they are there at
+/// once, at the model's revision, with the selection left out; Esc, Undo
+/// and Redo leave them following the model.
+#[test]
+fn snaps_3d_are_gathered_only_with_osnap_on_and_at_once_when_turned_on() {
+    // a check, not a measurement: the reference index's checks stay on
+    CHECK_ONLY.with(|c| c.set(true));
+    let mut b = Bench::new(creabim_core::starter::starter_house());
+    b.app.scene = (*creabim_geom::shared_scene(b.app.doc.model())).clone();
+    let wall = b
+        .app
+        .doc
+        .model()
+        .iter()
+        .find(|e| matches!(e.kind, ElementKind::Wall(_)))
+        .map(|e| e.id)
+        .unwrap();
+    let exclude = |b: &Bench| {
+        b.app
+            .selection
+            .active
+            .map(|id| crate::planview::joined_with(&b.app.doc, id))
+            .unwrap_or_default()
+    };
+    let held = |b: &Bench| b.app.snaps_3d.as_ref().map(|s| s.2.held());
+    let at_rev =
+        |b: &Bench| b.app.snaps_3d.as_ref().map(|s| s.0) == Some(b.app.doc.model().revision());
+    b.app.plan.snap.on = false;
+    b.select(&[wall]);
+    let ctx = b.ctx.clone();
+    b.app
+        .run_command(&ctx, crate::commands::Command::Move, None);
+    let base = egui::Pos2::new(600.0, 500.0);
+    b.click(base);
+    for p in path(base + egui::vec2(0.0, 20.0), 5) {
+        b.hover(p);
+        assert!(b.app.diag_doing().following);
+        let ex = exclude(&b);
+        b.app.refresh_snaps_3d(&ex);
+        assert_eq!(held(&b), Some(0), "OSNAP off: nothing gathered");
+    }
+    // F3 in the middle of the move: gathered at once, the moved wall and
+    // what joins it left out
+    b.app.plan.snap.on = true;
+    b.hover(base + egui::vec2(30.0, 30.0));
+    let ex = exclude(&b);
+    assert!(ex.contains(&wall));
+    b.app.refresh_snaps_3d(&ex);
+    assert!(
+        held(&b).is_some_and(|n| n > 100),
+        "gathered: {:?}",
+        held(&b)
+    );
+    assert!(at_rev(&b), "at the model as it is now");
+    assert_eq!(
+        b.app.snaps_3d.as_ref().unwrap().1,
+        ex,
+        "the selection left out"
+    );
+    // and off again: let go
+    b.app.plan.snap.on = false;
+    b.hover(base + egui::vec2(35.0, 30.0));
+    b.app.refresh_snaps_3d(&exclude(&b));
+    assert_eq!(held(&b), Some(0));
+    // Esc: the project as it was; OSNAP on: the snaps follow it
+    b.frame(vec![key(egui::Key::Escape)]);
+    b.frame(vec![key(egui::Key::Escape)]);
+    assert!(b.app.plan.modal.is_none());
+    b.app.plan.snap.on = true;
+    b.app.refresh_snaps_3d(&exclude(&b));
+    assert!(at_rev(&b) && held(&b).is_some_and(|n| n > 100));
+    // placed, undone, redone: each time at the new revision
+    b.app
+        .run_command(&ctx, crate::commands::Command::Move, None);
+    b.click(base);
+    b.click(base + egui::vec2(40.0, 25.0));
+    assert!(b.app.plan.modal.is_none(), "placed");
+    for c in [
+        crate::commands::Command::Undo,
+        crate::commands::Command::Redo,
+    ] {
+        b.app.run_command(&ctx, c, None);
+        b.app.refresh_snaps_3d(&exclude(&b));
+        assert!(at_rev(&b) && held(&b).is_some_and(|n| n > 100), "{c:?}");
+    }
+}
+
+/// P-5: with OSNAP off, what the 3D view's snaps give is the same point
+/// whether they hold the model or nothing: every cursor, with and without a
+/// start point, Ortho and the step set or not, Alt held or not.
+#[test]
+fn with_osnap_off_the_3d_snaps_give_the_same_point_full_or_empty() {
+    let model = creabim_core::starter::starter_house();
+    let scene = creabim_geom::scene::build_scene(&model);
+    let mut full = crate::snaps::Snapper::from_scene(&scene, &[]);
+    full.add_guides(&model, GUIDE_REACH_3D);
+    assert!(full.held() > 100);
+    let empty = crate::snaps::Snapper::new();
+    // a plan seen from above, 40 px a metre
+    let project = |p: glam::DVec3| Some(egui::pos2(p.x as f32 * 40.0, -p.y as f32 * 40.0));
+    let mut compared = 0;
+    for (ortho, increment) in [(false, false), (true, false), (false, true), (true, true)] {
+        let cfg = crate::snaps::SnapSettings {
+            on: false,
+            ortho,
+            increment,
+            ..Default::default()
+        };
+        for alt in [false, true] {
+            let cfg = cfg.live(alt);
+            for x in (-40..640).step_by(37) {
+                for y in (-400..40).step_by(37) {
+                    let cursor = egui::pos2(x as f32, y as f32);
+                    let free = Some(glam::DVec3::new(x as f64 / 40.0, -y as f64 / 40.0, 0.0));
+                    for from in [None, Some(glam::DVec3::new(1.0, 1.0, 0.0))] {
+                        assert_eq!(
+                            full.snap(&cfg, cursor, &project, from, free),
+                            empty.snap(&cfg, cursor, &project, from, free),
+                            "{cursor:?} {from:?} ortho {ortho} step {increment}"
+                        );
+                        compared += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(compared > 2_000, "{compared}");
+}
+
 /// The 3D view's snaps beside a plan (P-5): Move in the plan, the 3D view
 /// open next to it, OSNAP off and on. The tests have no graphics card, so
 /// the 3D view is not drawn: each frame runs what it runs for its snaps

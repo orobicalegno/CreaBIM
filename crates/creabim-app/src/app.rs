@@ -246,6 +246,9 @@ pub struct CreaBimApp {
     /// Snaps for the 3D view: built from the scene without the listed
     /// elements, at a model revision.
     snaps_3d: Option<(u64, Vec<ElementId>, Snapper)>,
+    /// The 3D snaps hold nothing of the model: OSNAP was off when they
+    /// were last made (P-5); turned on, they are gathered at once.
+    snaps_3d_bare: bool,
     /// First click of a two-click tool in the 3D view, on a level.
     pending_3d: Option<(DVec2, ElementId)>,
     /// A beam drawn on a face (MU40): its first point, the face's plane
@@ -523,6 +526,7 @@ impl CreaBimApp {
             box_armed: false,
             box_3d: None,
             snaps_3d: None,
+            snaps_3d_bare: false,
             pending_3d: None,
             beam_face: None,
             rested_3d: (vec![], None),
@@ -4810,11 +4814,23 @@ impl CreaBimApp {
         // and not while a drag runs anywhere (a grip dragged in a plan
         // changes the model every frame: MU39, 60 ms a frame here)
         let frozen = frozen || crate::trace::held();
+        // OSNAP off: no point, edge, guide or grid line of the model is
+        // snapped to (every kind is off, Ortho and the step with them: see
+        // SnapSettings::allows), so the free point is what comes back
+        // whatever the snaps hold; they are not gathered then (P-5: in a
+        // plan's Move, every frame, 60-350 ms beside the 3D view). Turned
+        // on, even during a command or a drag, they are gathered at once.
+        let osnap = self.plan.snap.on;
         let fresh = self
             .snaps_3d
             .as_ref()
-            .is_some_and(|(r, _, _)| *r == rev || frozen);
-        if !fresh {
+            .is_some_and(|(r, _, _)| *r == rev || frozen)
+            && self.snaps_3d_bare == !osnap;
+        if !fresh && !osnap {
+            self.snaps_3d = Some((rev, vec![], Snapper::new()));
+            self.snaps_3d_bare = true;
+        } else if !fresh {
+            self.snaps_3d_bare = false;
             let mut snapper = Snapper::from_scene(&self.scene, &[]);
             snapper.add_guides(self.doc.model(), GUIDE_REACH_3D);
             snapper.add_grids(self.doc.model(), &self.hidden_in_3d());
