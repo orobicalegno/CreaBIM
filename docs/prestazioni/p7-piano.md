@@ -350,7 +350,7 @@ Regole comuni a ogni fase:
 | **B-0** | Basi e diagnosi | no | nessuno, ma rende le fasi dopo verificabili | basso |
 | **B-1** | Anteprima fuori dal documento, disegnata ancora con M3 | no (stesso disegno) | integrità: nessuna modifica prima della conferma; meno lavoro sull'annullamento | medio |
 | **B-S** | Snap fermi + mobili in pianta e in 3D | solo snap più corretti (nessun punto obsoleto) | 3D con OSNAP acceso: −49 ms sul PC, −340 ms in BIM 8 | medio |
-| **B-2** | M1 in pianta: trasformazione delle primitive (CAD e BIM rigidi) | no (stesso disegno) | casa + 10.000 linee: da 120-210 ms a 45-60 ms; 1 linea su 10.000: da 110-130 ms a 10-15 ms | medio |
+| **B-2** | M1 in pianta: trasformazione delle primitive (CAD e BIM rigidi) | no (stesso disegno) | casa + 10.000 linee, senza vista 3D (o con B-S e B-4 fatte): da 120-130 ms a 45-60 ms; 1 linea su 10.000: da 110-130 ms a 10-15 ms | medio |
 | **B-3** | M2 in pianta: ricostruzione locale di *T* (BIM con dipendenze) | no (stesso disegno) | 1 muro nel progetto grande: da 2,6-3,4 s a decine di ms; 1 muro nella casa: da 20 a 5-10 ms | alto |
 | **B-4** | 3D su GPU con la trasformazione; sezioni e prospetti secondo D3 | no | vista 3D durante lo spostamento: da 10-80 ms a pochi ms | medio-alto (GPU vera) |
 | **B-5** | Disegno 2D su GPU: fondo pronto, *T* trasformato | no | 10.000 linee spostate: vista 2D da 41-51 ms a pochi ms | medio-alto (GPU vera) |
