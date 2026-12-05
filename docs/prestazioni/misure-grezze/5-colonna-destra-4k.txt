@@ -1,0 +1,37 @@
+Sposta 1 linee, progetto piccolo         snap=false R total=0.16 R prop_tabs=0.00 R header=0.10 R properties=0.05 show_plan=1.45
+Sposta 1 linee su 10.000                 snap=false R total=1.60 R prop_tabs=0.00 R header=1.51 R properties=0.09 show_plan=163.09
+Sposta 10 linee, progetto piccolo        snap=false R total=0.15 R prop_tabs=0.00 R header=0.11 R properties=0.04 show_plan=1.16
+Sposta 10 linee su 10.000                snap=false R total=2.83 R prop_tabs=0.00 R header=2.71 R properties=0.09 show_plan=162.76
+Sposta 100 linee, progetto piccolo       snap=false R total=0.40 R prop_tabs=0.00 R header=0.36 R properties=0.04 show_plan=1.97
+Sposta 100 linee su 10.000               snap=false R total=17.42 R prop_tabs=0.00 R header=17.33 R properties=0.10 show_plan=186.03
+Sposta 160 linee, progetto piccolo       snap=false R total=0.71 R prop_tabs=0.00 R header=0.67 R properties=0.04 show_plan=2.82
+Sposta 160 linee su 10.000               snap=false R total=27.90 R prop_tabs=0.00 R header=27.80 R properties=0.11 show_plan=197.67
+Sposta 640 linee, progetto piccolo       snap=false R total=7.04 R prop_tabs=0.00 R header=6.96 R properties=0.06 show_plan=13.22
+Sposta 640 linee su 10.000               snap=false R total=99.04 R prop_tabs=0.00 R header=98.91 R properties=0.12 show_plan=282.73
+Sposta 1000 linee, progetto piccolo      snap=false R total=14.77 R prop_tabs=0.00 R header=14.70 R properties=0.06 show_plan=25.43
+Sposta 1000 linee su 10.000              snap=false R total=149.58 R prop_tabs=0.00 R header=149.03 R properties=0.12 show_plan=343.81
+Sposta 5000 linee, progetto piccolo      snap=false R total=355.92 R prop_tabs=0.00 R header=355.78 R properties=0.11 show_plan=446.30
+Sposta 5000 linee su 10.000              snap=false R total=834.65 R prop_tabs=0.00 R header=834.53 R properties=0.12 show_plan=1048.64
+Sposta 10000 linee, progetto piccolo     snap=false R total=1655.47 R prop_tabs=0.00 R header=1654.70 R properties=0.14 show_plan=1914.52
+Sposta 10000 linee su 10.000             snap=false R total=1798.67 R prop_tabs=0.00 R header=1798.54 R properties=0.13 show_plan=2081.45
+Sposta 1 linee, progetto piccolo         snap=true  R total=0.11 R prop_tabs=0.00 R header=0.07 R properties=0.04 show_plan=1.04
+Sposta 1 linee su 10.000                 snap=true  R total=1.48 R prop_tabs=0.00 R header=1.39 R properties=0.09 show_plan=166.70
+Sposta 10 linee, progetto piccolo        snap=true  R total=0.14 R prop_tabs=0.00 R header=0.10 R properties=0.04 show_plan=1.13
+Sposta 10 linee su 10.000                snap=true  R total=2.78 R prop_tabs=0.00 R header=2.68 R properties=0.08 show_plan=157.94
+Sposta 100 linee, progetto piccolo       snap=true  R total=0.40 R prop_tabs=0.00 R header=0.36 R properties=0.04 show_plan=2.14
+Sposta 100 linee su 10.000               snap=true  R total=16.31 R prop_tabs=0.00 R header=16.22 R properties=0.10 show_plan=180.89
+Sposta 160 linee, progetto piccolo       snap=true  R total=0.71 R prop_tabs=0.00 R header=0.67 R properties=0.04 show_plan=3.00
+Sposta 160 linee su 10.000               snap=true  R total=25.70 R prop_tabs=0.00 R header=25.57 R properties=0.11 show_plan=200.45
+Sposta 640 linee, progetto piccolo       snap=true  R total=6.54 R prop_tabs=0.00 R header=6.49 R properties=0.05 show_plan=14.27
+Sposta 640 linee su 10.000               snap=true  R total=96.01 R prop_tabs=0.00 R header=95.86 R properties=0.12 show_plan=302.15
+Sposta 1000 linee, progetto piccolo      snap=true  R total=17.04 R prop_tabs=0.00 R header=16.96 R properties=0.08 show_plan=28.28
+Sposta 1000 linee su 10.000              snap=true  R total=150.07 R prop_tabs=0.00 R header=149.94 R properties=0.12 show_plan=377.89
+Sposta 5000 linee, progetto piccolo      snap=true  R total=342.48 R prop_tabs=0.00 R header=342.37 R properties=0.11 show_plan=463.36
+Sposta 5000 linee su 10.000              snap=true  R total=846.81 R prop_tabs=0.00 R header=846.68 R properties=0.12 show_plan=1280.06
+Sposta 10000 linee, progetto piccolo     snap=true  R total=1554.46 R prop_tabs=0.00 R header=1554.34 R properties=0.12 show_plan=1949.12
+Sposta 10000 linee su 10.000             snap=true  R total=1734.05 R prop_tabs=0.00 R header=1733.93 R properties=0.12 show_plan=2191.02
+Sposta 1 muro                            snap=false R total=2.69 R prop_tabs=0.00 R header=1.36 R properties=1.33 show_plan=20.34
+Sposta i muri del piano terra            snap=false R total=15.79 R prop_tabs=0.00 R header=14.41 R properties=1.37 show_plan=22.00
+Sposta 1 muro                            snap=true  R total=3.78 R prop_tabs=0.00 R header=1.79 R properties=1.79 show_plan=22.88
+Sposta i muri del piano terra            snap=true  R total=16.22 R prop_tabs=0.00 R header=14.80 R properties=1.42 show_plan=23.92
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 400 filtered out; finished in 472.28s

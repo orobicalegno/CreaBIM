@@ -5,20 +5,87 @@
 use super::*;
 use crate::theme::Theme;
 use crate::ui_model::{self, Item};
-use crate::webui::{Msg, Pane, WebUi};
+use crate::webui::{Msg, Pane, PaneState, WebUi};
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 /// Height of the top bar (menus, tools and the tool options strip) and the
 /// status bar, in points.
 pub(super) const TOP_H: f32 = 105.0;
+/// The top bands without the tool options strip (Select, with nothing to set).
+pub(super) const TOP_H_SHORT: f32 = 75.0;
 pub(super) const STATUS_H: f32 = 26.0;
 /// Size of the 3D view's navigation buttons.
 const NAV_W: f32 = 420.0;
 const NAV_H: f32 = 34.0;
 
 thread_local! {
-    static LEFT_CACHE: std::cell::RefCell<Option<(String, Value)>> =
+    static LEFT_CACHE: std::cell::RefCell<Option<LeftCache>> =
         const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times the left column's tree was built (tests).
+    static LEFT_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// What the left column's tree was built for, besides the model's
+/// revision and marks: the project, how its elements were listed, and the
+/// app's own part. Compared field by field (W-3: the selection was
+/// written out as text every frame to make the key, 0.5 ms with 10,000
+/// selected).
+struct LeftKey {
+    doc: creabim_core::document::DocId,
+    listed: u64,
+    selection: crate::selection::Selection,
+    active_view: Option<ElementId>,
+    folded: bool,
+    theme: &'static str,
+    profile: Option<String>,
+}
+
+/// The left column's tree as last built, and what it was built from.
+struct LeftCache {
+    key: LeftKey,
+    /// The model's revision it was last checked at.
+    revision: u64,
+    /// The marks it shows: numbered by place, a move can change them
+    /// while the listing stays.
+    marks: Marks,
+    value: Value,
+    /// `value` written out, for its pane.
+    text: Arc<str>,
+    /// New whenever `value` is made again.
+    version: u64,
+}
+
+impl LeftCache {
+    /// `value` made again: written out once, under a new version.
+    fn made(&mut self, value: Value) {
+        static VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        #[cfg(test)]
+        LEFT_BUILT.with(|b| b.set(b.get() + 1));
+        self.text = Arc::from(value.to_string());
+        self.value = value;
+        self.version = VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The marks the tree shows: the numbered ones, and the objects' types'.
+#[derive(PartialEq)]
+struct Marks {
+    numbered: std::collections::HashMap<ElementId, String>,
+    types: std::collections::HashMap<ElementId, String>,
+}
+
+impl Marks {
+    fn of(model: &creabim_core::Model) -> Self {
+        Marks {
+            numbered: creabim_core::marks::marks(model),
+            types: creabim_core::marks::object_marks(model),
+        }
+    }
 }
 
 pub(super) struct Shell {
@@ -142,6 +209,8 @@ pub(super) fn view_style_icon(s: ViewStyle) -> &'static str {
         ViewStyle::HiddenLine => "render-hidden-line",
         ViewStyle::Shaded => "render-edges",
         ViewStyle::Wireframe => "render-wireframe",
+        ViewStyle::White => "render-hidden-line",
+        ViewStyle::Maquette => "render-hidden-line",
     }
 }
 
@@ -424,7 +493,40 @@ impl CreaBimApp {
     }
 
     /// The items of a menu or dropdown, by its key.
+    /// A menu's items, each command in one menu only: entries that came
+    /// into two or three menus over time are kept where they belong (Levels
+    /// in Create, Types in Materials, styles and marks in Annotation,
+    /// selecting in Select, sheets and schedules in View).
     pub(super) fn menu_items(&self, key: &str) -> Vec<Item> {
+        let mut items = self.menu_items_all(key);
+        let drop: &[&str] = match key {
+            "menu:File" => &["levels", "styles", "marks", "new.sheet", "new.schedule"],
+            "menu:View" => &["levels"],
+            "menu:Create" => &["types.browser"],
+            "menu:Edit" => &["cmd:SelectAll", "cmd:SelectNone", "similar"],
+            "menu:Window" => &["open"],
+            _ => &[],
+        };
+        if !drop.is_empty() {
+            prune(&mut items, drop);
+        }
+        // in View's submenus: what View has at its top already
+        if key == "menu:View" {
+            for it in items.iter_mut() {
+                if let Item::Sub {
+                    label, items: sub, ..
+                } = it
+                {
+                    if label == "3D view visibility" {
+                        prune(sub, &["xray", "plan3d", "ground.grid"]);
+                    }
+                }
+            }
+        }
+        items
+    }
+
+    fn menu_items_all(&self, key: &str) -> Vec<Item> {
         if let Some(items) = self.area_menu(key) {
             return items;
         }
@@ -485,8 +587,40 @@ impl CreaBimApp {
             "menu:View" => self.view_menu(),
             "menu:Materials" => self.materials_menu(),
             "menu:Help" => self.help_menu(),
+            "menu:Window" => self.window_menu(),
             "menu:Create" => self.create_menu(),
-            "menu:Disegna" => self.draw_menu(),
+            "menu:Disegna" => self.draw_menu_part(0),
+            "menu:Modifica" => self.draw_menu_part(1),
+            "menu:Strumenti" => self.draw_menu_part(2),
+            "menu:Select" => self.select_bar_menu(),
+            "menu:Annotation" => self.annotation_menu(),
+            // the current layer, picked from the Home tab
+            "layers.current" => {
+                let table = creabim_core::detail::layers(self.doc.model());
+                let cur = self.plan.details.layer.clone();
+                let mut items =
+                    vec![Item::new("detail.layer:0", "0 (no layer)").checked(cur.is_none())];
+                for (i, depth) in table.tree() {
+                    let l = &table.layers[i];
+                    let mut tags = String::new();
+                    if l.hidden {
+                        tags.push_str("  · off");
+                    }
+                    if l.locked {
+                        tags.push_str("  · locked");
+                    }
+                    items.push(
+                        Item::new(
+                            format!("detail.layer:{}", i + 1),
+                            format!("{}{}{}", "    ".repeat(depth), l.name, tags),
+                        )
+                        .checked(cur.as_deref() == Some(l.name.as_str())),
+                    );
+                }
+                items.push(Item::Separator);
+                items.push(Item::new("layers.manager", "Layer properties…").icon("layers"));
+                items
+            }
             "tab:schedules" => schedule_items(),
             "tab:ifc" => vec![
                 Item::new("open", "Open an IFC file…").icon("folder-open"),
@@ -633,6 +767,12 @@ impl CreaBimApp {
                         );
                     }
                     items.push(Item::Separator);
+                    // AutoCAD's Add Selected: draw another like it
+                    items.push(
+                        Item::new("addselected", "Add selected (create one like it)")
+                            .icon("plus")
+                            .hint("Starts the command that draws this kind of object, with its type, layer and line type"),
+                    );
                     items.extend(self.wall_menu_items());
                     items.extend(self.join_menu_items());
                     items.extend(self.level_menu_items());
@@ -843,8 +983,11 @@ impl CreaBimApp {
             Item::new("open", "Open…")
                 .key("Ctrl+O")
                 .icon("folder-open")
-                .hint("Open a .creabim, .ifc or .ifcx file. Other files (.blend, .FCStd) are linked into this project."),
+                .hint("Open a .creabim, .ifc or .ifcx file; a .dxf goes under the plan shown. Other files (.blend, .FCStd) are linked into this project."),
             Item::sub("Open recent", recent).icon("folder"),
+            Item::new("import.dxf", "Import DXF…")
+                .icon("underlay")
+                .hint("A CAD drawing (DXF) under the plan shown, to trace over; EXPLODE turns it into drafting lines. A DWG: save it as DXF first."),
         ];
         if self.shell.web.is_none() {
             items.push(
@@ -998,6 +1141,29 @@ impl CreaBimApp {
     /// palette, with the views and sheets the File menu can also make.
     /// Disegna: AutoCAD's drawing and editing commands, in Italian, each
     /// with its alias; they run on the command line.
+    /// The AutoCAD menus, each its own: Disegna (0), Modifica (1) and
+    /// Strumenti (2), split from one list at their headers.
+    fn draw_menu_part(&self, part: usize) -> Vec<Item> {
+        let all = self.draw_menu();
+        let mut parts: Vec<Vec<Item>> = vec![vec![]];
+        for it in all {
+            match &it {
+                Item::Header(h) if h == "Modifica" || h == "Strumenti" => parts.push(vec![]),
+                _ => {}
+            }
+            parts.last_mut().expect("one").push(it);
+        }
+        let mut out = parts.into_iter().nth(part).unwrap_or_default();
+        // no header of its own on top, nor a separator at the end
+        if matches!(out.first(), Some(Item::Header(_))) {
+            out.remove(0);
+        }
+        while matches!(out.last(), Some(Item::Separator)) {
+            out.pop();
+        }
+        out
+    }
+
     fn draw_menu(&self) -> Vec<Item> {
         let c = |cmd: &str, label: &str, key: &'static str, icon: &'static str| {
             Item::new(format!("cmdline:{cmd}"), label)
@@ -1047,6 +1213,7 @@ impl CreaBimApp {
             .icon("ruler"),
             c("BLOCK", "Crea blocco", "B", "box"),
             c("NORTH", "Nord", "", "north-arrow"),
+            c("NORTHDIR", "Direzione del nord", "", "north-arrow"),
             Item::Separator,
             Item::Header("Modifica".into()),
             c("ERASE", "Cancella", "E", "trash-2"),
@@ -1086,6 +1253,7 @@ impl CreaBimApp {
                 "Zoom",
                 vec![
                     c("ZOOM E", "Estensioni", "Z E", "maximize-2"),
+                    c("ZOOM A", "Tutto", "Z A", "maximize-2"),
                     c("ZOOM W", "Finestra", "Z W", "zoom-in"),
                     c("ZOOM P", "Precedente", "Z P", "zoom-out"),
                 ],
@@ -1119,15 +1287,111 @@ impl CreaBimApp {
         ]
     }
 
+    /// The tools of the Create menu's groups, as the View and Annotation
+    /// menus take theirs (views, annotation) from it.
+    fn tool_group_items(&self, group: u8) -> Vec<Item> {
+        Tool::ALL
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| tool_group(**t) == group)
+            .map(|(i, t)| {
+                Item::new(format!("tool:{i}"), t.label())
+                    .icon(tool_icon(*t))
+                    .hint(t.hint())
+            })
+            .collect()
+    }
+
+    /// Annotation: dimensions, tags, notes, details and their styles.
+    fn annotation_menu(&self) -> Vec<Item> {
+        let mut items = vec![Item::Header("Annotation".into())];
+        items.extend(self.tool_group_items(3));
+        items.push(Item::Separator);
+        items.push(Item::new("tag.all", "Tag all").icon("tags").hint(
+            "Tag every door, window, fixture and room in the view that has no tag yet (Shift+T)",
+        ));
+        items.push(Item::new("styles", "Annotation styles…").icon("anno-styles"));
+        items.push(Item::new("marks", "Mark numbering…").icon("hash"));
+        items.push(Item::new("view.north", "North arrow").icon("north-arrow"));
+        items
+    }
+
+    /// Select, as its own menu: all, none, invert, the box's shape and how
+    /// it combines, by type, similar.
+    /// The open projects, to pick the one shown (phase E).
+    fn window_menu(&self) -> Vec<Item> {
+        let mut items = vec![Item::Header("Open projects".into())];
+        for (i, (name, unsaved)) in self.open_projects().into_iter().enumerate() {
+            let label = if unsaved { format!("{name} *") } else { name };
+            items.push(
+                Item::new(format!("window:{i}"), label)
+                    .icon("file-text")
+                    .checked(i == 0),
+            );
+        }
+        items.push(Item::Separator);
+        items.push(
+            Item::new("window.next", "Next project")
+                .icon("arrow-right")
+                .key("Ctrl+Tab")
+                .hint("Show the next open project"),
+        );
+        items.push(Item::new("new.empty", "New project").icon("file-plus"));
+        items.push(Item::new("open", "Open…").icon("folder-open").key("Ctrl+O"));
+        items.push(Item::Separator);
+        items.push(
+            Item::new("window.close", "Close this project")
+                .icon("x")
+                .hint("Close the project shown; the others stay open"),
+        );
+        if self.unsaved() {
+            items.push(
+                Item::new("window.close:discard", "Close without saving")
+                    .icon("trash-2")
+                    .hint("Close the project shown and lose its unsaved changes"),
+            );
+        }
+        items
+    }
+
+    fn select_bar_menu(&self) -> Vec<Item> {
+        use crate::boxsel::Combine as C;
+        let mut items = self.select_menu_items();
+        let how = crate::boxsel::combine();
+        items.push(Item::Separator);
+        items.push(Item::Header("A box or a click".into()));
+        for (i, (c, label, icon)) in [
+            (C::New, "New selection", "sel-new"),
+            (C::Add, "Add to it (Shift)", "sel-add"),
+            (C::Subtract, "Take from it (Ctrl)", "sel-sub"),
+            (C::Invert, "Invert what it takes", "sel-invert"),
+            (C::Intersect, "Keep what both hold", "sel-intersect"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            items.push(
+                Item::new(format!("sel.combine:{i}"), label)
+                    .icon(icon)
+                    .checked(how == c)
+                    .keep_open(),
+            );
+        }
+        if self.plan.edit.is_some() {
+            let k = crate::handles::pick();
+            items.push(Item::Separator);
+            items.push(Item::Header("In Edit mode".into()));
+            items.push(Item::new("sel.pick:1", "Points").key("1").checked(k == 1));
+            items.push(Item::new("sel.pick:2", "Edges").key("2").checked(k == 2));
+            items.push(Item::new("sel.pick:3", "Faces").key("3").checked(k == 3));
+        }
+        items
+    }
+
     fn create_menu(&self) -> Vec<Item> {
         let mut items = vec![];
-        for (group, title) in [
-            (1, "Building elements"),
-            (2, "Views"),
-            (5, "Site"),
-            (3, "Annotation"),
-            (4, "Sketching"),
-        ] {
+        // views are in View, annotation in Annotation
+        for (group, title) in [(1, "Building elements"), (5, "Site"), (4, "Sketching")] {
             items.push(Item::Header(title.into()));
             for (i, t) in Tool::ALL.iter().enumerate() {
                 if tool_group(*t) == group {
@@ -1194,10 +1458,6 @@ impl CreaBimApp {
                         .hint("Entourage from the catalogue: a car, people, for scale"),
                 );
             }
-            if group == 2 {
-                items.push(Item::new("new.sheet", "Sheet").icon("file-text"));
-                items.push(Item::sub("Schedule", schedule_items()).icon("table-2"));
-            }
         }
         items
     }
@@ -1263,7 +1523,7 @@ impl CreaBimApp {
                         &format!("{name} › {label} › "),
                         &mut out,
                     ),
-                    Entry::Tool(_) | Entry::Sep => {}
+                    Entry::Tool(_) | Entry::Sep | Entry::LayerCombo => {}
                 }
             }
         }
@@ -1383,6 +1643,9 @@ impl CreaBimApp {
             Item::new("nav.ortho", "Orthographic")
                 .checked(self.camera.ortho)
                 .hint("Parallel projection, without perspective"),
+            Item::new("nav.verticals", "Correct verticals")
+                .checked(self.camera.verticals)
+                .hint("Two-point perspective (keystone correction, as a shift lens): vertical edges stay vertical when the camera looks up or down"),
             Item::new("nav.camera", "Save as a camera")
                 .icon("camera")
                 .hint("A perspective view seen as the 3D window sees it now, kept under 3D views and shown in plans"),
@@ -1408,7 +1671,13 @@ impl CreaBimApp {
                 .key("Ctrl+Shift+T")
                 .icon("palette"),
         );
-        vec![
+        // the views to make, moved here from Create
+        let mut make = vec![Item::Header("New view".into())];
+        make.extend(self.tool_group_items(2));
+        make.push(Item::new("new.sheet", "Sheet").icon("file-text"));
+        make.push(Item::sub("Schedule", schedule_items()).icon("table-2"));
+        make.push(Item::Separator);
+        let rest = vec![
             Item::Header("2D view".into()),
             place(PlanPlacement::Docked, 0, "Docked beside 3D"),
             place(PlanPlacement::Window, 1, "In its own window"),
@@ -1479,7 +1748,9 @@ impl CreaBimApp {
             Item::new("ui.classic", "Classic panels")
                 .checked(self.shell.classic)
                 .hint("The plain built-in panels instead of the new interface"),
-        ]
+        ];
+        make.extend(rest);
+        make
     }
 
     /// The Step choices: Off, three in the project's units, and Custom.
@@ -1573,6 +1844,23 @@ impl CreaBimApp {
             return;
         }
         match head {
+            "window" => {
+                if let Some(i) = index {
+                    self.switch_project(i);
+                }
+            }
+            "window.next" => self.next_project(),
+            "addselected" => self.add_selected(ctx),
+            "window.close" => {
+                if self.unsaved() && arg != "discard" {
+                    self.status = format!(
+                        "{} has unsaved changes: save it (Ctrl+S), or Window › Close without saving.",
+                        crate::app::openprojects::project_name(&self.path)
+                    );
+                } else if !self.close_project() {
+                    self.status = "It is the only open project: open or make another first, or quit.".into();
+                }
+            }
             "cmd" => {
                 if let Some(c) = Command::ALL.into_iter().find(|c| format!("{c:?}") == arg) {
                     self.run_command(ctx, c, None);
@@ -1794,6 +2082,9 @@ impl CreaBimApp {
                 }
             }
             "layers.manager" => self.shell.layer_manager = !self.shell.layer_manager,
+            "layer.fromsel" | "layer.tocurrent" | "layer.off" | "layer.lock" | "layer.allon" => {
+                self.layer_quick(head);
+            }
             "osnap.once" => {
                 let kinds = crate::snaps::SnapSettings::SWITCH_KINDS;
                 let kind = match arg {
@@ -1871,43 +2162,43 @@ impl CreaBimApp {
                 }
             }
             "new.layered" => {
-                self.path = new_path("Layered walls");
                 self.load_model(creabim_core::sample::layered_house());
+                self.path = new_path("Layered walls");
                 self.status = "Loaded the layered sample house.".into();
             }
             "new.typed" => {
-                self.path = new_path("Wall types");
                 self.load_model(creabim_core::sample::typed_house());
+                self.path = new_path("Wall types");
                 self.status =
                     "Loaded the typed sample house: see Materials › Types… for its types.".into();
             }
             "new.furnished" => {
-                self.path = new_path("Furnished house");
                 self.load_model(creabim_core::sample::furnished_house());
+                self.path = new_path("Furnished house");
                 self.status =
                     "Loaded the furnished sample house: see Create › Catalogue… to place more."
                         .into();
             }
             "new.garden" => {
-                self.path = new_path("House in its garden");
                 self.load_model(creabim_core::garden::garden_house());
+                self.path = new_path("House in its garden");
                 self.status =
                     "Loaded the garden sample: see Create › Site and Create › Building elements."
                         .into();
             }
             "new.sample" => {
-                self.path = new_path("Starter house");
                 self.load_model(creabim_core::starter::starter_house());
+                self.path = new_path("Starter house");
                 self.status = STARTER_LOADED.into();
             }
             "new.simple" => {
-                self.path = new_path("Simple house");
                 self.load_model(sample_house());
+                self.path = new_path("Simple house");
                 self.status = "Loaded the simple sample house.".into();
             }
             "new.buried" => {
-                self.path = new_path("Beam in a wall");
                 self.load_model(creabim_core::sample::sample_with_buried_beam().0);
+                self.path = new_path("Beam in a wall");
                 self.status = "Loaded the sample house with a beam inside its south wall. Hover it in Section A and press Tab to reach the beam.".into();
             }
             "new.empty" => {
@@ -1955,6 +2246,7 @@ impl CreaBimApp {
             "units" => self.levels.units_open = true,
             "marks" => self.marks.open = true,
             "graphicstyles" => self.gstyles.open = true,
+            "hatches" => self.gstyles.open_patterns(),
             "underlay" => {
                 if let Some((view, level)) = self.active_plan() {
                     let u = match arg {
@@ -1975,6 +2267,7 @@ impl CreaBimApp {
                 }
             }
             "open" => self.open_dialog(),
+            "import.dxf" => self.import_dxf_dialog(),
             "open.path" => {
                 let path = self.path.clone();
                 self.open_path(&path);
@@ -2028,6 +2321,111 @@ impl CreaBimApp {
                 };
             }
             "xray" => self.set_xray(!self.shell.settings.xray),
+            "shadows3d" => {
+                // a saved 3D view in the focused area draws on its own: its
+                // look's shadows are what the command turns
+                if let Some(before) = self.focused_3d_view().cloned() {
+                    let mut after = before.clone();
+                    let mut on = false;
+                    if let ElementKind::View(v) = &mut after.kind {
+                        v.look.cues.shadows = match v.look.cues.shadows {
+                            Some(_) => None,
+                            None => Some(creabim_core::styles::Shadows {
+                                direction: -50.0,
+                                length: 0.6,
+                                opacity: 0.35,
+                            }),
+                        };
+                        on = v.look.cues.shadows.is_some();
+                        if on && v.style != creabim_core::ViewStyle::Shaded {
+                            v.style = creabim_core::ViewStyle::Shaded;
+                        }
+                    }
+                    let name = before.name.clone();
+                    match self
+                        .doc
+                        .commit(Transaction::new("Sun shadows").replace(before, after))
+                    {
+                        Ok(_) => {
+                            self.status = if on {
+                                format!("Sun shadows on in {name}, shaded. Its Properties set where they fall.")
+                            } else {
+                                format!("Sun shadows off in {name}.")
+                            }
+                        }
+                        Err(e) => self.status = format!("Couldn't change the shadows: {e}"),
+                    }
+                    return;
+                }
+                let s = &mut self.shell.settings;
+                s.shadows_3d = !s.shadows_3d;
+                s.store();
+                let lit = self.viewport.as_ref().is_none_or(|v| v.lit());
+                self.status = if !lit {
+                    "This graphics card can't draw the 3D view's shadows (Help > activity log says why). Saved 3D views and sheets still take them: their Properties, Shadows.".into()
+                } else if s.shadows_3d {
+                    "Sun shadows on. Render > Sun position moves the sun.".into()
+                } else {
+                    "Sun shadows off.".into()
+                };
+            }
+            "joints3d" => {
+                let s = &mut self.shell.settings;
+                s.joints_3d = !s.joints_3d;
+                s.store();
+                self.geometry_key = None;
+                self.status = if s.joints_3d {
+                    "Joints between like faces drawn.".into()
+                } else {
+                    "Joints between like faces left out: a wall on a wall of one material reads as one.".into()
+                };
+            }
+            "occlusion3d" => {
+                let s = &mut self.shell.settings;
+                s.occlusion_3d = !s.occlusion_3d;
+                s.store();
+                self.status = if s.occlusion_3d {
+                    "Ambient occlusion on: corners and the ground under overhangs shaded.".into()
+                } else {
+                    "Ambient occlusion off.".into()
+                };
+            }
+            "sun" => {
+                let at = match arg {
+                    "morning" => Some((100.0, 25.0)),
+                    "noon" => Some((180.0, 60.0)),
+                    "afternoon" => Some((225.0, 40.0)),
+                    "evening" => Some((265.0, 18.0)),
+                    _ => None,
+                };
+                match at {
+                    Some((az, alt)) => {
+                        let s = &mut self.shell.settings;
+                        (s.sun_azimuth, s.sun_altitude) = (az, alt);
+                        s.sun_follows_view = false;
+                        if !s.shadows_3d && !s.render_3d.is_model() {
+                            s.shadows_3d = true;
+                        }
+                        s.store();
+                        self.status = format!("The sun {az:.0}° from true north, {alt:.0}° high.");
+                    }
+                    None if arg == "follow" => {
+                        let s = &mut self.shell.settings;
+                        s.sun_follows_view = !s.sun_follows_view;
+                        s.store();
+                        self.status = if s.sun_follows_view {
+                            "The sun turns with the view: the shadow always falls to the left and away.".into()
+                        } else {
+                            "The real sun, from the project's true north.".into()
+                        };
+                    }
+                    None => self.sun_dialog = true,
+                }
+            }
+            "export3d" => {
+                self.export_3d = Some(index.unwrap_or(4000) as u32);
+                self.status = "Making the image…".into();
+            }
             "render3d" => {
                 if let Some(m) = index.and_then(|i| RenderMode::ALL.get(i)) {
                     let s = &mut self.shell.settings;
@@ -2100,6 +2498,16 @@ impl CreaBimApp {
             }
             "nav.orbitsel" => self.orbit_selection = !self.orbit_selection,
             "nav.ortho" => self.camera.ortho = !self.camera.ortho,
+            "nav.verticals" => {
+                self.camera.verticals = !self.camera.verticals;
+                self.shell.settings.correct_verticals = self.camera.verticals;
+                self.shell.settings.store();
+                self.status = if self.camera.verticals {
+                    "Verticals corrected: vertical edges stay vertical in perspective (two-point perspective).".into()
+                } else {
+                    "Verticals as the camera sees them (three-point perspective).".into()
+                };
+            }
             "nav.walk" => self.toggle_walk(),
             "nav.camera" => self.camera_from_3d(),
             "nav.zoomin" => self.camera.zoom(2.0),
@@ -2750,7 +3158,81 @@ impl CreaBimApp {
                     .icon(m.icon())
                     .hint(m.hint())
             })
+            .chain(self.light_items())
             .collect()
+    }
+
+    /// The saved 3D view the focused area shows in 2D, drawn on its own
+    /// (not by the 3D view's renderer).
+    fn focused_3d_view(&self) -> Option<&creabim_core::Element> {
+        let id = match self.areas.root.areas().get(self.areas.focus)? {
+            crate::areas::Shows::View(v) => *v,
+            _ => return None,
+        };
+        self.doc.model().get(id).filter(|e| {
+            matches!(&e.kind, ElementKind::View(v) if matches!(
+                v.kind,
+                ViewKind::Axonometric { .. } | ViewKind::Perspective { .. }
+            ))
+        })
+    }
+
+    /// The sun and sky of the 3D view, and its image at print size.
+    fn light_items(&self) -> Vec<Item> {
+        let s = &self.shell.settings;
+        let shadows_on = match self.focused_3d_view().map(|e| &e.kind) {
+            Some(ElementKind::View(v)) => v.look.cues.shadows.is_some(),
+            _ => s.shadows_3d,
+        };
+        let sun = |key: &str, label: &str, az: f64, alt: f64| {
+            Item::new(format!("sun:{key}"), label)
+                .checked(
+                    !s.sun_follows_view
+                        && (s.sun_azimuth - az).abs() < 0.5
+                        && (s.sun_altitude - alt).abs() < 0.5,
+                )
+                .hint(format!("The sun {az:.0}° from true north, {alt:.0}° high"))
+        };
+        vec![
+            Item::Separator,
+            Item::new("shadows3d", "Sun shadows")
+                .checked(shadows_on)
+                .icon("sun")
+                .hint("The sun casts shadows on the model and the ground, from the project's true north"),
+            Item::new("joints3d", "Joints between like faces")
+                .checked(s.joints_3d)
+                .hint("In the white model and the maquette: draw the line where two faces of one material carry on in one plane, as a wall on the wall below"),
+            Item::new("occlusion3d", "Ambient occlusion")
+                .checked(s.occlusion_3d)
+                .icon("moon")
+                .hint("Corners, recesses and the ground under overhangs shaded by the sky"),
+            Item::sub(
+                "Sun position",
+                vec![
+                    Item::new("sun:follow", "Turn with the view")
+                        .checked(s.sun_follows_view)
+                        .hint("The sun keeps to the same side of the view as you orbit, so the shadow always shows"),
+                    sun("morning", "Morning (east, low)", 100.0, 25.0),
+                    sun("noon", "Midday (south, high)", 180.0, 60.0),
+                    sun("afternoon", "Afternoon (south-west)", 225.0, 40.0),
+                    sun("evening", "Evening (west, low)", 265.0, 18.0),
+                    Item::new("sun:dialog", "Sun and shadows…")
+                        .hint("Where the sun stands, and how strong the shadows and the shading of corners are"),
+                ],
+            )
+            .icon("sun"),
+            Item::sub(
+                "Save image",
+                [2000u32, 4000, 8000]
+                    .into_iter()
+                    .map(|w| {
+                        Item::new(format!("export3d:{w}"), format!("{w} pixels wide…"))
+                            .hint("The 3D view as it is now, as a PNG image at high resolution")
+                    })
+                    .collect(),
+            )
+            .icon("image"),
+        ]
     }
 
     /// How the active section, elevation or 3D view can draw.
@@ -3277,6 +3759,13 @@ impl CreaBimApp {
                     })
                     .collect()));
             }
+            // a filled region by a click inside a closed outline, too
+            if matches!(self.plan.details.kind, DetailKind::Region { .. }) {
+                options.push(json!({
+                    "kind": "button", "id": "cmdline:HATCH", "icon": "hash", "label": "Pick inside",
+                    "hint": "Fill the area round a point you click: closed linework or a room. Its hatch is the one chosen here",
+                }));
+            }
             options.push(json!({
                 "kind": "button", "id": "detail.makesymbol", "icon": "copy", "label": "Make symbol",
                 "hint": "Make a symbol of the linework selected, to place again and again",
@@ -3586,13 +4075,8 @@ impl CreaBimApp {
                     ),
                 ]));
             }
-            sel_opts.push(json!({
-                "kind": "menu", "key": "select.menu", "label": "", "value": "Select",
-                "hint": "All, none, invert, similar, linked, random",
-            }));
-            sel_opts.push(json!({"kind": "sep"}));
-            sel_opts.extend(options);
-            options = sel_opts;
+            // the box's shape and the rest are in the Select menu now
+            let _ = sel_opts;
             hint = self.selection_hint();
         }
         let head = json!({
@@ -3747,10 +4231,8 @@ impl CreaBimApp {
         if !by_kind.is_empty() {
             items.push(Item::sub("All by type", by_kind).icon("layers"));
         }
-        let similar = self.similar_items();
-        if !similar.is_empty() {
-            items.push(Item::sub("Select similar", similar).icon("copy"));
-        }
+        // (Select similar is a submenu of its own already)
+        items.extend(self.similar_items());
         items
     }
 
@@ -3864,6 +4346,23 @@ impl CreaBimApp {
                     "open": self.popup_key().as_deref() == Some(key),
                 }),
                 Entry::Sep => json!({"kind": "sep"}),
+                Entry::LayerCombo => {
+                    let table = creabim_core::detail::layers(self.doc.model());
+                    let cur = self.plan.details.layer.clone();
+                    let colour = cur
+                        .as_deref()
+                        .and_then(|n| table.effective(n))
+                        .and_then(|l| l.color)
+                        .map(|[r, g, b]| format!("rgb({r},{g},{b})"))
+                        .unwrap_or_else(|| "#000".into());
+                    json!({
+                        "kind": "combo", "key": "layers.current",
+                        "value": cur.unwrap_or_else(|| "0 (no layer)".into()),
+                        "color": colour,
+                        "hint": "The current drafting layer: what you draw goes on it. Click to pick another",
+                        "open": self.popup_key().as_deref() == Some("layers.current"),
+                    })
+                }
             });
         }
         let tabs: Vec<Value> = crate::tooltabs::TABS
@@ -3872,10 +4371,12 @@ impl CreaBimApp {
             .map(|(i, t)| json!({"id": format!("tab:{i}"), "label": t, "on": i == tab}))
             .collect();
         let (tool_head, tool_options, options, more) = self.option_strip(ctx);
+        let strip = self.strip_shown(ctx);
         json!({
+            "strip": strip,
             "theme": self.theme(),
             "popup": self.popup_key(),
-            "menus": (["File", "Edit", "View", "Create", "Disegna", "Materials", "Help"].map(|m| json!({"name": m, "key": format!("menu:{m}")}))),
+            "menus": (["File", "Edit", "View", "Select", "Create", "Annotation", "Disegna", "Modifica", "Strumenti", "Materials", "Window", "Help"].map(|m| json!({"name": m, "key": format!("menu:{m}")}))),
             "quick": quick,
             // the selection count is in the status bar, where it belongs
             "doc": {
@@ -3897,6 +4398,24 @@ impl CreaBimApp {
             "options": options,
             "more": more,
         })
+    }
+
+    /// Is the tool options strip shown? Not for Select with nothing in it
+    /// to set: a line that only said how to select.
+    pub(super) fn strip_shown(&self, ctx: &egui::Context) -> bool {
+        if self.plan.tool != crate::planview::Tool::Select || self.plan.modal.is_some() {
+            return true;
+        }
+        let (_, tool_options, options, _) = self.option_strip(ctx);
+        !tool_options.is_empty() || !options.is_empty()
+    }
+
+    pub(super) fn top_h(&self, ctx: &egui::Context) -> f32 {
+        if self.shell.web.is_some() && !self.strip_shown(ctx) {
+            TOP_H_SHORT
+        } else {
+            TOP_H
+        }
     }
 
     /// The tool options strip: the tool's head and options, the view's
@@ -3945,7 +4464,7 @@ impl CreaBimApp {
             if let Some(v) = self.active_view.and_then(|id| self.view(id)) {
                 if matches!(
                     v.kind,
-                    ViewKind::Section { .. } | ViewKind::Axonometric { .. }
+                    ViewKind::Plan { .. } | ViewKind::Section { .. } | ViewKind::Axonometric { .. }
                 ) {
                     if matches!(v.kind, ViewKind::Section { .. }) {
                         options.push(json!({
@@ -3957,7 +4476,7 @@ impl CreaBimApp {
                     options.push(json!({
                         "kind": "menu", "key": "viewstyle", "label": "Style",
                         "value": v.style.label(), "icon": view_style_icon(v.style),
-                        "hint": "How this view draws, on its sheets too: hidden line, shaded with edges, or wireframe (every edge, the hidden ones too)",
+                        "hint": "How this view draws, on its sheets too: hidden line, shaded with edges, wireframe (every edge, the hidden ones too) or white model (white surfaces, dark cuts, soft sun shadows)",
                     }));
                 }
                 options.push(json!({
@@ -4140,40 +4659,115 @@ impl CreaBimApp {
         options
     }
 
-    /// The browser's state, built again only when what it shows changed:
-    /// building its rows (every element, marks and hints) took ~5 ms a
-    /// frame, every frame (MU39: the app felt a tad slower).
+    /// The states of the bands drawn by web panes every frame: the top
+    /// band, the left column (kept, see [`CreaBimApp::left_state`]), the
+    /// status bar and the 3D view's navigation buttons (in that order).
+    pub(crate) fn pane_states(&self, ctx: &egui::Context) -> [PaneState; 4] {
+        [
+            {
+                let _p = crate::app::Perf::new("top_state");
+                PaneState::Made(self.top_state(ctx))
+            },
+            {
+                let _p = crate::app::Perf::new("left_state");
+                self.left_cached(|l| PaneState::Kept {
+                    version: l.version,
+                    text: l.text.clone(),
+                })
+            },
+            PaneState::Made(self.status_state()),
+            PaneState::Made(self.nav_state()),
+        ]
+    }
+
+    /// The left column's tree, built again only when what it shows can
+    /// have changed (W-1): the elements listed (in or out, renamed, of
+    /// another class or type: [`creabim_core::Model::listing_revision`]),
+    /// their marks, the selection, the active view and the column's own
+    /// settings. A move, a drag, a new height leave it as it was, unless
+    /// a mark numbered by place changes with them.
     fn left_state(&self) -> Value {
-        let key = format!(
-            "{}|{:?}|{:?}|{}|{}|{:?}",
-            self.doc.model().revision(),
-            self.selection,
-            self.active_view,
-            self.shell.settings.left_folded,
-            self.theme(),
-            self.profiles.current,
-        );
+        self.left_cached(|l| l.value.clone())
+    }
+
+    /// `f` of the left column's tree kept, made again first if what it
+    /// shows changed (see [`CreaBimApp::left_state`]). Whenever it is
+    /// made again it is written out once, with a new version (W-2): the
+    /// pane is sent it only when the version is new and the text too.
+    fn left_cached<R>(&self, f: impl FnOnce(&LeftCache) -> R) -> R {
+        let model = self.doc.model();
+        let same = |k: &LeftKey| {
+            k.doc == self.doc.id()
+                && k.listed == model.listing_revision()
+                && k.selection == self.selection
+                && k.active_view == self.active_view
+                && k.folded == self.shell.settings.left_folded
+                && k.theme == self.theme()
+                && k.profile == self.profiles.current
+        };
         LEFT_CACHE.with(|c| {
-            if let Some((k, v)) = c.borrow().as_ref() {
-                // the tree holds still through a drag: the model changes
-                // each frame, its names and rows don't (5 ms a frame)
-                if *k == key || self.dragging() {
-                    return v.clone();
+            let mut c = c.borrow_mut();
+            let kept = c.as_ref().is_some_and(|l| same(&l.key));
+            match c.as_mut() {
+                Some(l) if kept && l.revision == model.revision() => {}
+                Some(l) if kept => {
+                    // the same listing: only the marks numbered by place
+                    // can have changed
+                    let marks = Marks::of(model);
+                    if marks != l.marks {
+                        l.marks = marks;
+                        l.made(self.left_state_now(&l.marks));
+                    }
+                    l.revision = model.revision();
+                }
+                _ => {
+                    let marks = Marks::of(model);
+                    let value = self.left_state_now(&marks);
+                    let key = LeftKey {
+                        doc: self.doc.id(),
+                        listed: model.listing_revision(),
+                        selection: self.selection.clone(),
+                        active_view: self.active_view,
+                        folded: self.shell.settings.left_folded,
+                        theme: self.theme(),
+                        profile: self.profiles.current.clone(),
+                    };
+                    let mut l = LeftCache {
+                        key,
+                        revision: model.revision(),
+                        marks,
+                        value: Value::Null,
+                        text: Arc::from(""),
+                        version: 0,
+                    };
+                    l.made(value);
+                    *c = Some(l);
                 }
             }
-            let v = self.left_state_now();
-            *c.borrow_mut() = Some((key, v.clone()));
-            v
+            let l = c.as_ref().expect("made above");
+            // in tests, what was kept is what building it again gives
+            // (benches turn the check off, as the reference index's)
+            #[cfg(test)]
+            if creabim_core::model::verifying_index() {
+                let fresh = self.left_state_now(&Marks::of(model));
+                assert!(l.value == fresh, "the left column kept is out of date");
+                assert!(
+                    l.text.as_ref() == fresh.to_string().as_str(),
+                    "its text is out of date"
+                );
+            }
+            f(l)
         })
     }
 
-    fn left_state_now(&self) -> Value {
+    fn left_state_now(&self, marks: &Marks) -> Value {
         let model = self.doc.model();
-        // the search finds elements by their marks (D01, W05) too
-        let marks = creabim_core::marks::marks(model);
+        // the search finds elements by their marks (D01, W05) too; objects
+        // share their type's mark, the types numbered once, not once per
+        // object row (W-1: 25 ms of the 28 with 10,000 lines)
         let mark = |e: &Element| match &e.kind {
-            ElementKind::Object(_) => creabim_core::marks::mark_of(model, e.id),
-            _ => marks.get(&e.id).cloned(),
+            ElementKind::Object(_) => creabim_core::marks::object_mark_among(&marks.types, e),
+            _ => marks.numbered.get(&e.id).cloned(),
         };
         let row = |e: &Element, opens: bool| {
             json!({
@@ -4254,7 +4848,29 @@ impl CreaBimApp {
                     let z = |e: &Element| model.level(e.id).map_or(0.0, |l| l.elevation);
                     items.sort_by(|a, b| z(b).total_cmp(&z(a)));
                 }
+                // a group of thousands (an exploded DXF's lines) lists its
+                // first few hundred and the selected ones: the whole list
+                // was built and sent to the page on every frame
+                const ROWS: usize = 300;
+                let more = items.len().saturating_sub(ROWS);
+                if more > 0 {
+                    let mut kept: Vec<&Element> = items[..ROWS].to_vec();
+                    kept.extend(
+                        items[ROWS..]
+                            .iter()
+                            .filter(|e| self.selection.contains(e.id))
+                            .take(ROWS),
+                    );
+                    items = kept;
+                }
                 let mut rows: Vec<Value> = items.iter().map(|e| row(e, opens)).collect();
+                if more > 0 {
+                    rows.push(json!({
+                        "id": "", "name": format!("… and {more} more"), "icon": "ellipsis",
+                        "sel": false, "active": false,
+                        "hint": "Too many to list: pick them in the view, or use Select › Select similar",
+                    }));
+                }
                 // a 3D view's crop boxes say whose they are
                 for (r, e) in rows.iter_mut().zip(&items) {
                     if let ElementKind::CropBox(c) = &e.kind {
@@ -4612,6 +5228,29 @@ impl CreaBimApp {
                 }
             }
             "down" if msg.pane != Pane::Popup => self.close_popup(),
+            // a page's own measurements (diagnostics, format 4)
+            "diag" => {
+                if let Some(ua) = b["ua"].as_str() {
+                    crate::diag::page_engine(ua);
+                }
+                let ms = |v: &serde_json::Value| v.as_f64().filter(|x| x.is_finite() && *x >= 0.0);
+                let local: Vec<f64> = b["local"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(ms).collect())
+                    .unwrap_or_default();
+                let round: Vec<(&'static str, f64)> = b["round"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|r| {
+                                let k = crate::diag::message_kind(r[0].as_str()?);
+                                Some((k, ms(&r[1])?))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                crate::diag::page_samples(&local, &round);
+            }
             "focus" => {
                 if let Some(web) = &mut self.shell.web {
                     web.focus_views();
@@ -4717,7 +5356,25 @@ impl CreaBimApp {
             }
             "size" => {
                 // the New project window keeps the size it opened with
+                if crate::diag::enabled() && b["d"].is_object() {
+                    crate::diag::menu_event(crate::diag::MenuEvent::Asked(Box::new(menu_ask(
+                        b,
+                        self.shell.popup.as_ref(),
+                    ))));
+                }
                 if let Some(p) = self.shell.popup.as_mut().filter(|p| p.key != "newproject") {
+                    if crate::diag::enabled() {
+                        let same = |k: &str, v: f32| {
+                            b[k].as_f64().is_none_or(|x| (x as f32 - v).abs() < 0.5)
+                        };
+                        if same("h", p.size.y)
+                            && (same("w", p.size.x)
+                                || matches!(p.key.as_str(), "palette" | CLOSE_KEY))
+                            && same("lx", p.lead)
+                        {
+                            crate::diag::count("web# size same");
+                        }
+                    }
                     let h = b["h"].as_f64().unwrap_or(100.0) as f32;
                     // the palette and Save the changes keep the width they
                     // were opened with
@@ -4833,15 +5490,22 @@ impl CreaBimApp {
             }
         }
         let ctx = ui.ctx().clone();
-        WebUi::pump();
+        {
+            let _t = crate::diag::timed("web: pump", "web: pump cpu");
+            WebUi::pump();
+        }
         let msgs = self
             .shell
             .web
             .as_ref()
             .map(|w| w.take())
             .unwrap_or_default();
-        for m in msgs {
-            self.handle_web(&ctx, m);
+        {
+            let _t = crate::diag::timed("web: messages", "web: messages cpu");
+            for m in msgs {
+                crate::diag::count(crate::diag::received(m.body["t"].as_str().unwrap_or("")));
+                self.handle_web(&ctx, m);
+            }
         }
         // what the app draws itself: below the bars, right of the browser,
         // above the status bar
@@ -4914,7 +5578,7 @@ impl CreaBimApp {
         let ppp = ctx.pixels_per_point();
         let none = egui::Frame::NONE;
         let top = egui::Panel::top("web_top")
-            .exact_size(TOP_H)
+            .exact_size(self.top_h(&ctx))
             .resizable(false)
             .show_separator_line(false)
             .frame(none)
@@ -5022,20 +5686,21 @@ impl CreaBimApp {
                     })
                 })
             });
+        let [top_state, left_state, status_state, nav_state] = self.pane_states(&ctx);
         let states = [
-            (Pane::Top, top, {
-                let _p = crate::app::Perf::new("top_state");
-                self.top_state(&ctx)
-            }),
-            (Pane::Left, left, {
-                let _p = crate::app::Perf::new("left_state");
-                self.left_state()
-            }),
-            (Pane::Status, status, self.status_state()),
+            (Pane::Top, top, top_state),
+            (Pane::Left, left, left_state),
+            (Pane::Status, status, status_state),
         ];
-        let nav_state = self.nav_state();
         // web menus float over the whole window, the web bands included
         let screen = ctx.viewport_rect();
+        let built = crate::diag::timed("web: menu build", "web: menu build cpu");
+        if let Some(p) = &self.shell.popup {
+            crate::diag::count(crate::diag::popup_kind(&p.key));
+        }
+        if self.shell.web_tip.is_some() && self.shell.popup.is_none() {
+            crate::diag::count("web# tip");
+        }
         let popup = self.shell.popup.as_ref().map(|p| {
             let up = p.up.or_else(|| opens_up(p, screen));
             let size = popup_size(&Popup { up, ..p.clone() }, screen);
@@ -5106,7 +5771,8 @@ impl CreaBimApp {
             // the Create menu lists every tool: its sections side by side
             let columns = match p.key.as_str() {
                 "menu:Create" => 3,
-                "menu:Disegna" => 3,
+                "menu:Disegna" => 2,
+                "menu:Modifica" => 2,
                 _ => 1,
             };
             (
@@ -5124,17 +5790,19 @@ impl CreaBimApp {
             )
         });
         let icons_extra = self.profile_thumbs();
+        drop(built);
         let Some(web) = &mut self.shell.web else {
             return false;
         };
+        web.tell_diagnostics();
         for (pane, rect, state) in states {
             web.place(pane, rect, ppp);
-            web.send(pane, &state);
+            web.send_state(pane, &state);
         }
         match nav {
             Some(rect) => {
                 web.place(Pane::Nav, rect, ppp);
-                web.send(Pane::Nav, &nav_state);
+                web.send_state(Pane::Nav, &nav_state);
             }
             None => web.park(Pane::Nav),
         }
@@ -5239,7 +5907,7 @@ impl CreaBimApp {
     pub(super) fn classic_menu(&mut self, ui: &mut egui::Ui) {
         let mut picked = None;
         egui::MenuBar::new().ui(ui, |ui| {
-            for m in ["File", "Edit", "View", "Materials", "Help"] {
+            for m in ["File", "Edit", "View", "Materials", "Window", "Help"] {
                 let items = self.menu_items(&format!("menu:{m}"));
                 ui.menu_button(m, |ui| {
                     if let Some(id) = ui_model::show(ui, &items) {
@@ -5267,6 +5935,65 @@ impl CreaBimApp {
 /// whole window height when that is too little); the page scrolls the rest.
 /// Where the bottom of a menu goes that has no room below its button but
 /// more above it: it opens upwards from the button's top.
+/// A size a popup's page asked for, with the details it sent (`d`, only
+/// while diagnostics are on) and the popup's size in the app then
+/// (format 5). Whatever is missing or not a number stays empty.
+fn menu_ask(b: &Value, popup: Option<&Popup>) -> crate::diag::MenuAsk {
+    let d = &b["d"];
+    let num = |v: &Value| v.as_f64().filter(|x| x.is_finite());
+    let nums = |v: &Value| -> Vec<f64> {
+        v.as_array()
+            .map(|a| a.iter().map(|x| num(x).unwrap_or(f64::NAN)).collect())
+            .unwrap_or_default()
+    };
+    let pairs = |v: &Value| -> Vec<[f64; 2]> {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| Some([num(&p[0])?, num(&p[1])?]))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let win = nums(&d["win"]);
+    let at = |i: usize| win.get(i).copied().unwrap_or(f64::NAN);
+    crate::diag::MenuAsk {
+        id: d["id"].as_str().unwrap_or("").chars().take(120).collect(),
+        why: d["why"]
+            .as_str()
+            .unwrap_or("altro")
+            .chars()
+            .take(20)
+            .collect(),
+        at: num(&d["at"]).unwrap_or(f64::NAN),
+        prev: [num(&d["prev"][0]), num(&d["prev"][1]), num(&d["prev"][2])],
+        asked: [
+            num(&b["w"]).unwrap_or(f64::NAN),
+            num(&b["h"]).unwrap_or(f64::NAN),
+            num(&b["lx"]).unwrap_or(0.0),
+        ],
+        raw: num(&d["raw"][0])
+            .zip(num(&d["raw"][1]))
+            .map(|(w, h)| [w, h]),
+        nat: pairs(&d["nat"]),
+        boxes: d["boxes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| Some([num(&p[0])?, num(&p[1])?, num(&p[2])?, num(&p[3])?]))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        scroll: d["scroll"]
+            .as_array()
+            .map(|a| a.iter().map(|x| x.as_bool().unwrap_or(false)).collect())
+            .unwrap_or_default(),
+        win: [at(0), at(1), at(2), at(3)],
+        dpr: num(&d["dpr"]).unwrap_or(f64::NAN),
+        had: popup.map_or([f32::NAN; 3], |p| [p.size.x, p.size.y, p.lead]),
+    }
+}
+
 fn opens_up(p: &Popup, screen: egui::Rect) -> Option<f32> {
     let top = p.above?;
     let below = screen.bottom() - p.at.y - 6.0;
@@ -5471,6 +6198,445 @@ mod tests {
         assert_eq!(scale, Some((crate::modal::Mode::Scale, false)));
     }
 
+    /// Every row's mark, by id, as the left column shows it.
+    fn row_marks(left: &Value) -> std::collections::HashMap<String, Value> {
+        left["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|g| g["rows"].as_array().unwrap())
+            .map(|r| (r["id"].as_str().unwrap().to_string(), r["mark"].clone()))
+            .collect()
+    }
+
+    /// W-1: the left column is built again only when what it shows can
+    /// have changed, and is then always what building it from scratch
+    /// gives (`left_state` checks that itself in tests, on every call):
+    /// moves of drafting lines, walls and slabs leave it; a mark numbered
+    /// by place that a move changes, a name, a level's height, a door
+    /// made a window, an element in or out, undo, redo, the selection,
+    /// the active view and another project each build it again.
+    #[test]
+    fn the_left_column_is_built_again_exactly_when_what_it_shows_changes() {
+        use creabim_core::{
+            marks::{MarkClass, MarkOrder, MarkRules},
+            DetailItem, DetailKind, DraftShape, OpeningKind, Transaction,
+        };
+        let mut app = crate::app::test_app();
+        let built = || LEFT_BUILT.with(|b| b.get());
+        // what changed it: (step, built again?)
+        let mut seen: Vec<(&str, bool)> = vec![];
+        let mut look = |app: &CreaBimApp, step: &'static str| {
+            let n = built();
+            let left = app.left_state();
+            assert_eq!(app.left_state(), left, "{step}: asked again, the same");
+            seen.push((step, built() > n));
+            left
+        };
+        look(&app, "start");
+        look(&app, "nothing changed");
+        let m = app.doc.model().clone();
+        let walls: Vec<_> = m
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .cloned()
+            .collect();
+        let plan = crate::app::diagui::first_plan(&m).expect("a plan");
+        let line = Element::new(
+            "Line",
+            ElementKind::Detail(DetailItem::new(
+                plan,
+                DetailKind::draft(DraftShape::Line),
+                vec![DVec2::ZERO, DVec2::new(1.0, 0.0)],
+            )),
+        );
+        app.doc
+            .commit(Transaction::new("Line").insert(line.clone()))
+            .unwrap();
+        look(&app, "a line added");
+        let shift = |e: &Element, d: DVec2| {
+            let mut e = e.clone();
+            match &mut e.kind {
+                ElementKind::Wall(w) => {
+                    w.start += d;
+                    w.end += d;
+                }
+                ElementKind::Detail(x) => x.points.iter_mut().for_each(|p| *p += d),
+                _ => unreachable!(),
+            }
+            e
+        };
+        let now = |app: &CreaBimApp, id| app.doc.model().get(id).unwrap().clone();
+        let l = now(&app, line.id);
+        app.doc
+            .commit(Transaction::new("Move").replace(l.clone(), shift(&l, DVec2::new(3.0, 1.0))))
+            .unwrap();
+        look(&app, "the line moved");
+        let w = now(&app, walls[0].id);
+        app.doc
+            .commit(Transaction::new("Move").replace(w.clone(), shift(&w, DVec2::new(0.5, 0.0))))
+            .unwrap();
+        look(&app, "a wall moved, marks by model order");
+        // walls numbered clockwise: a wall moved across the plan takes
+        // another number
+        let mut rules = MarkRules::default();
+        for r in &mut rules.rules {
+            if r.class == MarkClass::Wall {
+                r.auto = true;
+                r.order = MarkOrder::Clockwise;
+            }
+        }
+        let tx = creabim_core::marks::set_rules(app.doc.model(), rules);
+        app.doc.commit(tx).unwrap();
+        let before = row_marks(&look(&app, "walls numbered clockwise"));
+        let w = now(&app, walls[0].id);
+        let far = DVec2::new(-60.0, -60.0);
+        app.doc
+            .commit(Transaction::new("Move").replace(w.clone(), shift(&w, far)))
+            .unwrap();
+        let after = row_marks(&look(&app, "a wall moved, marks clockwise"));
+        assert_ne!(before, after, "the move renumbered the walls");
+        let w = now(&app, walls[1].id);
+        let mut renamed = w.clone();
+        renamed.name.push_str(" (renamed)");
+        app.doc
+            .commit(Transaction::new("Rename").replace(w, renamed))
+            .unwrap();
+        look(&app, "a wall renamed");
+        let (lid, _) = app
+            .doc
+            .model()
+            .levels()
+            .next()
+            .map(|(e, l)| (e.id, l.clone()))
+            .unwrap();
+        let mut lv = now(&app, lid);
+        if let ElementKind::Level(l) = &mut lv.kind {
+            l.elevation += 0.25;
+        }
+        app.doc
+            .commit(Transaction::new("Level").replace(now(&app, lid), lv))
+            .unwrap();
+        look(&app, "a level raised");
+        let door = app
+            .doc
+            .model()
+            .iter()
+            .find(|e| matches!(&e.kind, ElementKind::Opening(o) if o.kind == OpeningKind::Door))
+            .unwrap()
+            .clone();
+        let mut window = door.clone();
+        if let ElementKind::Opening(o) = &mut window.kind {
+            o.kind = OpeningKind::Window;
+        }
+        app.doc
+            .commit(Transaction::new("Window").replace(door, window))
+            .unwrap();
+        look(&app, "a door made a window");
+        app.doc
+            .commit(Transaction::new("Delete").remove_cascade(app.doc.model(), line.id))
+            .unwrap();
+        look(&app, "the line deleted");
+        assert!(app.doc.undo());
+        look(&app, "undo");
+        assert!(app.doc.redo());
+        look(&app, "redo");
+        app.selection.extend([walls[2].id], false);
+        look(&app, "a wall selected");
+        let other = app
+            .doc
+            .model()
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::View(_)) && Some(e.id) != app.active_view)
+            .map(|e| e.id);
+        app.active_view = other;
+        look(&app, "a view opened");
+        app.load_model(app.doc.model().clone());
+        look(&app, "the same project opened again");
+        // two projects just read, both never changed (revisions 0)
+        let read = |m: creabim_core::Model| {
+            serde_json::from_str::<creabim_core::Model>(&m.to_json()).unwrap()
+        };
+        let a = read(creabim_core::sample::sample_house());
+        let b = read(creabim_core::sample::furnished_house());
+        assert_eq!((a.listing_revision(), b.listing_revision()), (0, 0));
+        app.active_view = None;
+        app.selection.clear();
+        app.doc = creabim_core::Document::from_model(a);
+        look(&app, "a project read");
+        app.doc = creabim_core::Document::from_model(b);
+        look(&app, "another project read");
+        app.shell.settings.left_folded = !app.shell.settings.left_folded;
+        look(&app, "the column folded");
+        let theme = app.shell.theme;
+        app.shell.theme = crate::theme::Theme::ALL
+            .into_iter()
+            .find(|t| *t != theme)
+            .unwrap();
+        look(&app, "another theme");
+        app.profiles.current = Some("Another profile".into());
+        look(&app, "another profile");
+        look(&app, "nothing changed again");
+        let want = [
+            ("start", true),
+            ("nothing changed", false),
+            ("a line added", true),
+            ("the line moved", false),
+            ("a wall moved, marks by model order", false),
+            ("walls numbered clockwise", true),
+            ("a wall moved, marks clockwise", true),
+            ("a wall renamed", true),
+            ("a level raised", true),
+            ("a door made a window", true),
+            ("the line deleted", true),
+            ("undo", true),
+            ("redo", true),
+            ("a wall selected", true),
+            ("a view opened", true),
+            ("the same project opened again", true),
+            ("a project read", true),
+            ("another project read", true),
+            ("the column folded", true),
+            ("another theme", true),
+            ("another profile", true),
+            ("nothing changed again", false),
+        ];
+        assert_eq!(seen, want);
+    }
+
+    /// W-2: the left pane is sent its tree only when it changed: frames
+    /// with nothing new, or only lines moved, send nothing; a rename and a
+    /// selection send the new tree, exactly as built from scratch.
+    #[test]
+    fn the_left_pane_is_sent_only_what_changed() {
+        use creabim_core::Transaction;
+        let mut app = crate::app::test_app();
+        let ctx = egui::Context::default();
+        let mut sent = crate::webui::Sent::default();
+        let mut frame = |app: &CreaBimApp| {
+            let [_, left, _, _] = app.pane_states(&ctx);
+            sent.update(Pane::Left, &left).map(|t| t.to_string())
+        };
+        let fresh = |app: &CreaBimApp| app.left_state().to_string();
+        assert_eq!(frame(&app), Some(fresh(&app)), "the first frame");
+        assert_eq!(frame(&app), None, "nothing new");
+        let wall = app
+            .doc
+            .model()
+            .iter()
+            .find(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .unwrap()
+            .clone();
+        let mut moved = wall.clone();
+        if let ElementKind::Wall(w) = &mut moved.kind {
+            w.start.x += 0.3;
+            w.end.x += 0.3;
+        }
+        app.doc
+            .commit(Transaction::new("Move").replace(wall, moved.clone()))
+            .unwrap();
+        assert_eq!(frame(&app), None, "a wall moved: the tree is the same");
+        let mut renamed = moved.clone();
+        renamed.name = "Renamed wall".into();
+        app.doc
+            .commit(Transaction::new("Rename").replace(moved, renamed.clone()))
+            .unwrap();
+        let text = frame(&app).expect("renamed: sent");
+        assert!(text.contains("Renamed wall"));
+        assert_eq!(text, fresh(&app));
+        assert_eq!(frame(&app), None, "and once");
+        app.selection.extend([renamed.id], false);
+        assert_eq!(frame(&app), Some(fresh(&app)), "selected: sent");
+        assert!(app.doc.undo());
+        assert_eq!(frame(&app), Some(fresh(&app)), "undone: sent");
+        assert!(!fresh(&app).contains("Renamed wall"));
+        // walls numbered clockwise: a wall moved across the plan changes
+        // only marks, and they are sent
+        let mut rules = creabim_core::marks::MarkRules::default();
+        for r in &mut rules.rules {
+            if r.class == creabim_core::marks::MarkClass::Wall {
+                r.auto = true;
+                r.order = creabim_core::marks::MarkOrder::Clockwise;
+            }
+        }
+        let tx = creabim_core::marks::set_rules(app.doc.model(), rules);
+        app.doc.commit(tx).unwrap();
+        assert_eq!(frame(&app), Some(fresh(&app)), "numbered: sent");
+        let w = app.doc.model().get(renamed.id).unwrap().clone();
+        let mut far = w.clone();
+        if let ElementKind::Wall(x) = &mut far.kind {
+            x.start += DVec2::new(-60.0, -60.0);
+            x.end += DVec2::new(-60.0, -60.0);
+        }
+        let listed = app.doc.model().listing_revision();
+        app.doc
+            .commit(Transaction::new("Move").replace(w, far))
+            .unwrap();
+        assert_eq!(app.doc.model().listing_revision(), listed, "only moved");
+        assert_eq!(
+            frame(&app),
+            Some(fresh(&app)),
+            "renumbered by the move: sent"
+        );
+    }
+
+    /// Format 4: a page's own measurements reach the frame that receives
+    /// them (malformed ones are dropped), and a size a page asks for that
+    /// the popup has already is counted; the popup itself takes the size
+    /// as before.
+    #[test]
+    fn page_measurements_and_repeated_sizes_are_recorded() {
+        let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = crate::app::test_app();
+        let ctx = egui::Context::default();
+        app.shell.popup = Some(Popup {
+            key: "menu:File".into(),
+            at: egui::pos2(10.0, 10.0),
+            up: None,
+            above: None,
+            size: egui::vec2(200.0, 300.0),
+            lead: 0.0,
+        });
+        let msg = |body: Value| crate::webui::Msg {
+            pane: Pane::Popup,
+            body,
+        };
+        crate::diag::set_enabled(true);
+        crate::diag::frame_begin(0, false, false, None);
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "diag", "local": [4.5, -1, "x", 9.0], "round": [["size", 31.0], ["act", "bad"], [7, 2.0]]})),
+        );
+        app.handle_web(&ctx, msg(json!({"t": "diag", "local": "nonsense"})));
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "size", "w": 200.0, "h": 300.0, "lx": 0.0})),
+        );
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "size", "w": 220.0, "h": 300.0, "lx": 0.0})),
+        );
+        crate::diag::frame_end(false, false, Default::default());
+        let f = crate::diag::recent(60.0).pop().unwrap();
+        crate::diag::set_enabled(false);
+        assert_eq!(f.page_local, vec![4.5, 9.0]);
+        assert_eq!(f.page_round, vec![("size", 31.0)]);
+        let w = crate::diag::web_summary(&[f]);
+        assert_eq!(
+            w.count("web# size same"),
+            1,
+            "the first asked for what it had"
+        );
+        assert_eq!(
+            app.shell.popup.as_ref().map(|p| p.size),
+            Some(egui::vec2(220.0, 300.0)),
+            "the popup takes the size asked for, as before"
+        );
+    }
+
+    /// Format 5: a size asked for with its details is recorded with them
+    /// and with the popup's size in the app; details missing or not
+    /// numbers stay empty; the popup takes the size as before.
+    #[test]
+    fn a_menu_size_asked_for_is_recorded_with_its_details() {
+        let _one = crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = crate::app::test_app();
+        let ctx = egui::Context::default();
+        app.shell.popup = Some(Popup {
+            key: "menu:View".into(),
+            at: egui::pos2(10.0, 10.0),
+            up: None,
+            above: None,
+            size: egui::vec2(400.0, 694.0),
+            lead: 0.0,
+        });
+        let msg = |body: Value| crate::webui::Msg {
+            pane: Pane::Popup,
+            body,
+        };
+        crate::diag::set_enabled(true);
+        crate::diag::frame_begin(0, false, false, None);
+        app.handle_web(
+            &ctx,
+            msg(
+                json!({"t": "size", "w": 401.0, "h": 695.0, "lx": 0.0, "ly": 0.0, "d": {
+                "id": "menu:View > Render", "why": "resize", "at": 1234.5,
+                "prev": [400.0, 694.0, 0.0], "raw": [400.6, 694.6],
+                "nat": [[232.0, 693.0], [168.0, 300.0]],
+                "boxes": [[0, 0, 234, 695], [231, 380, 170, 302]],
+                "scroll": [false, true],
+                "win": [400.6667, 694.6667, 400, 694], "dpr": 1.5}}),
+            ),
+        );
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "size", "w": 402.0, "h": 696.0, "d": {"id": 7, "win": ["x"], "nat": [[1]]}})),
+        );
+        // without details (diagnostics off in the page): nothing recorded
+        app.handle_web(&ctx, msg(json!({"t": "size", "w": 403.0, "h": 697.0})));
+        app.handle_web(
+            &ctx,
+            msg(json!({"t": "diag", "ua": "Mozilla/5.0 AppleWebKit/605.1.15 Version/18.0"})),
+        );
+        crate::diag::frame_end(false, false, Default::default());
+        let f = crate::diag::recent(60.0).pop().unwrap();
+        let engine = crate::diag::engine();
+        crate::diag::set_enabled(false);
+        let asks: Vec<&crate::diag::MenuAsk> = f
+            .menu
+            .iter()
+            .filter_map(|e| match e {
+                crate::diag::MenuEvent::Asked(a) => Some(&**a),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(asks.len(), 2);
+        let a = asks[0];
+        assert_eq!(a.id, "menu:View > Render");
+        assert_eq!(a.why, "resize");
+        assert_eq!(a.prev, [Some(400.0), Some(694.0), Some(0.0)]);
+        assert_eq!(a.asked, [401.0, 695.0, 0.0]);
+        assert_eq!(a.raw, Some([400.6, 694.6]));
+        assert_eq!(a.nat, vec![[232.0, 693.0], [168.0, 300.0]]);
+        assert_eq!(a.boxes[1], [231.0, 380.0, 170.0, 302.0]);
+        assert_eq!(a.scroll, vec![false, true]);
+        assert_eq!(a.win[0], 400.6667);
+        assert_eq!(a.dpr, 1.5);
+        assert_eq!(a.had, [400.0, 694.0, 0.0]);
+        let b = asks[1];
+        assert_eq!((b.id.as_str(), b.why.as_str()), ("", "altro"));
+        assert!(b.nat.is_empty() && b.win[0].is_nan() && b.prev == [None, None, None]);
+        assert_eq!(
+            b.had,
+            [401.0, 695.0, 0.0],
+            "after the first, as the app took it"
+        );
+        assert_eq!(engine.as_deref(), Some("AppleWebKit/605.1.15 Version/18.0"));
+        assert_eq!(
+            app.shell.popup.as_ref().map(|p| p.size),
+            Some(egui::vec2(403.0, 697.0)),
+            "the popup takes each size as before"
+        );
+    }
+
+    /// W-1: every row's mark is the element's own, objects their type's.
+    #[test]
+    fn every_row_shows_its_elements_mark() {
+        let mut app = crate::app::test_app();
+        app.load_model(creabim_core::sample::furnished_house());
+        let model = app.doc.model();
+        let marks = row_marks(&app.left_state());
+        let mut objects = 0;
+        for e in model.iter() {
+            if let Some(m) = marks.get(&e.id.0.to_string()) {
+                let want = creabim_core::marks::mark_of(model, e.id);
+                assert_eq!(*m, serde_json::json!(want), "{}", e.name);
+                objects += usize::from(matches!(e.kind, ElementKind::Object(_)));
+            }
+        }
+        assert!(objects > 0, "the furnished house has objects listed");
+    }
+
     #[test]
     fn browser_rows_carry_marks_for_the_search() {
         let app = crate::app::test_app();
@@ -5506,5 +6672,39 @@ pub(crate) fn window(title: impl Into<egui::WidgetText>) -> egui::Window<'static
     match NATIVE.with(|n| n.get()) {
         Some(r) if r.width() > 200.0 && r.height() > 150.0 => w.constrain_to(r),
         _ => w,
+    }
+}
+
+/// Take out of `items` (and their submenus) the actions whose id is, or
+/// starts with, one of `ids` followed by `:` (a family, like
+/// `new.schedule:3`); a submenu left empty goes too.
+fn prune(items: &mut Vec<Item>, ids: &[&str]) {
+    let gone = |id: &str| {
+        ids.iter()
+            .any(|d| id == *d || id.strip_prefix(*d).is_some_and(|r| r.starts_with(':')))
+    };
+    items.retain_mut(|it| match it {
+        Item::Action { id, .. } => !gone(id),
+        Item::Sub { items: sub, .. } => {
+            prune(sub, ids);
+            sub.iter()
+                .any(|x| matches!(x, Item::Action { .. } | Item::Sub { .. }))
+        }
+        _ => true,
+    });
+    // no separator left at either end, nor two together
+    while matches!(items.first(), Some(Item::Separator)) {
+        items.remove(0);
+    }
+    while matches!(items.last(), Some(Item::Separator)) {
+        items.pop();
+    }
+    let mut i = 1;
+    while i < items.len() {
+        if matches!(items[i], Item::Separator) && matches!(items[i - 1], Item::Separator) {
+            items.remove(i);
+        } else {
+            i += 1;
+        }
     }
 }

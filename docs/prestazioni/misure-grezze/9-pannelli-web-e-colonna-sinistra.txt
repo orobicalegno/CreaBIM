@@ -1,0 +1,6 @@
+Prova isolata (solo copia, mai nel programma): prove/prova-pannelli-solo-copia-isolata.rs
+aggiunta in fondo a crates/creabim-app/src/shell.rs di una copia di dbb88f0; build fast, macchina di sviluppo.
+
+PANNELLI casa: 640 elementi, 0 selezionati | colonna sinistra da rifare 4.01 ms, dalla cache 0.58 ms (chiave: selezione scritta in testo 0.00 ms) | testo JSON 122 kB, scriverlo 0.27 ms, scriverlo e confrontarlo 0.28 ms | barra in alto 0.15 ms | barra di stato (con testo) 0.02 ms | navigazione 0.01 ms
+PANNELLI casa + 640 linee: 1280 elementi, 640 selezionati | colonna sinistra da rifare 7.31 ms, dalla cache 1.53 ms (chiave: selezione scritta in testo 0.06 ms) | testo JSON 216 kB, scriverlo 0.54 ms, scriverlo e confrontarlo 0.67 ms | barra in alto 0.20 ms | barra di stato (con testo) 0.02 ms | navigazione 0.01 ms
+PANNELLI casa + 10.000 linee: 10640 elementi, 10000 selezionati | colonna sinistra da rifare 28.06 ms, dalla cache 2.76 ms (chiave: selezione scritta in testo 0.48 ms) | testo JSON 216 kB, scriverlo 0.54 ms, scriverlo e confrontarlo 0.51 ms | barra in alto 1.02 ms | barra di stato (con testo) 0.04 ms | navigazione 0.01 ms

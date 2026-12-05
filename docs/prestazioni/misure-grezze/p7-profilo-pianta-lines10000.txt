@@ -1,0 +1,44 @@
+callgrind, profilo fast con simboli, commit 6a9ada7, una costruzione della pianta (P7=lines10000).
+Il totale comprende anche la preparazione del progetto (starter_house, catalogo): leggere le percentuali rispetto a view_drawing_with.
+Percorsi delle cartelle tolti.
+
+1,473,314,175 (43.31%)  crates/creabim-geom/src/section.rs:creabim_geom::section::view_drawing_with
+  949,854,514 (27.92%)  crates/creabim-geom/src/annotate.rs:creabim_geom::annotate::annotations
+  943,084,513 (27.72%)  crates/creabim-core/src/starter.rs:creabim_core::starter::starter_house
+  856,444,608 (25.18%)  crates/creabim-core/src/styles.rs:creabim_core::styles::active_pack
+  825,412,382 (24.26%)  crates/creabim-core/src/catalogue.rs:creabim_core::catalogue::starter
+  729,997,542 (21.46%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::shared_scene
+  729,997,155 (21.46%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::build_scene_of
+  709,705,277 (20.86%)  crates/creabim-core/src/catalogue.rs:creabim_core::catalogue::starters
+  534,814,536 (15.72%)  library/alloc/src/vec/spec_from_iter.rs:creabim_core::styles::active_pack
+  534,794,292 (15.72%)  library/alloc/src/vec/spec_from_iter_nested.rs:<alloc::vec::Vec<(creabim_core::id::ElementId, &creabim_core::styles::StylePack)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(creabim_c
+  532,492,120 (15.65%)  crates/creabim-core/src/csg.rs:<creabim_core::csg::Node>::build_at'2
+  437,002,744 (12.85%)  crates/creabim-core/src/csg.rs:<creabim_core::csg::Node>::clip_polygons'2
+  385,839,916 (11.34%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::boolean_mesh
+  327,377,376 ( 9.62%)  crates/creabim-core/src/csg.rs:creabim_core::csg::boolean
+  320,526,774 ( 9.42%)  crates/creabim-core/src/styles.rs:<creabim_core::styles::StylePack>::from_json
+  319,441,377 ( 9.39%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::build_scene_unjoined
+  317,601,516 ( 9.34%)  serde_json-1.0.151/src/de.rs:<creabim_core::styles::StylePack>::from_json
+  317,591,394 ( 9.34%)  serde_json-1.0.151/src/de.rs:serde_json::de::from_trait::<serde_json::read::StrRead, creabim_core::styles::StylePack>
+  314,414,074 ( 9.24%)  crates/creabim-core/src/styles.rs:serde_json::de::from_trait::<serde_json::read::StrRead, creabim_core::styles::StylePack>
+  314,403,952 ( 9.24%)  serde_json-1.0.151/src/de.rs:<&mut serde_json::de::Deserializer<serde_json::read::StrRead> as serde_core::de::Deserializer>::deserialize_struct::<<creabim_core::styles::StylePack as serde_core::de
+  284,139,029 ( 8.35%)  crates/creabim-geom/src/plan.rs:creabim_geom::plan::with_wall_outlines::<creabim_geom::plan::PlanView, creabim_geom::section::view_drawing_with::{closure#2}>
+  283,575,885 ( 8.34%)  crates/creabim-geom/src/section.rs:creabim_geom::plan::with_wall_outlines::<creabim_geom::plan::PlanView, creabim_geom::section::view_drawing_with::{closure#2}>
+  273,050,850 ( 8.03%)  crates/creabim-core/src/room.rs:creabim_core::room::shape_of
+  273,042,238 ( 8.03%)  crates/creabim-core/src/room.rs:creabim_core::room::enclosed
+  269,795,165 ( 7.93%)  crates/creabim-core/src/catalogue.rs:creabim_core::catalogue::stack
+  264,194,460 ( 7.77%)  crates/creabim-geom/src/ranges.rs:creabim_geom::ranges::plan
+  264,194,294 ( 7.77%)  crates/creabim-geom/src/plan.rs:creabim_geom::plan::plan_view_with
+  263,320,603 ( 7.74%)  crates/creabim-core/src/slab.rs:creabim_core::slab::room_in_lines
+  251,723,909 ( 7.40%)  serde_core-1.0.229/src/de/impls.rs:<&mut serde_json::de::Deserializer<serde_json::read::StrRead> as serde_core::de::Deserializer>::deserialize_struct::<<creabim_core::styles::StylePack as serde_co
+  215,679,227 ( 6.34%)  crates/creabim-core/src/catalogue.rs:creabim_core::catalogue::soft_box
+  213,852,936 ( 6.29%)  library/core/src/slice/iter/macros.rs:<alloc::vec::Vec<(creabim_core::id::ElementId, &creabim_core::styles::StylePack)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(creabim_core::id::
+  213,812,448 ( 6.29%)  crates/creabim-core/src/styles.rs:<alloc::vec::Vec<(creabim_core::id::ElementId, &creabim_core::styles::StylePack)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(creabim_core::id::Elem
+  207,260,165 ( 6.09%)  crates/creabim-core/src/catalogue.rs:<creabim_core::catalogue::Build>::add
+  201,514,092 ( 5.92%)  crates/creabim-geom/src/declutter.rs:creabim_geom::declutter::place_labels
+  200,979,683 ( 5.91%)  crates/creabim-core/src/csg.rs:<creabim_core::csg::Plane>::split
+  188,443,787 ( 5.54%)  crates/creabim-core/src/objects.rs:creabim_core::objects::hull
+  176,843,776 ( 5.20%)  crates/creabim-core/src/objects.rs:creabim_core::objects::base_z_of
+  176,661,866 ( 5.19%)  crates/creabim-core/src/objects.rs:creabim_core::objects::ceiling_at
+  175,842,822 ( 5.17%)  crates/creabim-core/src/room.rs:creabim_core::room::ceiling_over
+  173,093,887 ( 5.09%)  crates/creabim-core/src/catalogue/services.rs:creabim_core::catalogue::services::starters

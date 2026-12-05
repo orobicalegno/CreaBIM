@@ -495,11 +495,17 @@ pub fn object_marks(model: &Model) -> HashMap<ElementId, String> {
 /// The mark of a placed object: its own typed one, else its type's (see
 /// [`object_marks`]).
 pub fn object_mark(model: &Model, e: &Element) -> Option<String> {
+    object_mark_among(&object_marks(model), e)
+}
+
+/// An object's mark, as [`object_mark`], from the types' marks already
+/// worked out ([`object_marks`]): for many objects at once, without
+/// numbering the whole project's types again for each.
+pub fn object_mark_among(types: &HashMap<ElementId, String>, e: &Element) -> Option<String> {
     if let Some(m) = manual(e) {
         return Some(m.to_string());
     }
-    let t = e.of_type.as_ref()?.id;
-    object_marks(model).remove(&t)
+    types.get(&e.of_type.as_ref()?.id).cloned()
 }
 
 /// Marks held by more than one element, with the elements holding each,

@@ -16,7 +16,7 @@ use creabim_core::ElementId;
 use creabim_geom::{PlanItem, SceneItem};
 use eframe::egui::{self, Color32, Painter, Pos2, Stroke};
 use glam::{DVec2, DVec3};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapKind {
@@ -715,8 +715,12 @@ struct Point {
 pub struct Snapper {
     segments: Vec<Segment>,
     /// Elements left out when snapping (the selection being moved), so a
-    /// selection change needs no rebuild (MU39: a click took 60 ms here).
+    /// selection change needs no rebuild (MU39: a click took 60 ms here):
+    /// as given, and as a set to look each candidate's element up in at
+    /// once (a list searched through for every point and edge cost
+    /// points × hidden: P-2).
     hide: Vec<ElementId>,
+    hidden_set: HashSet<ElementId>,
     /// Corner, middle and centre candidates.
     points: Vec<Point>,
     /// Distance between grid points; 0 turns the grid off.
@@ -724,6 +728,12 @@ pub struct Snapper {
 }
 
 impl Snapper {
+    /// How many points and edges it holds, for the tests.
+    #[cfg(test)]
+    pub fn held(&self) -> usize {
+        self.points.len() + self.segments.len()
+    }
+
     pub fn new() -> Self {
         Self {
             grid: 0.05,
@@ -745,11 +755,19 @@ impl Snapper {
     pub fn hide(&mut self, ids: &[ElementId]) {
         if self.hide != ids {
             self.hide = ids.to_vec();
+            self.hidden_set = ids.iter().copied().collect();
         }
     }
 
     fn hidden(&self, h: Option<ElementId>) -> bool {
-        h.is_some_and(|h| self.hide.contains(&h))
+        let found = h.is_some_and(|h| self.hidden_set.contains(&h));
+        // in tests, every lookup: the set says what the list says (not
+        // while a benchmark measures: it turns the checks off)
+        #[cfg(test)]
+        if creabim_core::verifying_index() {
+            assert_eq!(found, h.is_some_and(|h| self.hide.contains(&h)));
+        }
+        found
     }
 
     /// An edge, with its ends and middle; a guide is only a line.
@@ -822,6 +840,7 @@ impl Snapper {
 
     /// Every sketch's lines and arcs, in model coordinates, for the 3D view.
     pub fn add_sketches(&mut self, model: &creabim_core::Model, exclude: &[ElementId]) {
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
         for e in model.iter() {
             let creabim_core::ElementKind::Sketch(sk) = &e.kind else {
                 continue;
@@ -861,7 +880,7 @@ impl Snapper {
     /// snaps to corners and edges instead.
     pub fn add_intersections(&mut self) {
         let flat = |p: DVec3| p.truncate();
-        let n = self.segments.len().min(4000);
+        let n = self.segments.len().min(80_000);
         // the pairs worth trying: segments whose boxes overlap, found by a
         // sweep along x, and every guide (endless) with everything (MU39:
         // trying every pair took ~90 ms on the starter house)
@@ -925,6 +944,7 @@ impl Snapper {
         use creabim_geom::plan::Pen;
         let mut s = Self::new();
         let p3 = |p: DVec2| p.extend(0.0);
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
         for it in items {
             let id = it.id();
             if exclude.contains(&id) {
@@ -981,6 +1001,7 @@ impl Snapper {
     /// triangulation's inner diagonals.
     pub fn from_scene(scene: &[SceneItem], exclude: &[ElementId]) -> Self {
         let mut s = Self::new();
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
         for item in scene {
             if exclude.contains(&item.id) {
                 continue;
@@ -1222,6 +1243,15 @@ impl Snapper {
             let mut seen: Vec<(DVec3, f64)> = vec![];
             for sg in segments() {
                 let Some((c, r, ..)) = sg.arc else { continue };
+                // only circles passing near the pointer can touch there:
+                // the rest are passed over before anything costly (an
+                // exploded DXF has thousands of arcs)
+                let (Some(sc), Some(se)) = (project(c), project(c + DVec3::X * r)) else {
+                    continue;
+                };
+                if (sc.distance(cursor) - sc.distance(se)).abs() > aperture() {
+                    continue;
+                }
                 if seen
                     .iter()
                     .any(|(k, q)| k.distance(c) < 1e-9 && (q - r).abs() < 1e-9)
@@ -2000,7 +2030,7 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
     let k = match kind {
         // Extension and Parallel, drawn as AutoCAD's
         SnapKind::OnTempGuide => {
-            let s = Stroke::new(1.5, MARKER);
+            let s = Stroke::new(1.5, Color32::from_gray(20));
             for i in 0..3 {
                 let x = -6.0 + 4.5 * i as f32;
                 painter.line_segment([at + egui::vec2(x, 0.0), at + egui::vec2(x + 2.0, 0.0)], s);
@@ -2009,7 +2039,7 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
             return;
         }
         SnapKind::GuideCross => {
-            let s = Stroke::new(1.5, MARKER);
+            let s = Stroke::new(1.5, Color32::from_gray(20));
             painter.line_segment([at + egui::vec2(-5.0, 4.0), at + egui::vec2(1.0, -4.0)], s);
             painter.line_segment([at + egui::vec2(-1.0, 4.0), at + egui::vec2(5.0, -4.0)], s);
             return;
@@ -2017,6 +2047,7 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
         k => k,
     };
     let m = MARKER_PX.swap(5, std::sync::atomic::Ordering::Relaxed);
+    ICON_INK.with(|i| i.set(Some(Color32::from_gray(20))));
     marker(
         painter,
         Snap {
@@ -2027,8 +2058,13 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
         at,
         None,
     );
+    ICON_INK.with(|i| i.set(None));
     MARKER_PX.store(m, std::sync::atomic::Ordering::Relaxed);
     MARK.with(|c| c.set(keep));
+}
+
+thread_local! {
+    static ICON_INK: std::cell::Cell<Option<Color32>> = const { std::cell::Cell::new(None) };
 }
 
 /// The marker of [`draw`] without its label; its colour, if it drew one.
@@ -2045,12 +2081,16 @@ fn marker(painter: &Painter, snap: Snap, at: Pos2, from: Option<Pos2>) -> Option
         SnapKind::Grid => return None,
         _ => MARKER,
     };
+    // the settings' icons are drawn in black
+    let c = ICON_INK.with(|i| i.get()).unwrap_or(c);
     let s = Stroke::new(2.0, c);
     let r = MARKER_PX.load(std::sync::atomic::Ordering::Relaxed) as f32;
     let v = egui::vec2;
     if c == MARKER {
         MARK.with(|m| m.set(Some(at)));
     }
+    // the snap shown, for the diagnostics' clicks (format 6, DF-1)
+    crate::diag::snap_shown([at.x, at.y], snap.kind.label());
     let seg = |a: egui::Vec2, b: egui::Vec2| painter.line_segment([at + a, at + b], s);
     let square = |k: f32| {
         painter.rect_stroke(
@@ -2579,7 +2619,7 @@ pub struct Guided {
 }
 
 impl Guided {
-    fn plain(snap: Snap, align: Option<Alignment>) -> Self {
+    pub fn plain(snap: Snap, align: Option<Alignment>) -> Self {
         Self {
             snap,
             align,

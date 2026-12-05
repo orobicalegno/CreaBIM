@@ -107,9 +107,11 @@ impl Transaction {
                         .apply(model)
                         .expect("rolling back an applied op cannot fail");
                 }
+                model.verify_index("a transaction rolled back");
                 return Err(err);
             }
         }
+        model.verify_index("a transaction");
         Ok(())
     }
 }

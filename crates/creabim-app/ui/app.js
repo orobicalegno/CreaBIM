@@ -10,8 +10,80 @@
   const local = { open: {}, filter: "", stack: [] };
 
   function post(msg) {
+    if (D.on) D.sent(msg.t);
     window.ipc.postMessage(JSON.stringify(msg));
   }
+
+  // Diagnostics (format 4), only while Help › Performance diagnostics is
+  // on: how long this page takes from an input to its next frame
+  // ("local"), and from a message to the app to its frame after the
+  // app's answer ("round", by message type): a new state, or for "size"
+  // the page's new size. Messages the page gets no answer of its own for
+  // (a hint the app draws, focus) are not timed; an answer later than 3 s
+  // is not one. On this page's clock; sent about once a second, in a
+  // message that does not wake the app. Off, nothing is measured and
+  // nothing changes.
+  const D = {
+    on: false, local: [], round: [], waiting: null, sizing: null, busy: false, timer: null,
+    // format 5: why the page is measuring now, set where the measuring
+    // starts (its first cause wins), cleared once it is done
+    why: null,
+    // the details of a size asked for, only while on: which menu (and its
+    // open submenus), why, the size asked for before, the window the page
+    // has now and its scale, plus what the caller measured
+    detail(extra) {
+      if (!D.on) return undefined;
+      const id = S && S.key ? [S.key].concat(local.stack || []).join(" > ") : "";
+      return Object.assign({
+        id, why: D.why || "altro", at: performance.now(),
+        prev: [local.sentW, local.sentH, local.sentL],
+        win: [window.innerWidth, window.innerHeight, document.documentElement.clientWidth, document.documentElement.clientHeight],
+        dpr: window.devicePixelRatio,
+      }, extra);
+    },
+    sent(t) {
+      if (t === "size") D.sizing = { t, at: performance.now() };
+      else if (!["tip", "focus", "ready", "diag"].includes(t) && !D.waiting) {
+        D.waiting = { t, at: performance.now() };
+      }
+    },
+    done(w) {
+      requestAnimationFrame(() => {
+        const ms = performance.now() - w.at;
+        if (ms < 3000 && D.round.length < 200) D.round.push([w.t, ms]);
+      });
+    },
+    answered() {
+      const w = D.waiting;
+      D.waiting = null;
+      if (w) D.done(w);
+    },
+    resized() {
+      const w = D.sizing;
+      D.sizing = null;
+      if (D.on && w) D.done(w);
+    },
+    input(e) {
+      if (!D.on || D.busy) return;
+      D.busy = true;
+      const at = e.timeStamp;
+      requestAnimationFrame(() => {
+        D.busy = false;
+        const ms = performance.now() - at;
+        if (ms >= 0 && ms < 10000 && D.local.length < 200) D.local.push(ms);
+      });
+    },
+    flush() {
+      if (!D.local.length && !D.round.length) return;
+      window.ipc.postMessage(JSON.stringify({ t: "diag", local: D.local, round: D.round }));
+      D.local = [];
+      D.round = [];
+    },
+  };
+  for (const k of ["pointerdown", "keydown", "mouseover", "wheel"]) {
+    document.addEventListener(k, (e) => D.input(e), { capture: true, passive: true });
+  }
+  window.addEventListener("resize", () => D.resized());
 
   function icon(name, cls) {
     const body = window.ICONS[name] || "";
@@ -20,9 +92,10 @@
 
   // the CreaBIM mark: filled, in the brand colour of the theme
   // (the small cut below 48 px, the full mark from 48 px up)
+  // the Volumen mark: two bars and a V, in the logo's ink
+  const VM_PATH = "M18 18h14v91h-14z M39 18h14v91h-14z M60 18h14v45L88 18h16L76 109h-16z";
   function mark(full) {
-    const name = full ? "creabim-mark-full" : "creabim-mark";
-    return `<svg class="mark" viewBox="0 0 200 200" aria-label="Volumen">${window.ICONS[name]}</svg>`;
+    return `<svg class="mark" viewBox="0 0 128 128" aria-label="Volumen"><path class="vm-mark" transform="translate(3 0)" d="${VM_PATH}"/></svg>`;
   }
 
   // The weaver and its nest, woven once where the logo lives (MU39, the
@@ -37,13 +110,9 @@
       new: `<path class="wm-ctx" d="M222 62 H318 V160 H222 Z M270 62 V112 H318"/>`,
     }[kind] || "";
     const w = ctxArt ? 330 : 200;
-    return `<svg class="woven ${play ? "play" : "still"}" viewBox="0 0 ${w} 200" aria-label="Volumen">` +
-      `<g transform="translate(9 4)">` +
-      `<path class="wm-branch" d="M26 52 H174"/>` +
-      `<path class="wm-nest" d="M130 52 C162 64 172 100 166 128 C160 156 146 166 142 190 L118 190 C114 166 98 156 94 128 C88 100 98 64 130 52 Z"/>` +
-      `<path class="wm-strand" d="M98 98 L164 124"/><path class="wm-strand s2" d="M96 132 L160 156"/>` +
-      `<g class="wm-bird"><path d="M44.5 8.0 C51.2 2.1 63.8 3.0 67.2 12.2 C69.7 18.9 66.4 24.8 63.0 29.0 C61.3 39.9 52.9 50.0 38.6 50.8 C32.8 51.3 27.7 50.0 23.5 48.3 L8.4 56.7 L16.8 43.3 C14.3 35.7 16.0 27.3 21.8 22.3 C27.7 17.2 37.8 14.7 44.5 8.0 Z"/><path d="M65.5 10.5 L80.6 16.4 L65.5 21.4 Z"/><circle class="wm-eye" cx="61.5" cy="11.4" r="2.8"/></g>` +
-      `</g>${ctxArt}</svg>`;
+    // the Volumen mark where the weaver was, still
+    return `<svg class="woven still" viewBox="0 0 ${w} 200" aria-label="Volumen">` +
+      `<g transform="translate(0 0) scale(1.5625)"><path class="vm-mark" transform="translate(3 0)" d="${VM_PATH}"/></g>${ctxArt}</svg>`;
   }
 
   // A page's major sections (its ## headings) fold, as Properties' do
@@ -182,6 +251,8 @@
     const tabs = (S.tabs || []).map((t) => `<button class="ttab ${t.on ? "on" : ""}" data-act="${esc(t.id)}">${esc(t.label)}</button>`).join("");
     const tools = S.tools.map((t) =>
       t.kind === "sep" ? `<span class="vsep"></span>` :
+      // the current layer, as AutoCAD's Layers panel: its colour, its name
+      t.kind === "combo" ? `<button class="tool combo ${t.open ? "on" : ""}" data-popup="${esc(t.key)}" title="${esc(t.hint)}"><span class="swatch" style="background:${esc(t.color || "transparent")}"></span><span class="v">${esc(t.value)}</span>${icon("chevron-down", "tchev")}</button>` :
       t.kind === "menu" ? `<button class="tool ${t.open ? "on" : ""}" data-popup="${esc(t.key)}" title="${esc(t.label + ": " + t.hint)}">${icon(t.icon)}${icon("chevron-down", "tchev")}</button>` :
       `<button class="tool ${t.active ? "on" : ""} ${t.off ? "off" : ""}" data-act="${esc(t.id)}" title="${esc(t.label + ": " + t.hint)}">${icon(t.icon)}</button>`).join("");
     const html =
@@ -192,7 +263,8 @@
       // then the active view's own settings at the right. What doesn't fit
       // goes in a More menu at the end (the app picks what, from the
       // widths measured below).
-      `<div class="bar3"><div class="toolname">${S.tool.icon ? icon(S.tool.icon) : ""}<b>${esc(S.tool.label)}</b>` +
+      (S.strip === false ? `<div class="bar3 hidden-strip"></div>` : "") +
+      `<div class="bar3${S.strip === false ? " gone" : ""}"><div class="toolname">${S.tool.icon ? icon(S.tool.icon) : ""}<b>${esc(S.tool.label)}</b>` +
       (S.tool.help ? `<button class="qhelp ${S.popup === "toolhelp" ? "open" : ""}" data-popup="toolhelp" title="How to use the ${esc(S.tool.label)} tool (F1 opens its page)">${icon("circle-help")}</button>` : "") + `</div>` +
       (S.tool_options.length ? `<div class="options tool-opts">${shown(S.tool_options).map((c) => control(c)).join("")}</div>` +
         // Select keeps its hint after its tools: what is selected (MU39)
@@ -422,7 +494,10 @@
     pal.style.maxHeight = "none";
     const want = Math.ceil(pal.scrollHeight) + 2;
     pal.style.maxHeight = "";
-    post({ t: "size", w: window.innerWidth, h: want });
+    if (D.on && !D.why) D.why = "tavolozza";
+    const d = D.detail({ nat: [[window.innerWidth, want - 2]], scroll: [want > window.innerHeight] });
+    D.why = null;
+    post({ t: "size", w: window.innerWidth, h: want, d });
   }
 
   // ---- popup menus ----
@@ -445,6 +520,7 @@
       local.stack = [];
       local.hot = -1;
     }
+    if (D.on && !D.why) D.why = "contenuto";
     // The open submenus, each beside the row that opened it (a cascade):
     // level 0 is the menu itself, each label on the stack one deeper.
     const levels = [{ items: S.items, row: -1 }];
@@ -542,11 +618,18 @@
       Object.assign(b.style, { left: `${p.x - minX}px`, top: `${p.y - minY}px`, width: `${p.w}px`, height: `${p.h}px` });
     });
     const want = { w: Math.ceil(maxX - minX), h: Math.ceil(maxY - minY), lx: -minX, ly: up ? maxY : -minY };
-    if (want.w === local.sentW && want.h === local.sentH && want.lx === local.sentL) return;
+    if (want.w === local.sentW && want.h === local.sentH && want.lx === local.sentL) { D.why = null; return; }
+    const d = D.detail({
+      nat: sizes.map((z) => [z.w, z.h]),
+      boxes: pos.map((p) => [p.x, p.y, p.w, p.h]),
+      scroll: pos.map((p, k) => sizes[k].h + 2 > p.h),
+      raw: [maxX - minX, maxY - minY],
+    });
+    D.why = null;
     local.sentW = want.w;
     local.sentH = want.h;
     local.sentL = want.lx;
-    post({ t: "size", w: want.w, h: want.h, lx: want.lx, ly: want.ly });
+    post({ t: "size", w: want.w, h: want.h, lx: want.lx, ly: want.ly, d });
   }
 
   // The row of level k-1 that opened level k.
@@ -568,6 +651,7 @@
     if (want.join("\u0001") === local.stack.join("\u0001")) return;
     local.stack = want;
     local.hot = -1;
+    if (D.on && !D.why) D.why = "sottomenu";
     drawPopup();
   }
 
@@ -605,13 +689,11 @@
   // outline marches, two strands weave, an orange dot pulses. Saved, the
   // weave closes, the nest fills, the dot turns green and the bird lands.
   function unsavedNest() {
-    const nest = "M130 52 C162 64 172 100 166 128 C160 156 146 166 142 190 L118 190 C114 166 98 156 94 128 C88 100 98 64 130 52 Z";
-    return `<svg class="nest" width="46" height="49" viewBox="0 -14 212 224" aria-hidden="true"><g transform="translate(9 4)">` +
-      `<path class="wm-branch" d="M26 52 H174"/><ellipse class="wm-shadow" cx="40" cy="46" rx="22" ry="3.5"/>` +
-      `<path class="wm-nest" d="${nest}"/><path class="wm-strand" d="M98 98 L164 124"/><path class="wm-strand s2" d="M96 132 L160 156"/>` +
-      `<path class="wm-rim" d="${nest}"/><circle class="wm-dot" cx="184" cy="20" r="12"/>` +
-      `<g class="wm-bird"><path d="M44.5 8.0 C51.2 2.1 63.8 3.0 67.2 12.2 C69.7 18.9 66.4 24.8 63.0 29.0 C61.3 39.9 52.9 50.0 38.6 50.8 C32.8 51.3 27.7 50.0 23.5 48.3 L8.4 56.7 L16.8 43.3 C14.3 35.7 16.0 27.3 21.8 22.3 C27.7 17.2 37.8 14.7 44.5 8.0 Z"/><path d="M65.5 10.5 L80.6 16.4 L65.5 21.4 Z"/><circle class="wm-eye" cx="61.5" cy="11.4" r="2.8"/></g></g></svg>`;
+    // the Volumen mark, with a dot that turns green once saved
+    return `<svg class="nest" width="46" height="49" viewBox="0 -6 140 140" aria-hidden="true">` +
+      `<path class="vm-mark" transform="translate(3 0)" d="${VM_PATH}"/><circle class="wm-dot" cx="122" cy="14" r="10"/></svg>`;
   }
+
 
   // Drawn once for a question; Saving… and Saved change it in place, so
   // the nest's motion carries on into its settling.
@@ -673,7 +755,10 @@
     // (again when the window was opened anew at another height)
     if (h !== local.closeH || Math.abs(window.innerHeight - h) > 1) {
       local.closeH = h;
-      post({ t: "size", w: window.innerWidth, h });
+      if (D.on && !D.why) D.why = "finestra";
+      const d = D.detail({ nat: [[window.innerWidth, h]], scroll: [false] });
+      D.why = null;
+      post({ t: "size", w: window.innerWidth, h, d });
     }
   }
   window.addEventListener("resize", closeSize);
@@ -806,6 +891,7 @@
   // the page's size changes as the app places it: measure again then
   window.addEventListener("resize", () => {
     if (pane !== "popup" || !root.querySelector(".menu")) return;
+    if (D.on && !D.why) D.why = "resize";
     if (root.querySelector(".casc")) placeCascade(); else reportSize();
     showMore();
   });
@@ -813,15 +899,21 @@
   // The size the menu wants: its content's own width and height, measured
   // apart from the page it is shown in. (Measuring it as placed fed the
   // page's width back into the menu's, so a menu with a scrollbar grew
-  // wider every time it was placed.)
+  // wider every time it was placed. The same with the height: a submenu's
+  // menu fills its box (height: 100%), and where the engine draws the
+  // box's 1px border thinner than 1px, as WebView2 158 at 150% appears
+  // to, the box measured as placed asked for one pixel more each time:
+  // the menu grew a pixel at a time, docs/prestazioni/menu-regressione-
+  // analisi.md.)
   function naturalSize(m) {
-    const keep = [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY];
+    const keep = [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY, m.style.height];
     m.style.minWidth = "0";
     m.style.width = "max-content";
     m.style.maxHeight = "none";
     m.style.overflowY = "hidden";
+    m.style.height = "auto";
     const r = m.getBoundingClientRect();
-    [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY] = keep;
+    [m.style.minWidth, m.style.width, m.style.maxHeight, m.style.overflowY, m.style.height] = keep;
     return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
   }
 
@@ -833,10 +925,12 @@
     // needs room beside the items
     const bar = h > window.innerHeight - 2 + 1 ? 10 : 0;
     const want = { w: w + 2 + bar, h: h + 2 };
-    if (want.w === local.sentW && want.h === local.sentH) return;
+    if (want.w === local.sentW && want.h === local.sentH) { D.why = null; return; }
+    const d = D.detail({ nat: [[w, h]], scroll: [bar > 0] });
+    D.why = null;
     local.sentW = want.w;
     local.sentH = want.h;
-    post({ t: "size", w: want.w, h: want.h });
+    post({ t: "size", w: want.w, h: want.h, d });
   }
 
   // Arrow keys, Enter and Esc in an open menu, from this page or passed on
@@ -1104,6 +1198,7 @@
 
   window.CB = {
     state(s) {
+      if (D.on) D.answered();
       // profile pictures for the lists, drawn as icons (MU37)
       if (s.icons) Object.assign(window.ICONS, s.icons);
       S = s;
@@ -1112,6 +1207,17 @@
     },
     nav(k) {
       if (S && S.key !== "palette") menuKey(k);
+    },
+    diag(on) {
+      D.on = !!on;
+      D.waiting = null;
+      D.sizing = null;
+      D.why = null;
+      // which engine draws the pages (WebView2, WebKitGTK), its version
+      if (D.on) window.ipc.postMessage(JSON.stringify({ t: "diag", ua: navigator.userAgent }));
+      clearInterval(D.timer);
+      D.timer = D.on ? setInterval(D.flush, 1000) : null;
+      if (!D.on) { D.local = []; D.round = []; }
     },
     feed(f) {
       if (!S || S.key !== "palette") return;
@@ -1284,7 +1390,9 @@
     }
     // Anything else is a shortcut for the views.
     post({ t: "key", key: e.key, code: e.code, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey, repeat: e.repeat });
-    if (e.ctrlKey || e.metaKey || e.key === "F1" || e.key === "F3" || e.key === "Tab") e.preventDefault();
+    // the function keys are the drafting keys (F7 to F11): never the
+    // browser's (caret browsing, its menu, full screen)
+    if (e.ctrlKey || e.metaKey || /^F([1-9]|1[0-2])$/.test(e.key) || e.key === "Tab") e.preventDefault();
   });
 
   // A number field's value: lengths keep theirs (metres) beside the text.

@@ -1,0 +1,44 @@
+callgrind, profilo fast con simboli, commit 6a9ada7, una costruzione della pianta (P7=bim4).
+Il totale comprende anche la preparazione del progetto (starter_house, catalogo): leggere le percentuali rispetto a view_drawing_with.
+Percorsi delle cartelle tolti.
+
+ 7,273,823,637 (63.03%)  crates/creabim-geom/src/section.rs:creabim_geom::section::view_drawing_with
+ 6,816,022,330 (59.06%)  crates/creabim-geom/src/plan.rs:creabim_geom::plan::with_wall_outlines::<creabim_geom::plan::PlanView, creabim_geom::section::view_drawing_with::{closure#2}>
+ 6,815,437,330 (59.05%)  crates/creabim-geom/src/section.rs:creabim_geom::plan::with_wall_outlines::<creabim_geom::plan::PlanView, creabim_geom::section::view_drawing_with::{closure#2}>
+ 6,695,408,820 (58.01%)  crates/creabim-geom/src/ranges.rs:creabim_geom::ranges::plan
+ 6,695,408,571 (58.01%)  crates/creabim-geom/src/plan.rs:creabim_geom::plan::plan_view_with
+ 4,841,038,838 (41.95%)  crates/creabim-core/src/room.rs:creabim_core::room::shape_of
+ 4,841,013,258 (41.95%)  crates/creabim-core/src/room.rs:creabim_core::room::enclosed
+ 4,804,126,004 (41.63%)  crates/creabim-core/src/slab.rs:creabim_core::slab::room_in_lines
+ 4,385,853,124 (38.00%)  crates/creabim-core/src/objects.rs:creabim_core::objects::base_z_of
+ 4,385,022,660 (38.00%)  crates/creabim-core/src/objects.rs:creabim_core::objects::ceiling_at
+ 4,382,779,432 (37.98%)  crates/creabim-core/src/room.rs:creabim_core::room::ceiling_over
+ 3,746,446,381 (32.46%)  crates/creabim-geom/src/plan.rs:creabim_geom::plan::clean_up_pieces
+ 3,324,017,434 (28.80%)  crates/creabim-core/src/slab.rs:creabim_core::slab::split
+ 2,917,272,923 (25.28%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::shared_scene
+ 2,917,272,245 (25.28%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::build_scene_of
+ 2,866,862,210 (24.84%)  crates/creabim-geom/src/objects.rs:creabim_geom::objects::object_plan
+ 2,475,066,861 (21.45%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::build_scene_unjoined
+ 1,622,758,307 (14.06%)  library/alloc/src/vec/spec_from_iter.rs:creabim_core::slab::split
+ 1,622,410,915 (14.06%)  library/alloc/src/vec/spec_from_iter_nested.rs:<alloc::vec::Vec<usize> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<usize, core::iter::adapters::map::Map<core::slice::iter::Iter<f64>,
+ 1,614,854,933 (13.99%)  library/core/src/iter/traits/iterator.rs:<alloc::vec::Vec<usize> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<usize, core::iter::adapters::map::Map<core::slice::iter::Iter<f64>, creab
+ 1,614,594,389 (13.99%)  library/core/src/iter/adapters/map.rs:<core::iter::adapters::map::Map<core::slice::iter::Iter<f64>, creabim_core::slab::split::{closure#3}> as core::iter::traits::iterator::Iterator>::fold::<(), 
+ 1,555,100,155 (13.47%)  crates/creabim-core/src/objects.rs:creabim_core::objects::model_parts
+ 1,099,257,777 ( 9.52%)  hashbrown-0.17.1/src/map.rs:<core::iter::adapters::map::Map<core::slice::iter::Iter<f64>, creabim_core::slab::split::{closure#3}> as core::iter::traits::iterator::Iterator>::fold::<(), core::iter
+ 1,053,098,914 ( 9.12%)  library/std/src/sys/alloc/unix.rs:creabim_geom::plan::clean_up_pieces
+   943,718,451 ( 8.18%)  crates/creabim-core/src/starter.rs:creabim_core::starter::starter_house
+   825,891,493 ( 7.16%)  crates/creabim-core/src/catalogue.rs:creabim_core::catalogue::starter
+   711,446,687 ( 6.16%)  crates/creabim-geom/src/scene.rs:creabim_geom::scene::edit_mesh_to_tri
+   710,185,740 ( 6.15%)  crates/creabim-core/src/catalogue.rs:creabim_core::catalogue::starters
+   543,195,882 ( 4.71%)  hashbrown-0.17.1/src/set.rs:creabim_core::slab::room_in_lines
+   532,498,010 ( 4.61%)  crates/creabim-core/src/csg.rs:<creabim_core::csg::Node>::build_at'2
+   515,537,326 ( 4.47%)  indexmap-2.14.2/src/map.rs:<indexmap::map::IndexMap<creabim_core::id::ElementId, creabim_core::element::Element>>::get_index_of::<creabim_core::id::ElementId>
+   497,200,018 ( 4.31%)  library/alloc/src/vec/in_place_collect.rs:creabim_geom::scene::edit_mesh_to_tri
+   496,984,486 ( 4.31%)  library/alloc/src/vec/spec_from_iter_nested.rs:<alloc::vec::Vec<[(u32, glam::f64::dvec3::DVec3); 3]> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<[(u32, glam::f64::dvec3::DVec3); 3], 
+   490,065,546 ( 4.25%)  library/core/src/iter/adapters/map.rs:<alloc::vec::Vec<[(u32, glam::f64::dvec3::DVec3); 3]> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<[(u32, glam::f64::dvec3::DVec3); 3], core::ite
+   489,203,418 ( 4.24%)  library/alloc/src/vec/into_iter.rs:<alloc::vec::into_iter::IntoIter<[usize; 3]> as core::iter::traits::iterator::Iterator>::fold::<(), core::iter::adapters::map::map_fold<[usize; 3], [(u32, glam:
+   472,930,334 ( 4.10%)  library/core/src/ops/try_trait.rs:<alloc::vec::into_iter::IntoIter<[usize; 3]> as core::iter::traits::iterator::Iterator>::fold::<(), core::iter::adapters::map::map_fold<[usize; 3], [(u32, glam::
+   466,985,758 ( 4.05%)  library/core/src/ops/function.rs:<&mut creabim_geom::scene::edit_mesh_to_tri::{closure#2} as core::ops::function::FnMut<(usize,)>>::call_mut
+   441,899,462 ( 3.83%)  indexmap-2.14.2/src/map.rs:creabim_geom::plan::clean_up_pieces
+   436,346,161 ( 3.78%)  crates/creabim-core/src/csg.rs:<creabim_core::csg::Node>::clip_polygons'2
+   430,778,784 ( 3.73%)  library/core/src/hash/mod.rs:<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&creabim_core::id::ElementId>

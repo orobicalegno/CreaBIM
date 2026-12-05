@@ -12,3 +12,6 @@ creabim-core.workspace = true
 creabim-geom.workspace = true
 glam.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[dev-dependencies]
+creabim-core = { workspace = true, features = ["verify-index"] }
