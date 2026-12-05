@@ -3,8 +3,10 @@
 Stato:
 - **fase A**: A1 e A2 fatte e collaudate
   ([p7a-risultati.md](p7a-risultati.md)); A3 e A4 non fatte;
-- **fase B**: piano aggiornato il 5 dicembre 2026, **da approvare**.
-  Nessuna riga della fase B è nel programma.
+- **fase B**: piano aggiornato il 5 dicembre 2026, **impostazione
+  approvata dall'utente** il 5 dicembre, con le decisioni D1-D8
+  (sezione 8.1). Autorizzati finora solo B-0 e la correzione di DF-2.
+  B-1 e le fasi successive aspettano un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
@@ -547,7 +549,7 @@ Per provare che i test sopra intercettano davvero i guasti:
   conferma): non autorizzato e non avviato. B-3 ne costruisce il
   meccanismo (ricostruzione locale), ma P-6 resta un intervento a parte.
 
-## 8. Decisioni che chiedo all'utente
+## 8. Decisioni
 
 | | Decisione | Proposta |
 |---|---|---|
@@ -559,6 +561,29 @@ Per provare che i test sopra intercettano davvero i guasti:
 | **D6** | Punti dei muri che seguono (*D*) durante il comando: agganciabili nella posizione attuale, o esclusi | agganciabili nella posizione attuale, se B-0 conferma che il costo è piccolo; altrimenti esclusi. Mai nella posizione iniziale |
 | **D7** | DF-2, salvataggio automatico durante Sposta e simili (confermato da una sonda: salva la posizione provvisoria): correggerlo subito come difetto di integrità, o lasciarlo risolvere da B-1 | correggerlo subito, con un test, prima di B-1: è una correzione piccola e B-1 richiede tempo |
 | **D8** | Ordine e autorizzazioni | una fase alla volta: B-0, poi B-1, poi le altre dopo le misure |
+
+### 8.1 Decisioni dell'utente (5 dicembre 2026)
+
+L'utente ha approvato l'impostazione generale del piano. Le decisioni,
+con le sue precisazioni, valgono su quanto scritto sopra.
+
+| | Decisione | Precisazioni dell'utente |
+|---|---|---|
+| **D1** | Approvata: diagnosi di DF-1 dentro B-0 | Il punto Snap visualizzato e quello acquisito devono essere coerenti; il primo clic valido deve bastare anche nei progetti complessi. Verificare la sequenza degli eventi del mouse, la posizione del cursore al clic, il punto Snap visualizzato, quello calcolato e quello acquisito. L'ipotesi H1 non va considerata dimostrata prima di averla verificata. Una correzione va presentata prima di implementarla |
+| **D2** | Approvata con precisazione: proprietà definitive aggiornate alla conferma | Le informazioni dinamiche del comando (distanza, angolo, lunghezza, coordinate, valori dimensionali) restano disponibili e aggiornate durante il comando. Non ridurre il controllo dell'utente |
+| **D3** | Approvata: sezioni e prospetti aggiornati alla conferma quando sono viste secondarie | Se il comando corre in una sezione o in un prospetto, la sua anteprima lì deve essere corretta e reattiva |
+| **D4** | Approvata: snap 3D con OSNAP acceso dentro l'architettura della fase B | Nessun congelamento di riferimenti obsoleti |
+| **D5** | Approvata: interruttore "anteprima classica" nelle impostazioni di diagnostica, temporaneo | Non mantenere due motori di modifica in parallelo: alla fine della fase B si valuta la rimozione del percorso vecchio |
+| **D6** | Approvata con precisazione | I muri che si allungano si mostrano nella posizione e geometria attuali. Dove le regole del comando ne consentono l'aggancio, gli snap corrispondono alla geometria provvisoria attuale; dove vanno esclusi, lo sono correttamente. Mai riferimenti alla posizione iniziale. Conservare le regole di aggancio di ogni comando |
+| **D7** | Approvata: DF-2 corretto prima di B-1, commit separato, test che fallisce prima e passa dopo | La copia automatica contiene solo lo stato confermato. Verificare anche il recupero della copia durante e dopo un comando annullato o confermato |
+| **D8** | Approvata: una fase alla volta, nell'ordine B-0, B-1, B-S, B-2, B-3, B-4, B-5 | Cambi di ordine solo per necessità tecniche motivate, sottoposte prima all'utente. Architettura comune a CAD e BIM, 2D e 3D, non per sole linee o solo Sposta. Precisione, integrità, qualità della rappresentazione e affidabilità dei comandi vengono prima delle prestazioni. Ogni fase con test di equivalenza e antiregressione, misure confrontabili e ripristino indipendente |
+
+Conseguenze sul piano:
+- **Interruttore (D5).** Nasce con B-1, il primo momento in cui esistono
+  due percorsi da confrontare. In B-0 non c'è nulla da commutare.
+- **Informazioni dinamiche (D2).** Le letture del comando (distanza,
+  angolo, lunghezza, coordinate) diventano parte dei test di riferimento
+  di B-0 (R3): devono restare identiche in ogni fase.
 
 ## 9. Criteri di collaudo sul PC dell'utente (per ogni fase)
 
