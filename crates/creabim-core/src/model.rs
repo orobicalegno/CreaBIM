@@ -323,6 +323,29 @@ impl Model {
         self.verify_index("retain");
     }
 
+    /// A read-only copy with only the elements `keep` accepts, in the same
+    /// order, references not checked (see [`Model::retain`]); only those
+    /// are copied (P-7 B-2: a few elements drawn with what they stand on,
+    /// out of a large project). Never commit edits from one.
+    pub fn subset(&self, mut keep: impl FnMut(&Element) -> bool) -> Model {
+        let elements: IndexMap<ElementId, Element> = self
+            .elements
+            .iter()
+            .filter(|(_, e)| keep(e))
+            .map(|(id, e)| (*id, e.clone()))
+            .collect();
+        let mut m = Model {
+            index: Arc::new(RefIndex::of(&elements)),
+            elements,
+            ..Model::default()
+        };
+        m.refs_changed();
+        m.bump(true);
+        m.listed = m.revision;
+        m.verify_index("subset");
+        m
+    }
+
     /// Elements that directly reference `id`, in the model's order.
     pub fn dependents(&self, id: ElementId) -> Vec<ElementId> {
         let found = self.index.by.get(&id).cloned().unwrap_or_default();

@@ -946,6 +946,45 @@ pub fn view_drawing(model: &Model, view: ElementId) -> Option<Drawing> {
 /// elements whether or not the view shows it: for a view seen in X-ray
 /// while working, which its sheets don't follow.
 pub fn view_drawing_with(model: &Model, view: ElementId, xray: bool) -> Option<Drawing> {
+    view_drawing_staged(model, view, xray, Stage::Whole)
+}
+
+/// P-7 B-2: [`view_drawing_with`] up to what is drawn element by element
+/// (the elements, their annotations, what the view hides left out), before
+/// the passes over the whole drawing ([`view_drawing_finish`]): a plan's
+/// labels placed clear of the rest, dimensions broken round them, the
+/// drawing style. `view_drawing_finish` of it is `view_drawing_with`.
+pub fn view_drawing_pre(model: &Model, view: ElementId, xray: bool) -> Option<Drawing> {
+    view_drawing_staged(model, view, xray, Stage::Pre)
+}
+
+/// P-7 B-2: the passes over the whole drawing `d` of
+/// [`view_drawing_pre`] (see there), for the same model and view.
+pub fn view_drawing_finish(
+    model: &Model,
+    view: ElementId,
+    xray: bool,
+    d: Drawing,
+) -> Option<Drawing> {
+    view_drawing_staged(model, view, xray, Stage::Finish(d))
+}
+
+/// What [`view_drawing_staged`] does.
+enum Stage {
+    /// The whole drawing.
+    Whole,
+    /// Up to the passes over the whole drawing.
+    Pre,
+    /// Those passes, over this drawing.
+    Finish(Drawing),
+}
+
+fn view_drawing_staged(
+    model: &Model,
+    view: ElementId,
+    xray: bool,
+    stage: Stage,
+) -> Option<Drawing> {
     let e = model.get(view)?;
     let ElementKind::View(v) = &e.kind else {
         return None;
@@ -986,132 +1025,149 @@ pub fn view_drawing_with(model: &Model, view: ElementId, xray: bool) -> Option<D
             _ => None,
         })
         .unwrap_or(&v.kind);
-    if let creabim_core::ViewKind::Schedule { category, by_type } = kind {
-        let table = crate::schedule::schedule_by(model, *category, *by_type);
-        return Some(crate::schedule::schedule_drawing(view, &e.name, &table));
-    }
-    let outline = v.graphics.walls_outlined(v.scale);
-    let mut d = crate::plan::with_wall_outlines(outline, || match kind {
-        // seen from above, nothing is cut: no rooms, no underlay
-        creabim_core::ViewKind::Plan { level, cut_height } if v.graphics.range.from_above => {
-            crate::ranges::plan(model, v, *level, *cut_height)
-        }
-        creabim_core::ViewKind::Plan { level, cut_height } => {
-            // with the other levels its range reaches
-            let mut d = crate::ranges::plan(model, v, *level, *cut_height);
-            if reveal {
-                crate::plan::reveal_covered(model, &mut d.items);
+    let (mut d, only_pre) = match stage {
+        Stage::Finish(d) => {
+            // a schedule has no such passes
+            if let creabim_core::ViewKind::Schedule { .. } = kind {
+                return Some(d);
             }
-            if v.ceiling_plan {
-                crate::rooms::as_ceiling_plan(model, &mut d.items);
+            (d, false)
+        }
+        stage => {
+            if let creabim_core::ViewKind::Schedule { category, by_type } = kind {
+                let table = crate::schedule::schedule_by(model, *category, *by_type);
+                return Some(crate::schedule::schedule_drawing(view, &e.name, &table));
             }
-            // rooms under everything, separators and ceilings with them
-            let mut rooms = crate::rooms::plan_items(model, v, *level, *cut_height);
-            // with the pens the view's graphics give their categories
-            crate::plan::category_pens(model, &mut rooms, &v.graphics);
-            rooms.append(&mut d.items);
-            d.items = rooms;
-            // another level traced underneath, under the linework but
-            // (over the fills, so a footing's or a slab's doesn't hide it)
-            if let Some(under) = v.underlay.level(model, *level) {
-                let items = crate::plan::underlay_items(model, under, *cut_height);
-                let at = d
-                    .items
-                    .iter()
-                    .rposition(|it| {
-                        matches!(
-                            it,
-                            PlanItem::Fill { .. }
-                                | PlanItem::Tint { .. }
-                                | PlanItem::Shade { .. }
-                                | PlanItem::Room { .. }
-                        )
-                    })
-                    .map_or(0, |i| i + 1);
-                d.items.splice(at..at, items);
+            let outline = v.graphics.walls_outlined(v.scale);
+            let mut d = crate::plan::with_wall_outlines(outline, || match kind {
+                // seen from above, nothing is cut: no rooms, no underlay
+                creabim_core::ViewKind::Plan { level, cut_height }
+                    if v.graphics.range.from_above =>
+                {
+                    crate::ranges::plan(model, v, *level, *cut_height)
+                }
+                creabim_core::ViewKind::Plan { level, cut_height } => {
+                    // with the other levels its range reaches
+                    let mut d = crate::ranges::plan(model, v, *level, *cut_height);
+                    if reveal {
+                        crate::plan::reveal_covered(model, &mut d.items);
+                    }
+                    if v.ceiling_plan {
+                        crate::rooms::as_ceiling_plan(model, &mut d.items);
+                    }
+                    // rooms under everything, separators and ceilings with them
+                    let mut rooms = crate::rooms::plan_items(model, v, *level, *cut_height);
+                    // with the pens the view's graphics give their categories
+                    crate::plan::category_pens(model, &mut rooms, &v.graphics);
+                    rooms.append(&mut d.items);
+                    d.items = rooms;
+                    // another level traced underneath, under the linework but
+                    // (over the fills, so a footing's or a slab's doesn't hide it)
+                    if let Some(under) = v.underlay.level(model, *level) {
+                        let items = crate::plan::underlay_items(model, under, *cut_height);
+                        let at = d
+                            .items
+                            .iter()
+                            .rposition(|it| {
+                                matches!(
+                                    it,
+                                    PlanItem::Fill { .. }
+                                        | PlanItem::Tint { .. }
+                                        | PlanItem::Shade { .. }
+                                        | PlanItem::Room { .. }
+                                )
+                            })
+                            .map_or(0, |i| i + 1);
+                        d.items.splice(at..at, items);
+                    }
+                    d
+                }
+                creabim_core::ViewKind::Section {
+                    start,
+                    end,
+                    depth,
+                    cut,
+                } => {
+                    let mut d = section_view_in(
+                        model,
+                        &scene(),
+                        *start,
+                        *end,
+                        *depth,
+                        *cut,
+                        style,
+                        v.scale,
+                        reveal,
+                        Lit::of(model, v, style, false),
+                    );
+                    // rooms washed behind the cut, from floor to ceiling
+                    if v.room_colours && *cut {
+                        let mut rooms = crate::rooms::section_items(model, *start, *end);
+                        rooms.append(&mut d.items);
+                        d.items = rooms;
+                    }
+                    d
+                }
+                creabim_core::ViewKind::Axonometric { azimuth, altitude } => {
+                    let crop = crate::cropbox::active(model, Some(view));
+                    axonometric_view_lit(
+                        model,
+                        scene(),
+                        *azimuth,
+                        *altitude,
+                        style,
+                        reveal,
+                        &crop,
+                        Lit::of(model, v, style, false),
+                    )
+                }
+                creabim_core::ViewKind::Perspective {
+                    eye,
+                    target,
+                    fov,
+                    aspect,
+                } => {
+                    let crop = crate::cropbox::active(model, Some(view));
+                    let frame = CameraFrame::new(*eye, *target, *fov, *aspect);
+                    perspective_view_in(model, scene(), &frame, style, reveal, &crop, view)
+                }
+                creabim_core::ViewKind::Schedule { .. } => unreachable!("drawn above"),
+            });
+            if reveal && v.hidden_in_colour {
+                tint_hidden(model, view, kind, &mut d.items);
             }
-            d
-        }
-        creabim_core::ViewKind::Section {
-            start,
-            end,
-            depth,
-            cut,
-        } => {
-            let mut d = section_view_in(
-                model,
-                &scene(),
-                *start,
-                *end,
-                *depth,
-                *cut,
-                style,
-                v.scale,
-                reveal,
-                Lit::of(model, v, style, false),
-            );
-            // rooms washed behind the cut, from floor to ceiling
-            if v.room_colours && *cut {
-                let mut rooms = crate::rooms::section_items(model, *start, *end);
-                rooms.append(&mut d.items);
-                d.items = rooms;
+            // a detail view shows only what is inside its callout's box
+            if let Some(c) = v.callout {
+                d = crate::crop::crop(&d, c.lo, c.hi);
             }
-            d
-        }
-        creabim_core::ViewKind::Axonometric { azimuth, altitude } => {
-            let crop = crate::cropbox::active(model, Some(view));
-            axonometric_view_lit(
-                model,
-                scene(),
-                *azimuth,
-                *altitude,
-                style,
-                reveal,
-                &crop,
-                Lit::of(model, v, style, false),
-            )
-        }
-        creabim_core::ViewKind::Perspective {
-            eye,
-            target,
-            fov,
-            aspect,
-        } => {
-            let crop = crate::cropbox::active(model, Some(view));
-            let frame = CameraFrame::new(*eye, *target, *fov, *aspect);
-            perspective_view_in(model, scene(), &frame, style, reveal, &crop, view)
-        }
-        creabim_core::ViewKind::Schedule { .. } => unreachable!("drawn above"),
-    });
-    if reveal && v.hidden_in_colour {
-        tint_hidden(model, view, kind, &mut d.items);
-    }
-    // a detail view shows only what is inside its callout's box
-    if let Some(c) = v.callout {
-        d = crate::crop::crop(&d, c.lo, c.hi);
-    }
-    // tag the image with its view, so viewers can keep one texture per view
-    for it in &mut d.items {
-        if let PlanItem::Image { id, raster, .. } = it {
-            *id = view;
-            if let Some(r) = std::sync::Arc::get_mut(raster) {
-                r.key = view_key(view);
+            // tag the image with its view, so viewers can keep one texture per view
+            for it in &mut d.items {
+                if let PlanItem::Image { id, raster, .. } = it {
+                    *id = view;
+                    if let Some(r) = std::sync::Arc::get_mut(raster) {
+                        r.key = view_key(view);
+                    }
+                }
             }
+            if let creabim_core::ViewKind::Section { .. } = v.kind {
+                lay_out_level_heads(&mut d.items, &v.level_heads, v.scale);
+            }
+            // section and elevation marks in the project's family
+            if let (creabim_core::ViewKind::Plan { .. }, Some(parts)) = (
+                &kind,
+                creabim_core::styles::active_pack(model).marker_parts(),
+            ) {
+                crate::markers::restyle_sections(model, &mut d.items, &parts, v.scale / 1000.0);
+            }
+            d.items.extend(crate::annotate::annotations(model, view, v));
+            if !hidden.is_empty() {
+                d.items.retain(|it| !hidden.contains(&it.id()));
+            }
+            (d, matches!(stage, Stage::Pre))
         }
-    }
-    if let creabim_core::ViewKind::Section { .. } = v.kind {
-        lay_out_level_heads(&mut d.items, &v.level_heads, v.scale);
-    }
-    // section and elevation marks in the project's family
-    if let (creabim_core::ViewKind::Plan { .. }, Some(parts)) = (
-        &kind,
-        creabim_core::styles::active_pack(model).marker_parts(),
-    ) {
-        crate::markers::restyle_sections(model, &mut d.items, &parts, v.scale / 1000.0);
-    }
-    d.items.extend(crate::annotate::annotations(model, view, v));
-    if !hidden.is_empty() {
-        d.items.retain(|it| !hidden.contains(&it.id()));
+    };
+    if only_pre {
+        return Some(d);
     }
     // a plan's names, notes and tags moved off lines and each other
     if matches!(kind, creabim_core::ViewKind::Plan { .. }) {
