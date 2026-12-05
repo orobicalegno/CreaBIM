@@ -142,4 +142,7 @@ per i confronti delle fasi successive: va conservata.
 
 Resta da ricontrollare, senza aprire un nuovo fronte di ottimizzazione,
 lo scostamento di "Sposta 1 linea su 10.000" (112 → 123 ms): lo fa la
-fase B-S.
+fase B-S. Esito in [p7-bs-risultati.md](p7-bs-risultati.md), sezione 4:
+sul totale dentro la variazione fra giri; un costo piccolo e costante
+di circa 9 ms per fotogramma in questo caso (copia del progetto e vista
+2D), registrato senza intervenire.

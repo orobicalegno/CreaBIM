@@ -18,7 +18,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco; primo rapporto di formato 6 dal PC dell'utente senza episodi; **correzione applicata** il 5/12 (punto alla pressione), da collaudare |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | **corretto** il 5/12 (autorizzato dall'utente il 5/12), da collaudare |
-| DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | aperto, trovato il 5/12 nel banco; correzione nella fase B-S di P-7 (D6), confermato dall'utente il 5/12 |
+| DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | **corretto** il 5/12 nella fase B-S di P-7 (D6, autorizzata dall'utente il 5/12), da collaudare |
 | OS-1 | Specchia rifiuta il gruppo misto del piano terra della casa d'esempio ("references missing element"), che Sposta, Ruota e Scala accettano | osservazione registrata il 5/12 (B-0), nessun danno al progetto; non analizzata né corretta |
 | OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta (B-1 deve lasciare il disegno com'è) |
 
@@ -431,9 +431,30 @@ DF-1 mostra che un clic fermo prende esattamente il marcatore.
 **Non verificato:** altri comandi (Ruota, maniglie); sul PC
 dell'utente; in 3D.
 
-**Correzione:** prevista nel piano di P-7, fase B-S (snap fissi più
-snap mobili, D4 e D6), con i test S2 e S3. Si può anticipare solo con
-l'autorizzazione dell'utente.
+**Correzione** (5 dicembre 2026, fase B-S di P-7, autorizzata
+dall'utente; dettagli in
+[prestazioni/p7-bs-risultati.md](prestazioni/p7-bs-risultati.md)):
+durante un comando o un trascinamento gli Snap raccolti all'inizio
+restano; quelli degli elementi cambiati nel modello (i muri che
+seguono, le aperture in essi) e disegnati diversamente da allora sono
+tolti e presi dal disegno attuale, a ogni fotogramma, in pianta e in
+3D. Di questi restano agganciabili i punti e i bordi che non si
+muovono (l'estremo lontano del muro che segue); quelli che si muovono
+con il cursore sono esclusi, perché un marcatore lì inseguirebbe il
+cursore (D6: "esclusi correttamente"). Nessuno Snap resta nella
+posizione iniziale. Un muro solo ritagliato (non cambiato nel modello)
+resta agganciabile com'era, perché il suo marcatore non sparisca fra
+un fotogramma e l'altro (D1).
+
+Test: `df4_no_snap_is_left_where_the_walls_that_follow_were` (fallisce
+senza la correzione: prova inversa fatta), più i test di equivalenza
+S2/S3 della fase B-S.
+
+**Precisazione sulla prova di B-0:** il cursore portato "vicino
+all'estremo attuale" sposta anche il muro (durante Sposta il muro segue
+il cursore), quindi quella metà della prova non diceva molto. Il test
+nuovo controlla direttamente che gli Snap in uso siano quelli del
+disegno mostrato, fotogramma per fotogramma.
 
 ## OS-1: Specchia rifiuta un gruppo misto BIM
 
