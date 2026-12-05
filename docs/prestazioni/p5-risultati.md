@@ -1,4 +1,4 @@
-# P-5: elaborazioni degli snap con OSNAP spento (dicembre 2026)
+# P-5: elaborazioni degli snap con OSNAP spento (dicembre 2026, conclusa)
 
 Autorizzato solo P-5 ([piano](analisi-2-selezioni.md), sezione P-5):
 eliminare le elaborazioni degli snap che non servono quando OSNAP è spento,
@@ -110,12 +110,83 @@ elementi in movimento resterebbero alla posizione iniziale. È un
 cambiamento del comportamento con lo snap attivo, escluso da questa
 autorizzazione.
 
+Il 5 dicembre l'utente ha chiesto di valutarlo nel piano di P-7 fase B,
+senza congelare riferimenti che devono essere aggiornati: vedi
+[p7-piano.md](p7-piano.md), fase B-S.
+
+## Collaudo dell'utente sul PC Windows (5 dicembre 2026)
+
+Esito dell'utente: **positivo**. P-5 è conclusa.
+
+Durante il collaudo l'utente ha notato che nei progetti complessi a volte
+serve un secondo clic per acquisire un punto Snap; nei disegni semplici
+non succede. La causa non è dimostrata. Il problema è registrato tra i
+[difetti funzionali prioritari](../difetti-prioritari.md) (DF-1).
+
+Quattro rapporti, tutti su d9afb4e (formato 5, Windows, Intel UHD,
+3840 × 2160 al 150%). Stesso progetto: casa + 10.000 linee, Sposta di
+10.182-10.188 elementi selezionati.
+
+| Rapporto | OSNAP | Vista 3D |
+|---|---|---|
+| [105820](rapporti-utente/20261205-105820-d9afb4e-collaudo-p5-osnap-acceso.txt) | acceso | non disegnata |
+| [105906](rapporti-utente/20261205-105906-d9afb4e-collaudo-p5-osnap-spento.txt) | spento | non disegnata |
+| [110007](rapporti-utente/20261205-110007-d9afb4e-collaudo-p5-osnap-spento-vista-3d.txt) | spento | disegnata |
+| [110047](rapporti-utente/20261205-110047-d9afb4e-collaudo-p5-osnap-acceso-vista-3d.txt) | acceso | disegnata |
+
+"Non disegnata" vuol dire che nel rapporto non compare nessuna sezione
+della vista 3D: in quelle registrazioni la vista 3D non era sullo
+schermo.
+
+**Commit dell'eseguibile.** I rapporti indicano d9afb4e, l'anteprima
+09b7d8c. Non è un errore:
+- d9afb4e è l'unione automatica che GitHub compila per la PR: 09b7d8c
+  unito alla base `volumen-linux` (31de310, invariata);
+- verificato con l'API di GitHub che i due commit hanno lo stesso albero
+  dei file (2866a53), quindi lo stesso codice sorgente;
+- l'anteprima `volumen-anteprima` e la copia permanente
+  `volumen-anteprima-20261205-1049-09b7d8c` vengono da quella
+  compilazione.
+
+**Selezione durante la registrazione.** In ogni rapporto la selezione è
+la stessa per tutto il trascinamento (10.188, 10.188, 10.187, 10.182
+elementi). OSNAP è uguale in tutti i fotogrammi del trascinamento.
+
+Trascinamento col mouse in movimento, mediana per fotogramma:
+
+| Parte | 105820 acceso, senza 3D | 105906 spento, senza 3D | 110007 spento, con 3D | 110047 acceso, con 3D |
+|---|---|---|---|---|
+| Fotogrammi | 146 | 186 | 165 | 121 |
+| Interfaccia, totale | 132,1 ms | 120,5 ms | 145,2 ms | 207,5 ms |
+| Pianta ricostruita | 74,7 ms | 72,9 ms | 78,6 ms | 75,3 ms |
+| Modifica provvisoria del modello | 34,2 ms | 28,2 ms | 28,9 ms | 29,5 ms |
+| Vista 2D (disegno, snap, comando) | 51,1 ms | 40,9 ms | 41,6 ms | 45,0 ms |
+| Ricerca snap nella pianta | 1,5 ms | 0,7 ms | 0,7 ms | 1,6 ms |
+| Vista 3D | — | — | 9,6 ms | 79,9 ms |
+| di cui snap 3D | — | — | **0,00 ms** | 49,3 ms |
+
+Che cosa conferma:
+- **P-5 funziona sul PC dell'utente.** Con la vista 3D aperta, gli snap
+  3D costano 0,00 ms con OSNAP spento e 49,3 ms con OSNAP acceso. La
+  vista 3D scende da 79,9 a 9,6 ms; il fotogramma da 207,5 a 145,2 ms
+  (−30%).
+- Con OSNAP acceso il costo è quello del 5 dicembre su b3c44e7 (vista 3D
+  83,3 ms, di cui snap 52,3): P-5 non l'ha cambiato, come previsto.
+- Le parti comuni ai quattro rapporti (pianta ricostruita 73-79 ms,
+  modifica del modello 28-34 ms) non dipendono da OSNAP. Sono il costo
+  che P-7 fase B deve togliere.
+- Senza la vista 3D, OSNAP acceso costa circa 11 ms in più nella vista
+  2D (51,1 contro 40,9 ms): segni dello snap e ricerca. P-5 non lo
+  toccava.
+
 ## Cosa non è verificato
 
-- Le misure sono su Linux, senza scheda grafica. Il percorso della vista
-  3D è stato emulato.
-- Sul PC dell'utente vanno provati:
-  - Sposta nella pianta con la vista 3D aperta, OSNAP spento e acceso;
-  - F3 durante il comando;
-  - i comandi nella vista 3D (muri, linee, maniglie) con OSNAP spento e
-    poi acceso.
+- Le misure dei banchi sono su Linux, senza scheda grafica. Il percorso
+  della vista 3D è stato emulato; sul PC dell'utente è stato misurato
+  nel collaudo del 5 dicembre (sopra).
+- Il collaudo dell'utente ha provato lo spostamento nella pianta con la
+  vista 3D aperta e chiusa, OSNAP acceso e spento. I rapporti non dicono
+  se sono stati provati anche F3 durante il comando e i comandi nella
+  vista 3D: l'esito dell'utente è positivo nel complesso.
+- La causa del secondo clic a volte necessario (DF-1) non è nota: non è
+  dimostrato che dipenda da P-5, né che ne sia indipendente.
