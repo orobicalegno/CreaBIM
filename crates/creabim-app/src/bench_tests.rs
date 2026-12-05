@@ -1947,6 +1947,86 @@ fn bench_diagnostics_per_call() {
     crate::diag::set_enabled(false);
 }
 
+/// The 3D view's snaps beside a plan (P-5): Move in the plan, the 3D view
+/// open next to it, OSNAP off and on. The tests have no graphics card, so
+/// the 3D view is not drawn: each frame runs what it runs for its snaps
+/// ([`CreaBimApp::refresh_snaps_3d`], with the selection left out, as the
+/// 3D view does while a command runs in another view), on the 3D scene of
+/// the project as it was when the drag began. Prints the median time of
+/// that call per frame and in how many frames the 3D snaps were gathered
+/// again from the model.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_snaps_3d_beside_plan() {
+    let first_wall = |m: &creabim_core::Model| {
+        m.iter()
+            .find(|e| matches!(e.kind, ElementKind::Wall(_)))
+            .map(|e| e.id)
+            .expect("a wall")
+    };
+    for snaps in [false, true] {
+        let mut cases: Vec<(String, Bench, Vec<ElementId>)> = vec![];
+        let b = Bench::new(creabim_core::starter::starter_house());
+        let one = vec![first_wall(b.app.doc.model())];
+        cases.push(("casa, 1 muro".into(), b, one));
+        let mut b = Bench::new(creabim_core::starter::starter_house());
+        let lines = add_lines(&mut b.app, 10000);
+        cases.push(("casa + 10.000 linee, tutte le linee".into(), b, lines));
+        let b = Bench::new(big_bim(8));
+        let one = vec![first_wall(b.app.doc.model())];
+        cases.push(("BIM 8 copie, 1 muro".into(), b, one));
+        for (name, mut b, ids) in cases {
+            b.app.plan.snap.on = snaps;
+            b.app.scene = (*creabim_geom::shared_scene(b.app.doc.model())).clone();
+            let base = egui::Pos2::new(600.0, 500.0);
+            b.select(&ids);
+            let ctx = b.ctx.clone();
+            b.app
+                .run_command(&ctx, crate::commands::Command::Move, None);
+            b.click(base);
+            let pts = path(base + egui::vec2(0.0, 20.0), 300);
+            let frames = if quick() { 5 } else { 30 };
+            let (mut ms, mut gathered) = (vec![], 0usize);
+            for (i, p) in pts.iter().take(frames + 3).enumerate() {
+                b.hover(*p);
+                assert!(b.app.diag_doing().following, "{name}: following");
+                let exclude = b
+                    .app
+                    .selection
+                    .active
+                    .map(|id| crate::planview::joined_with(&b.app.doc, id))
+                    .unwrap_or_default();
+                let before = b.app.snaps_3d.as_ref().map(|s| s.0);
+                let t = Instant::now();
+                b.app.refresh_snaps_3d(&exclude);
+                let took = t.elapsed().as_secs_f64() * 1000.0;
+                // the first frames warm up
+                if i >= 3 {
+                    ms.push(took);
+                    // gathered from the model: a new revision, and something in it
+                    if b.app.snaps_3d.as_ref().map(|s| s.0) != before
+                        && b.app.snaps_3d.as_ref().is_some_and(|s| s.2.held() > 0)
+                    {
+                        gathered += 1;
+                    }
+                }
+            }
+            b.frame(vec![key(egui::Key::Escape)]);
+            b.frame(vec![key(egui::Key::Escape)]);
+            ms.sort_by(|a, b| a.total_cmp(b));
+            println!(
+                "SNAP3D {name}: OSNAP {} | elementi {} selezionati {} | snap 3D per fotogramma: mediana {:.2} ms, massimo {:.2} ms | raccolti di nuovo in {gathered} fotogrammi su {}",
+                if snaps { "acceso" } else { "spento" },
+                b.elements(),
+                ids.len(),
+                ms[ms.len() / 2],
+                ms[ms.len() - 1],
+                ms.len()
+            );
+        }
+    }
+}
+
 /// A plan drawing in a form that two builds of the same model share: each
 /// room's outline starts from its lowest corner (x, then y). The outline
 /// of a room comes out of a walk round the walls that starts wherever a

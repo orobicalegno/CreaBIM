@@ -728,6 +728,12 @@ pub struct Snapper {
 }
 
 impl Snapper {
+    /// How many points and edges it holds, for the tests.
+    #[cfg(test)]
+    pub fn held(&self) -> usize {
+        self.points.len() + self.segments.len()
+    }
+
     pub fn new() -> Self {
         Self {
             grid: 0.05,
