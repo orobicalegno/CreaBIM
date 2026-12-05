@@ -95,6 +95,15 @@ mod undo_tests;
 #[path = "wallsui.rs"]
 mod wallsui;
 
+#[cfg(test)]
+thread_local! {
+    /// The drawing the plan in front was last drawn from, as the view got
+    /// it (before hidden elements and guides are left out): the tests of
+    /// equivalence (P-7, E1) compare it with the whole plan built again.
+    pub(crate) static SHOWN_PLAN: std::cell::RefCell<Option<(ElementId, std::sync::Arc<Drawing>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// What the 3D geometry was last built from; rebuild when any of it changes.
 /// ((model revision, hidden revision), selection, selected face, drawing
 /// shown in 3D, active view)
@@ -7492,6 +7501,8 @@ impl CreaBimApp {
             let Some(mut drawing) = self.drawing_live(view) else {
                 return;
             };
+            #[cfg(test)]
+            SHOWN_PLAN.with(|s| *s.borrow_mut() = Some((view, drawing.clone())));
             // shared, not copied: a big drawing (an exploded DXF) cost a
             // copy each frame; only one with something left out is copied
             let drawing_ref = &mut drawing;

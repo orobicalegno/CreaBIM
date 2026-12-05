@@ -788,14 +788,14 @@ mod riferimenti {
     }
 
     /// The points clicked, one per stage, near the wall.
-    const POINTS: [egui::Pos2; 4] = [
+    pub(super) const POINTS: [egui::Pos2; 4] = [
         egui::Pos2::new(600.0, 500.0),
         egui::Pos2::new(660.0, 520.0),
         egui::Pos2::new(630.0, 580.0),
         egui::Pos2::new(700.0, 560.0),
     ];
 
-    fn start(b: &mut Bench, wall: ElementId, c: Command) {
+    pub(super) fn start(b: &mut Bench, wall: ElementId, c: Command) {
         b.select(&[wall]);
         let ctx = b.ctx.clone();
         // armed from the command, it starts as the pointer enters the plan
@@ -804,13 +804,13 @@ mod riferimenti {
     }
 
     /// A click at `p`, the hand coming from a little way off.
-    fn stage_click(b: &mut Bench, p: egui::Pos2) {
+    pub(super) fn stage_click(b: &mut Bench, p: egui::Pos2) {
         b.hover(p + egui::vec2(-5.0, 3.0));
         b.click(p);
     }
 
     /// How many clicks the command takes to finish on the wall.
-    fn clicks_to_finish(c: Command) -> usize {
+    pub(super) fn clicks_to_finish(c: Command) -> usize {
         let (mut b, wall) = house_and_wall();
         start(&mut b, wall, c);
         for (n, p) in POINTS.iter().enumerate() {
@@ -983,6 +983,66 @@ mod riferimenti {
             2,
             "one step per click"
         );
+    }
+
+    /// The command on the wall with its clicks, the pointer leaving the
+    /// plan (to another view, out of the window) after `away_after` of
+    /// them and coming back; what is left in the project.
+    fn with_pointer_away(c: Command, away_after: Option<usize>) -> (String, usize) {
+        let n = clicks_to_finish(c);
+        let (mut b, wall) = house_and_wall();
+        let steps = b.app.doc.undo_steps().len();
+        start(&mut b, wall, c);
+        for (k, p) in POINTS[..n].iter().enumerate() {
+            if away_after == Some(k) {
+                b.hover(*p + egui::vec2(10.0, 7.0));
+                let showing = elements(&b);
+                let mode = b.app.plan.modal.as_ref().map(|m| m.mode);
+                for _ in 0..3 {
+                    b.frame(vec![egui::Event::PointerGone]);
+                }
+                assert_eq!(
+                    b.app.plan.modal.as_ref().map(|m| m.mode),
+                    mode,
+                    "{c:?}, stage {k}: the command goes on with the pointer away"
+                );
+                assert!(
+                    elements(&b) == showing,
+                    "{c:?}, stage {k}: the pointer away changes nothing"
+                );
+            }
+            stage_click(&mut b, *p);
+        }
+        assert!(b.app.plan.modal.is_none(), "{c:?}: finished");
+        // each run's house has ids of its own: compared by the elements'
+        // order, every coordinate as it is
+        let model = b.app.doc.model();
+        (
+            by_order(model, &format!("{:?}", model.iter().collect::<Vec<_>>())),
+            b.app.doc.undo_steps().len() - steps,
+        )
+    }
+
+    /// R5 (as far as the bench goes: it draws no 3D view): the pointer
+    /// leaving the plan in any stage of a command and coming back changes
+    /// nothing; the command finishes as if it had not left, in one step.
+    #[test]
+    fn the_pointer_leaving_the_plan_and_back_changes_nothing() {
+        for c in [
+            Command::Move,
+            Command::Rotate,
+            Command::Scale,
+            Command::Mirror,
+            Command::Offset,
+        ] {
+            let (want, steps) = with_pointer_away(c, None);
+            assert_eq!(steps, 1, "{c:?}: one step");
+            for k in 0..clicks_to_finish(c) {
+                let (got, steps) = with_pointer_away(c, Some(k));
+                assert!(got == want, "{c:?}, away at stage {k}: the same result");
+                assert_eq!(steps, 1, "{c:?}, away at stage {k}: one step");
+            }
+        }
     }
 
     /// S4: F3 (OSNAP off and on again) in the middle of Move: on, the
@@ -1193,4 +1253,304 @@ fn sonda_df3_salva_durante_sposta() {
     );
     esc_until_over(&mut b);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// P-7 E1 and E2 (docs/prestazioni/p7-piano.md, 5.1): what a command
+/// shows while it follows the pointer is what it confirms there. Checked
+/// on the drawing the plan was really drawn from ([`super::SHOWN_PLAN`]),
+/// in its canonical form ([`plan_canon`]), exactly: no tolerance.
+///
+/// Two checks, frame by frame:
+/// - the drawing shown is the whole plan of the model shown, built again
+///   from nothing (B-1 will draw from a model of the preview: this is
+///   where it is checked to be drawn whole and up to date);
+/// - clicked where the pointer is, the confirmed project draws exactly
+///   what was shown, and is the model that was shown, element by element.
+mod equivalenza {
+    use super::riferimenti::{clicks_to_finish, stage_click, POINTS};
+    use super::*;
+    use crate::commands::Command;
+    use creabim_geom::plan::PlanItem;
+
+    /// The model the plan is drawn from now. Today the preview is written
+    /// in the document, so it is the document's model.
+    fn model_shown(b: &Bench) -> creabim_core::Model {
+        b.app.doc.model().clone()
+    }
+
+    /// The drawing the plan in front was drawn from at the last frame.
+    fn drawn(b: &Bench) -> Vec<PlanItem> {
+        let (view, d) = crate::app::SHOWN_PLAN
+            .with(|s| s.borrow().clone())
+            .expect("the plan was drawn");
+        assert_eq!(Some(view), b.app.active_view, "the plan in front");
+        plan_canon(&d)
+    }
+
+    /// The whole plan in front of `model`, built from nothing.
+    fn whole(b: &Bench, model: &creabim_core::Model) -> Vec<PlanItem> {
+        let view = b.app.active_view.unwrap();
+        plan_canon(
+            &creabim_geom::section::view_drawing_with(model, view, false).expect("the plan draws"),
+        )
+    }
+
+    /// The first difference between two drawings, to say what it is.
+    fn first_difference(a: &[PlanItem], b: &[PlanItem]) -> String {
+        if a.len() != b.len() {
+            return format!("{} items against {}", a.len(), b.len());
+        }
+        a.iter()
+            .zip(b)
+            .position(|(x, y)| x != y)
+            .map(|k| format!("item {k}: {:?}\n  against {:?}", a[k], b[k]))
+            .unwrap_or_default()
+    }
+
+    /// The drawing of the last frame is the whole plan of the model shown.
+    fn drawn_whole(b: &Bench, what: &str) -> Vec<PlanItem> {
+        let shown = drawn(b);
+        let full = whole(b, &model_shown(b));
+        assert!(
+            shown == full,
+            "{what}: the drawing shown is not the whole plan of the model shown: {}",
+            first_difference(&shown, &full)
+        );
+        shown
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Scene {
+        /// A wall of the starter house: the walls joined to it follow.
+        HouseWall,
+        /// A wall of the house of layered walls.
+        LayeredWall,
+        /// Everything built on the ground floor of the starter house.
+        HouseMixed,
+        /// A drafted line beside the starter house.
+        Line,
+    }
+
+    fn scene(s: Scene) -> (Bench, Vec<ElementId>) {
+        use crate::app::diagui::BimSet;
+        CHECK_ONLY.with(|c| c.set(true));
+        match s {
+            Scene::HouseWall => {
+                let (b, wall) = house_and_wall();
+                (b, vec![wall])
+            }
+            Scene::LayeredWall => {
+                let mut b = Bench::new(creabim_core::sample::layered_house());
+                assert!(b.app.select_test_bim(BimSet::Walls) > 0);
+                let wall = b.app.selection.all()[0];
+                (b, vec![wall])
+            }
+            Scene::HouseMixed => {
+                let mut b = Bench::new(creabim_core::starter::starter_house());
+                assert!(b.app.select_test_bim(BimSet::Mixed) > 1);
+                let all = b.app.selection.all();
+                (b, all)
+            }
+            Scene::Line => {
+                let mut b = Bench::new(creabim_core::starter::starter_house());
+                let ids = add_lines(&mut b.app, 3);
+                (b, ids[1..2].to_vec())
+            }
+        }
+    }
+
+    /// The command started on `ids` and its points but the last clicked,
+    /// each frame checked; then the pointer brought to `at`.
+    fn up_to_last(b: &mut Bench, ids: &[ElementId], c: Command, stages: usize, at: egui::Pos2) {
+        b.select(ids);
+        let ctx = b.ctx.clone();
+        b.app.run_command(&ctx, c, None);
+        b.hover(egui::Pos2::new(540.0, 450.0));
+        drawn_whole(b, &format!("{c:?}, started"));
+        for (k, p) in POINTS[..stages - 1].iter().enumerate() {
+            stage_click(b, *p);
+            drawn_whole(b, &format!("{c:?}, point {}", k + 1));
+        }
+        b.hover(at + egui::vec2(-9.0, 4.0));
+        b.hover(at);
+        // the plan shows the preview a frame late (see
+        // the_plan_follows_the_preview_one_frame_late): the mouse still, it
+        // has caught up
+        b.frame(vec![]);
+        assert!(
+            b.app.plan.modal.is_some(),
+            "{c:?} on {} elements: still running ({:?})",
+            ids.len(),
+            b.app.plan.status
+        );
+    }
+
+    /// E1 and E2 for `c` on `scene`: for each of a few last points, what
+    /// is shown before the click is what is confirmed by it.
+    fn shown_is_confirmed(s: Scene, c: Command, stages: usize) {
+        let lasts = [
+            POINTS[stages - 1],
+            POINTS[stages - 1] + egui::vec2(83.0, -41.0),
+            POINTS[stages - 1] + egui::vec2(-57.0, 66.0),
+        ];
+        for at in lasts {
+            let what = format!("{s:?}, {c:?}, last point at {at:?}");
+            let (mut b, ids) = scene(s);
+            let before = b.app.doc.model().clone();
+            up_to_last(&mut b, &ids, c, stages, at);
+            let shown = drawn_whole(&b, &what);
+            let model = model_shown(&b);
+            assert!(
+                shown != whole(&b, &before),
+                "{what}: the command shows a change"
+            );
+            b.click(at);
+            assert!(b.app.plan.modal.is_none(), "{what}: the click confirms it");
+            let confirmed = b.app.doc.model().clone();
+            let after = whole(&b, &confirmed);
+            assert!(
+                shown == after,
+                "{what}: the confirmed project does not draw what was shown: {}",
+                first_difference(&shown, &after)
+            );
+            let a: Vec<&Element> = model.iter().collect();
+            let z: Vec<&Element> = confirmed.iter().collect();
+            assert!(a == z, "{what}: the model confirmed is the model shown");
+            drawn_whole(&b, &format!("{what}, after the click"));
+        }
+    }
+
+    /// Mirror refuses the whole mixed group of the starter house today
+    /// ("references missing element"), though Move, Rotate and Scale take
+    /// it: noted in docs/difetti-prioritari.md (OS-1), not changed here.
+    fn refused(s: Scene, c: Command) -> bool {
+        matches!(s, Scene::HouseMixed) && c == Command::Mirror
+    }
+
+    /// The items of `d` drawn for `id`, in their order.
+    fn items_of(d: &[PlanItem], id: ElementId) -> Vec<&PlanItem> {
+        d.iter().filter(|i| i.id() == id).collect()
+    }
+
+    /// B-0 point 4: every element outside *T* ([`creabim_geom::reach`])
+    /// draws exactly as before the command; *T* is not the whole plan.
+    fn outside_t_draws_the_same(s: Scene, c: Command) {
+        let stages = clicks_to_finish(c);
+        let at = POINTS[stages - 1] + egui::vec2(83.0, -41.0);
+        let what = format!("{s:?}, {c:?}");
+        let (mut b, ids) = scene(s);
+        let before = b.app.doc.model().clone();
+        let view = b.app.active_view.unwrap();
+        let fondo = creabim_geom::section::view_drawing_with(&before, view, false).unwrap();
+        up_to_last(&mut b, &ids, c, stages, at);
+        b.click(at);
+        assert!(b.app.plan.modal.is_none(), "{what}: confirmed");
+        let after = b.app.doc.model().clone();
+        let t = creabim_geom::reach::reach(&before, &after, &fondo);
+        let (d0, d1) = (plan_canon(&fondo), whole(&b, &after));
+        let drawn: std::collections::BTreeSet<ElementId> =
+            d0.iter().chain(&d1).map(|i| i.id()).collect();
+        for id in drawn.iter().filter(|id| !t.contains(id)) {
+            let (a, z) = (items_of(&d0, *id), items_of(&d1, *id));
+            assert!(
+                a == z,
+                "{what}: {:?} is outside T and draws differently: {a:?}\n  against {z:?}",
+                b.app.doc.model().get(*id).map(|e| &e.name)
+            );
+        }
+        let inside = drawn.iter().filter(|id| t.contains(id)).count();
+        assert!(
+            inside < drawn.len(),
+            "{what}: T holds every element drawn ({inside})"
+        );
+        eprintln!("{what}: T {inside} of {} elements drawn", drawn.len());
+    }
+
+    #[test]
+    fn every_element_outside_t_draws_as_before() {
+        for s in [
+            Scene::HouseWall,
+            Scene::LayeredWall,
+            Scene::HouseMixed,
+            Scene::Line,
+        ] {
+            for c in [
+                Command::Move,
+                Command::Rotate,
+                Command::Scale,
+                Command::Mirror,
+                Command::Offset,
+            ] {
+                if refused(s, c)
+                    || (matches!(s, Scene::Line | Scene::HouseMixed) && c == Command::Offset)
+                {
+                    continue;
+                }
+                outside_t_draws_the_same(s, c);
+            }
+        }
+    }
+
+    /// Today, as found in B-0: while the pointer moves, the plan shows
+    /// the preview of the frame before (the drawing is taken before the
+    /// command follows the pointer in the same frame); a frame later, the
+    /// mouse still, it shows the preview of now. Pinned as it is ("attuale"
+    /// in docs/regressioni.md terms): B-1 must not change what is drawn.
+    #[test]
+    fn the_plan_follows_the_preview_one_frame_late() {
+        let (mut b, wall) = house_and_wall();
+        b.select(&[wall]);
+        let ctx = b.ctx.clone();
+        b.app.run_command(&ctx, Command::Move, None);
+        b.hover(egui::Pos2::new(540.0, 450.0));
+        b.click(POINTS[0]);
+        let mut prev = model_shown(&b);
+        for p in [egui::Pos2::new(651.0, 524.0), POINTS[1]] {
+            b.hover(p);
+            let now = model_shown(&b);
+            assert!(now.revision() != prev.revision(), "the preview moved");
+            let shown = drawn(&b);
+            assert!(
+                shown == whole(&b, &prev),
+                "the frame shows the preview before"
+            );
+            assert!(shown != whole(&b, &now), "not yet the one of now");
+            prev = now;
+        }
+        b.frame(vec![]);
+        assert!(
+            drawn(&b) == whole(&b, &prev),
+            "a frame later, the one of now"
+        );
+    }
+
+    #[test]
+    fn what_move_rotate_scale_mirror_show_is_what_they_confirm() {
+        for s in [
+            Scene::HouseWall,
+            Scene::LayeredWall,
+            Scene::HouseMixed,
+            Scene::Line,
+        ] {
+            for c in [
+                Command::Move,
+                Command::Rotate,
+                Command::Scale,
+                Command::Mirror,
+            ] {
+                if refused(s, c) {
+                    continue;
+                }
+                shown_is_confirmed(s, c, clicks_to_finish(c));
+            }
+        }
+    }
+
+    #[test]
+    fn what_offset_shows_is_what_it_confirms() {
+        // drafted lines are not offset in a plan (the command says so)
+        for s in [Scene::HouseWall, Scene::LayeredWall] {
+            shown_is_confirmed(s, Command::Offset, clicks_to_finish(Command::Offset));
+        }
+    }
 }

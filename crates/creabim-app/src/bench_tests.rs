@@ -474,6 +474,38 @@ fn bench_move(name: &str, b: Bench, ids: &[ElementId], snaps: bool) {
 enum Edit {
     Move,
     Rotate,
+    /// Mirror across a line from the base point: a mirrored copy follows
+    /// the pointer (the original stays).
+    Mirror,
+    /// Offset: a copy follows the pointer, at its distance (the original
+    /// stays).
+    Offset,
+}
+
+thread_local! {
+    /// The benches add to each frame what a 3D view beside the plan costs
+    /// the snaps (P-7 B-0: the bench cannot draw the 3D view; its snaps
+    /// are gathered as the app gathers them for it, and timed).
+    static WITH_3D: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A frame of `b` as [`Bench::hover`], with, when [`WITH_3D`] is set, the
+/// 3D view's snaps gathered as the app does for a 3D view beside the
+/// plan, their time added to the frame's.
+fn hover_with_3d(b: &mut Bench, p: egui::Pos2) -> Cost {
+    let mut c = b.hover(p);
+    if WITH_3D.with(|w| w.get()) {
+        let exclude = b
+            .app
+            .selection
+            .active
+            .map(|id| crate::planview::joined_with(&b.app.doc, id))
+            .unwrap_or_default();
+        let t = Instant::now();
+        b.app.refresh_snaps_3d(&exclude);
+        c.ui += t.elapsed().as_secs_f64() * 1000.0;
+    }
+    c
 }
 
 /// Every element of `m` finds what it refers to.
@@ -574,6 +606,19 @@ fn bench_edit_following(
                 b.click(base);
                 b.click(base + egui::vec2(100.0, 0.0));
             }
+            Edit::Mirror => {
+                b.app
+                    .run_command(&ctx, crate::commands::Command::Mirror, None);
+                // the line's first point; its second follows the pointer
+                b.hover(base + egui::vec2(-60.0, -50.0));
+                b.click(base);
+            }
+            Edit::Offset => {
+                // it starts as the pointer comes into the plan
+                b.app
+                    .run_command(&ctx, crate::commands::Command::Offset, None);
+                b.hover(base + egui::vec2(-60.0, -50.0));
+            }
         }
         b.hover(base + egui::vec2(12.0, 7.0));
     };
@@ -592,8 +637,11 @@ fn bench_edit_following(
     if record {
         crate::diag::set_enabled(true);
     }
+    if WITH_3D.with(|w| w.get()) {
+        b.app.scene = (*creabim_geom::shared_scene(b.app.doc.model())).clone();
+    }
     let reps = measure(&mut b, 40, |b, i| {
-        let c = b.hover(pts[i % pts.len()]);
+        let c = hover_with_3d(b, pts[i % pts.len()]);
         assert!(
             b.app.diag_doing().following,
             "{name}: still following the pointer"
@@ -604,6 +652,8 @@ fn bench_edit_following(
     let mode = match edit {
         Edit::Move => crate::modal::Mode::Move,
         Edit::Rotate => crate::modal::Mode::Rotate,
+        Edit::Mirror => crate::modal::Mode::Mirror,
+        Edit::Offset => crate::modal::Mode::Offset,
     };
     assert_eq!(m.mode, mode, "{name}: {mode:?}");
     assert!(m.freezes_snaps(), "{name}: in its following stage");
@@ -630,12 +680,22 @@ fn bench_edit_following(
             .all(|p| *p == crate::diag::Phase::Dragging),
         "{name}: every measured frame is a drag frame: {phases:?}"
     );
+    // Mirror and Offset leave the original and show a copy
+    let copies = matches!(edit, Edit::Mirror | Edit::Offset);
+    if copies {
+        assert!(
+            during.iter().count() > before.iter().count(),
+            "{name}: a copy follows the pointer"
+        );
+    }
     for id in ids {
         let (Some(was), Some(now)) = (before.get(*id), during.get(*id)) else {
             panic!("{name}: a selected element went missing");
         };
         let hosted = was.references().iter().any(|r| ids.contains(r));
-        if hosted {
+        if copies {
+            assert_eq!(was, now, "{name}: {} stays where it was", was.name);
+        } else if hosted {
             assert_eq!(
                 was.references(),
                 now.references(),
@@ -1019,6 +1079,71 @@ fn bench_move_bim_scenarios() {
     for snaps in [false, true] {
         bim_scenarios(snaps, 24, |_| true);
     }
+}
+
+/// P-7 B-0 point 6: few elements moved in a large project (1 wall, 1
+/// line, in the BIM project of `sizes` copies), with and without a 3D
+/// view beside the plan (its snaps; see [`WITH_3D`]); Mirror and Offset
+/// of a wall of the house. Snaps as `snaps`.
+fn b0_scenarios(snaps: bool, sizes: &[usize], with_3d: &[bool]) {
+    for &three in with_3d {
+        WITH_3D.with(|w| w.set(three));
+        let beside = if three { ", con vista 3D accanto" } else { "" };
+        for &copies in sizes {
+            let mut b = Bench::new(big_bim(copies));
+            let walls = bim(&mut b, super::diagui::BimSet::Walls);
+            bench_move(
+                &format!("BIM {copies} copie: 1 muro{beside}"),
+                b,
+                &walls[..1],
+                snaps,
+            );
+            let mut b = Bench::new(big_bim(copies));
+            let line = add_lines(&mut b.app, 1);
+            bench_move(
+                &format!("BIM {copies} copie: 1 linea{beside}"),
+                b,
+                &line,
+                snaps,
+            );
+        }
+        for (name, edit) in [("Specchia", Edit::Mirror), ("Offset", Edit::Offset)] {
+            let b = Bench::new(creabim_core::starter::starter_house());
+            let w = b
+                .app
+                .doc
+                .model()
+                .iter()
+                .find(|e| e.name == "GF South")
+                .unwrap()
+                .id;
+            bench_edit(
+                &format!("{name} 1 muro (casa){beside}"),
+                b,
+                &[w],
+                snaps,
+                edit,
+            );
+        }
+    }
+    WITH_3D.with(|w| w.set(false));
+}
+
+/// See [`b0_scenarios`]: 8, 16 and 24 copies, snaps off and on, with and
+/// without the 3D view's snaps.
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_p7_b0_scenarios() {
+    for snaps in [false, true] {
+        b0_scenarios(snaps, &[8, 16, 24], &[false, true]);
+    }
+}
+
+/// The B-0 benches check what they measure (2 copies, a short run).
+#[test]
+fn b0_benches_do_what_they_say() {
+    CHECK_ONLY.with(|c| c.set(true));
+    b0_scenarios(true, &[2], &[false, true]);
 }
 
 /// Move following the pointer, then the mouse still: what each frame
