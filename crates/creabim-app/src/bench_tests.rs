@@ -2752,3 +2752,7 @@ mod still_preview {
         });
     }
 }
+
+/// P-7 fase B-0 and DF-2: the reference tests (docs/prestazioni/p7-piano.md).
+#[path = "p7b0_tests.rs"]
+mod p7b0;

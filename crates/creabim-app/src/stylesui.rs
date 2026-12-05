@@ -1027,6 +1027,11 @@ impl CreaBimApp {
         self.status = "Previewing on the drawings: click to keep it.".into();
     }
 
+    /// Is a style option previewed on the drawings (steps not confirmed)?
+    pub(super) fn previewing_styles(&self) -> bool {
+        !self.gstyles.preview_steps.is_empty()
+    }
+
     /// Take back an option previewed on the plan.
     pub(super) fn end_preview(&mut self) {
         let ours = std::mem::take(&mut self.gstyles.preview_steps);
@@ -1810,6 +1815,46 @@ mod tests {
         );
         app.doc.undo();
         assert_eq!(app.doc.model(), &before);
+    }
+
+    /// DF-2: a style option previewed on the drawings is not confirmed
+    /// (it goes when the pointer leaves it): a copy autosaved meanwhile
+    /// holds the pack as confirmed; once the preview ends, as it was.
+    #[test]
+    fn the_autosave_holds_no_style_previewed() {
+        let mut app = crate::app::test_app();
+        let dir = std::env::temp_dir().join(format!("volumen-df2-style-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        app.path = dir.join("p.creabim").display().to_string();
+        let copy = dir.join("p.autosave.creabim");
+        let (id, mut pack) = app.edited_pack();
+        pack.pens[0].weights.cut = 0.6;
+        app.commit_pack(id, pack, "Pens");
+        let confirmed = app.doc.model().clone();
+        let (id, before) = app.edited_pack();
+        let mut h = before.clone();
+        h.pens[0].weights.cut = 0.9;
+        app.preview_pack(id, h, &before);
+        assert_ne!(app.doc.model(), &confirmed, "the preview shows");
+        let due = |app: &mut crate::app::CreaBimApp| {
+            app.shell.settings.autosave_minutes = 1;
+            app.autosaved = (
+                std::time::Instant::now() - std::time::Duration::from_secs(120),
+                None,
+            );
+            app.autosave(&egui::Context::default());
+        };
+        due(&mut app);
+        if copy.exists() {
+            let saved = creabim_store::open(&copy).unwrap();
+            assert_eq!(saved.model(), &confirmed, "only what was confirmed");
+        }
+        app.end_preview();
+        due(&mut app);
+        let saved = creabim_store::open(&copy).expect("saved once the preview ended");
+        assert_eq!(saved.model(), &confirmed);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A style option previewed when the project changes: the preview's

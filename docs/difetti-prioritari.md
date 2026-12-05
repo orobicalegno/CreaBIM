@@ -16,7 +16,7 @@ correzione avrà un test che fallisce senza di essa.
 | Codice | Difetto | Stato |
 |---|---|---|
 | DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto, causa non dimostrata |
-| DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | aperto, confermato da una sonda |
+| DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -126,10 +126,37 @@ La sonda non è stata salvata nel codice.
 - Gli altri comandi oltre a Sposta: dal codice passano dallo stesso
   punto, ma non sono stati provati.
 
-**Correzione possibile (da autorizzare)**
-- Subito: nessun salvataggio automatico mentre un comando ha una modifica
-  provvisoria, come già per le maniglie. Il test deve fallire senza la
-  correzione.
-- In modo definitivo: P-7 fase B-1 toglie la modifica provvisoria dal
-  documento, per tutti i comandi insieme
-  ([p7-piano.md](prestazioni/p7-piano.md), decisione D7).
+**Correzione (5 dicembre 2026, autorizzata con la decisione D7)**
+- Il salvataggio automatico aspetta finché il progetto contiene qualcosa
+  di non confermato, cioè qualcosa che Esc o Annulla tolgono:
+  - un'anteprima di un comando (Sposta, Ruota, Scala, Specchia, Offset,
+    modifica di vertici e lati);
+  - le copie lasciate con Ctrl;
+  - la copia di Duplica non ancora posata;
+  - una faccia spinta o tirata;
+  - una maniglia trascinata (era già così);
+  - un'opzione di stile mostrata in anteprima sui disegni.
+- Appena il comando finisce (posato o annullato), il salvataggio
+  automatico riparte e scrive lo stato confermato.
+- Codice: `App::unconfirmed`, `Modal::shows_unconfirmed`,
+  `previewing_styles`.
+
+**Test** (ognuno fallisce senza la parte di correzione che protegge;
+verificato togliendo una condizione alla volta):
+- `df2_autosave::the_autosave_holds_only_what_was_confirmed`:
+  - copia salvata durante Sposta: nessuna, oppure il progetto confermato;
+  - dopo Esc: la copia, riaperta, ha il muro dov'era;
+  - dopo il posizionamento: la copia ha il muro posato;
+  - dopo Annulla: la copia torna com'era.
+- `df2_autosave::the_autosave_holds_no_copy_not_yet_placed`: Duplica
+  (anche prima di muovere il mouse) e copie con Ctrl, durante e dopo Esc.
+- `a_face_being_pushed_is_not_confirmed_until_placed` (spingi/tira).
+- `the_autosave_holds_no_style_previewed` (anteprima di uno stile).
+
+Il "recupero" della copia automatica è l'apertura del file
+`<nome>.autosave.creabim`: i test lo riaprono e ne confrontano il
+contenuto.
+
+In modo definitivo, P-7 fase B-1 toglierà la modifica provvisoria dal
+documento per tutti i comandi insieme
+([p7-piano.md](prestazioni/p7-piano.md)).

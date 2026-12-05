@@ -1095,6 +1095,21 @@ impl CreaBimApp {
         self.handle_drag.is_some() || self.plan.grip.is_some()
     }
 
+    /// Does the document hold something not confirmed yet: a dragged
+    /// grip, a command's preview (or the copies it leaves, a duplicate it
+    /// began with), a style option previewed on the drawings? Each is
+    /// taken back by Esc or Cancel, so no copy of the project is saved
+    /// with it (DF-2).
+    pub(crate) fn unconfirmed(&self) -> bool {
+        self.dragging()
+            || self
+                .plan
+                .modal
+                .as_ref()
+                .is_some_and(|m| m.shows_unconfirmed())
+            || self.previewing_styles()
+    }
+
     /// The box round the selected elements in 3D.
     fn selection_bounds(&self) -> Option<(GVec3, GVec3)> {
         self.scene
@@ -13550,7 +13565,9 @@ impl CreaBimApp {
     /// copied to `<name>.autosave.creabim` (never over its own file).
     fn autosave(&mut self, ctx: &egui::Context) {
         let minutes = self.shell.settings.autosave_minutes;
-        if minutes == 0 || !self.unsaved() || self.dragging() {
+        // only what is confirmed is saved (DF-2): while a command shows
+        // what it would do, the copy waits for it to end
+        if minutes == 0 || !self.unsaved() || self.unconfirmed() {
             return;
         }
         let rev = self.doc.model().revision();

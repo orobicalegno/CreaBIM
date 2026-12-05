@@ -1043,6 +1043,17 @@ impl Modal {
         out
     }
 
+    /// Does the document hold something of this edit not yet confirmed:
+    /// its preview, the copies Ctrl leaves, a pushed face, or the copy a
+    /// Duplicate began with (all taken back by Cancel)? Saves leave such a
+    /// project alone (DF-2).
+    pub fn shows_unconfirmed(&self) -> bool {
+        self.edit.applied()
+            || self.copies.as_ref().is_some_and(|c| c.step.is_some())
+            || self.push.as_ref().is_some_and(|p| p.edit.applied())
+            || (self.duplicated && self.begun_after.is_some())
+    }
+
     /// Snaps stay as they were while things follow the pointer.
     pub fn freezes_snaps(&self) -> bool {
         self.stage == Stage::Follow
@@ -3841,6 +3852,51 @@ mod tests {
         });
         let turned = DVec2::from_angle(90f64.to_radians()).rotate(before);
         assert!((dir(&doc) - turned).length() < 1e-6);
+    }
+
+    /// DF-2: a face pushed out is not confirmed until it is placed: the
+    /// edit says so (saves wait for it), and no longer once placed.
+    #[test]
+    fn a_face_being_pushed_is_not_confirmed_until_placed() {
+        let mut doc = Document::from_model(sample_house());
+        let (id, _) = first_wall(&doc);
+        let ElementKind::Wall(w) = &doc.model().get(id).unwrap().kind else {
+            panic!()
+        };
+        let (end, dir) = (w.end, w.direction());
+        let mut m = tool(&doc, Mode::Move, id);
+        let pick = move |_: Pos2| {
+            Some(FacePick {
+                id,
+                face: FaceRef {
+                    point: end.extend(1.5),
+                    normal: dir.extend(0.0),
+                    mesh_face: None,
+                },
+                tris: vec![],
+            })
+        };
+        with_map(&[], |map| {
+            let map = PaneMap {
+                pick_face: Some(&pick),
+                ..*map
+            };
+            let f = Events {
+                text: "f".into(),
+                ..pointer(at(end.x, end.y))
+            };
+            m.step(&mut doc, &f, &map);
+            assert!(!m.shows_unconfirmed(), "nothing shown yet");
+            m.step(&mut doc, &click(at(end.x, end.y)), &map);
+            let past = end + dir * 1.5;
+            m.step(&mut doc, &pointer(at(past.x, past.y)), &map);
+            assert!(m.push.is_some(), "a face is pushed");
+            assert!(m.shows_unconfirmed(), "the push shows, not confirmed");
+            assert!(matches!(
+                m.step(&mut doc, &click(at(past.x, past.y)), &map),
+                Outcome::Done(_)
+            ));
+        });
     }
 
     #[test]
