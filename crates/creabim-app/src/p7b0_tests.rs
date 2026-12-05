@@ -83,6 +83,130 @@ fn wall_in(file: &std::path::Path, wall: ElementId) -> Option<Element> {
     })
 }
 
+/// DF-3: Save, Save as and the recovery copy write only what is
+/// confirmed. During a command Save saves nothing and says so (as
+/// AutoCAD); closing, the command is taken back before the project is
+/// written.
+mod df3_save {
+    use super::*;
+
+    /// The ways a command holds something not confirmed in the project.
+    #[derive(Clone, Copy, Debug)]
+    enum Pending {
+        Move,
+        Duplicate,
+        CtrlCopies,
+    }
+
+    fn start(b: &mut Bench, wall: ElementId, how: Pending) {
+        let ctx = b.ctx.clone();
+        match how {
+            Pending::Move => {
+                moving(b, wall);
+            }
+            Pending::Duplicate => {
+                b.select(&[wall]);
+                b.app
+                    .run_command(&ctx, crate::commands::Command::Duplicate, None);
+                for p in path(egui::Pos2::new(600.0, 500.0), 5) {
+                    b.hover(p);
+                }
+            }
+            Pending::CtrlCopies => {
+                moving(b, wall);
+                let ctrl = egui::Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                };
+                b.frame_with(vec![], ctrl);
+                b.frame_with(vec![], Default::default());
+                b.hover(egui::Pos2::new(640.0, 560.0));
+            }
+        }
+        assert!(
+            b.app.unconfirmed(),
+            "{how:?}: something not confirmed shows"
+        );
+    }
+
+    const ALL: [Pending; 3] = [Pending::Move, Pending::Duplicate, Pending::CtrlCopies];
+
+    #[test]
+    fn save_during_a_command_writes_nothing_and_says_so() {
+        for how in ALL {
+            let (mut b, wall) = house_and_wall();
+            let dir = scratch(&format!("df3-save-{how:?}"));
+            let file = dir.join("p.creabim");
+            b.app.path = file.display().to_string();
+            b.app.save_file().unwrap();
+            let on_disk = creabim_store::open(&file).unwrap().model().clone();
+            start(&mut b, wall, how);
+            let ctx = b.ctx.clone();
+            // (Save as asks for a name first, which the bench can't give:
+            // it is refused before the file picker, as Save is)
+            b.app.run_action(&ctx, "save");
+            assert!(
+                creabim_store::open(&file).unwrap().model() == &on_disk,
+                "{how:?}: the file is as it was"
+            );
+            assert!(b.app.unconfirmed(), "{how:?}: the command goes on");
+            assert!(
+                b.app.status.contains("not saved"),
+                "{how:?}: it says so ({:?})",
+                b.app.status
+            );
+            esc_until_over(&mut b);
+            let ctx = b.ctx.clone();
+            b.app.run_action(&ctx, "save");
+            assert!(
+                creabim_store::open(&file).unwrap().model() == b.app.doc.model(),
+                "{how:?}: after Esc, Save saves the project"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn the_recovery_copy_and_the_close_save_hold_only_what_was_confirmed() {
+        for how in ALL {
+            for close in [false, true] {
+                let (mut b, wall) = house_and_wall();
+                let dir = scratch(&format!("df3-exit-{how:?}-{close}"));
+                let file = dir.join("p.creabim");
+                b.app.path = file.display().to_string();
+                b.app.save_file().unwrap();
+                // a move placed: confirmed, not saved
+                let ctx = b.ctx.clone();
+                b.select(&[wall]);
+                b.app
+                    .run_command(&ctx, crate::commands::Command::Move, None);
+                b.click(egui::Pos2::new(600.0, 500.0));
+                b.click(egui::Pos2::new(620.0, 500.0));
+                assert!(b.app.plan.modal.is_none());
+                let confirmed = b.app.doc.model().clone();
+                start(&mut b, wall, how);
+                let written = if close {
+                    // the Save the changes window, Save pressed
+                    b.app.close_ask = true;
+                    b.app.close_do(&ctx, "save");
+                    b.app.save_file().unwrap();
+                    file.clone()
+                } else {
+                    b.app.recovery_copy();
+                    dir.join("p.recovered.creabim")
+                };
+                let saved = creabim_store::open(&written).unwrap();
+                assert!(
+                    saved.model() == &confirmed,
+                    "{how:?}, close {close}: what is written is what was confirmed"
+                );
+                let _ = std::fs::remove_dir_all(&dir);
+            }
+        }
+    }
+}
+
 mod df2_autosave {
     use super::*;
 
@@ -1018,9 +1142,11 @@ fn esplora_snap_dei_muri_che_seguono() {
     }
 }
 
-/// DF-3, probe (printed; today's behaviour, wrong): Save during Move
-/// writes the wall where the preview shows it, and marks the project
-/// saved; the recovery copy at exit writes it there too.
+/// DF-3, probe (printed): Save during Move, as the user gives it (the
+/// Save command). Before the fix it wrote the wall where the preview
+/// showed it and marked the project saved, and the recovery copy at exit
+/// wrote it there too; since the fix, Save writes nothing during the
+/// command and the recovery copy holds only what was confirmed.
 #[test]
 #[ignore = "probe of DF-3: run with --ignored --nocapture"]
 fn sonda_df3_salva_durante_sposta() {
@@ -1032,10 +1158,12 @@ fn sonda_df3_salva_durante_sposta() {
     moving(&mut b, wall);
     let shown = b.app.doc.model().get(wall).cloned().unwrap();
     assert!(shown != original, "the preview moved the wall");
-    let saved = b.app.save_file();
+    let ctx = b.ctx.clone();
+    b.app.run_action(&ctx, "save");
+    let saved = b.app.status.clone();
     let file = wall_in(&dir.join("p.creabim"), wall).unwrap();
     eprintln!(
-        "DF3 salva durante Sposta: esito {saved:?}; nel file il muro è {}; progetto segnato da salvare: {}",
+        "DF3 salva durante Sposta: messaggio {saved:?}; nel file il muro è {}; progetto segnato da salvare: {}",
         if file == shown {
             "nella posizione provvisoria"
         } else if file == original {

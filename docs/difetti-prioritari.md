@@ -17,7 +17,7 @@ correzione avrà un test che fallisce senza di essa.
 |---|---|---|
 | DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco; primo rapporto di formato 6 dal PC dell'utente senza episodi; **correzione applicata** il 5/12 (punto alla pressione), da collaudare |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
-| DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | aperto, trovato il 5/12; correzione **autorizzata** il 5/12 |
+| DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | **corretto** il 5/12 (autorizzato dall'utente il 5/12), da collaudare |
 | DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | aperto, trovato il 5/12 nel banco; correzione nella fase B-S di P-7 (D6), confermato dall'utente il 5/12 |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
@@ -363,6 +363,44 @@ PC dell'utente.
 
 Con P-7 fase B-1 (anteprima fuori dal documento) il problema sparisce
 alla radice; la correzione circoscritta serve fino ad allora.
+
+**Correzione applicata (5 dicembre 2026, autorizzata)**
+- **Salva e Salva con nome durante un comando** che mostra qualcosa di
+  non confermato (Sposta, Ruota, Scala, Specchia, Offset, Duplica, copie
+  con Ctrl, spingi/tira, maniglie trascinate, stile in anteprima): non
+  salvano e lo dicono nella riga di stato ("The project was not saved: a
+  command is in progress. Finish it (click) or cancel it (Esc), then
+  save."). Il file resta quello di prima e il comando continua. È il
+  comportamento di AutoCAD, che non salva durante un comando.
+- **Chiusura del programma:** con Salva nella finestra "Salvare le
+  modifiche?" e nella copia di recupero (chiusura non passata da quella
+  finestra) il comando in corso viene prima annullato, come farebbe Esc
+  (`App::drop_unconfirmed`); poi si scrive lo stato confermato. Ciò che
+  era confermato (per esempio uno Sposta già posato) resta.
+- Scelta più semplice tra le due proposte: salvare lo stato confermato
+  lasciando proseguire il comando avrebbe richiesto di togliere e
+  rimettere l'anteprima, con più rischi; con la fase B-1 la questione
+  sparisce, perché l'anteprima non sarà più nel progetto.
+
+**Test** (falliscono senza la parte di correzione che proteggono,
+verificato togliendone una alla volta):
+- `df3_save::save_during_a_command_writes_nothing_and_says_so`: Sposta,
+  Duplica, copie con Ctrl; il file resta com'era, il messaggio c'è, il
+  comando continua; dopo Esc Salva funziona;
+- `df3_save::the_recovery_copy_and_the_close_save_hold_only_what_was_confirmed`:
+  gli stessi tre casi, dopo uno Sposta già posato: la copia di recupero
+  e il Salva della finestra di chiusura contengono esattamente lo stato
+  confermato.
+
+La prova `sonda_df3_salva_durante_sposta` passa ora dal comando Salva
+dell'utente e mostra il comportamento corretto.
+
+**Non verificato:** Salva con nome (il banco non può rispondere alla
+finestra di scelta del file: il rifiuto avviene prima che si apra, nello
+stesso modo di Salva); il PC dell'utente.
+
+**Notato, non cambiato:** dopo Esc il progetto risulta ancora "da
+salvare" anche se è uguale al file; era così anche prima.
 
 ## DF-4: Snap obsoleto dei muri che seguono durante un comando
 

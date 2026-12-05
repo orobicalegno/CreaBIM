@@ -743,8 +743,44 @@ impl CreaBimApp {
     }
 
     fn save(&mut self) {
+        if self.refuse_save_while_unconfirmed() {
+            return;
+        }
         let r = self.save_file();
         self.report(r, format!("Saved {}", self.path));
+    }
+
+    /// During a command that shows what it would do (Move, Rotate, a
+    /// copy not yet placed, a dragged grip, a style previewed), Save and
+    /// Save as write nothing and say so, as AutoCAD does: the file holds
+    /// only what is confirmed (DF-3).
+    fn refuse_save_while_unconfirmed(&mut self) -> bool {
+        if !self.unconfirmed() {
+            return false;
+        }
+        self.say(
+            "The project was not saved: a command is in progress. Finish it (click) or cancel it (Esc), then save.",
+        );
+        true
+    }
+
+    /// Take back everything not confirmed: a command's preview, copies not
+    /// yet placed, a duplicate's copy, a dragged grip, a style previewed.
+    /// What was confirmed stays. For closing: what is written then holds
+    /// only what is confirmed (DF-3).
+    pub(crate) fn drop_unconfirmed(&mut self) {
+        if let Some(mut m) = self.plan.modal.take() {
+            m.cancel(&mut self.doc);
+        }
+        if let Some(mut d) = self.plan.grip.take() {
+            d.cancel(&mut self.doc);
+        }
+        if let Some(mut d) = self.handle_drag.take() {
+            d.cancel(&mut self.doc);
+        }
+        if self.previewing_styles() {
+            self.end_preview();
+        }
     }
 
     /// Write the project to its file, saying why when it can't.
@@ -771,6 +807,9 @@ impl CreaBimApp {
     }
 
     fn save_as(&mut self) {
+        if self.refuse_save_while_unconfirmed() {
+            return;
+        }
         let start = with_extension(&self.path, "creabim");
         if let Some(path) = crate::files::pick_save(&start, "Save the project as", "creabim") {
             self.path = path;
@@ -14116,6 +14155,9 @@ impl CreaBimApp {
 
 impl CreaBimApp {
     fn recovery_copy(&mut self) {
+        // the program ends: a command in progress ends with it, and the
+        // copy holds only what was confirmed (DF-3)
+        self.drop_unconfirmed();
         if self.close_ok || !self.unsaved() {
             return;
         }

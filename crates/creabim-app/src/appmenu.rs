@@ -138,6 +138,9 @@ impl CreaBimApp {
         );
         match what {
             "save" if !busy => {
+                // closing: a command in progress ends, and only what was
+                // confirmed is saved (DF-3)
+                self.drop_unconfirmed();
                 let retry = match &self.close_state {
                     CloseState::Failed(e) => Some(e.clone()),
                     _ => None,
