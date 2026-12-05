@@ -18,6 +18,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco, non ancora sul PC dell'utente; correzione proposta, **non autorizzata** |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | aperto, trovato il 5/12; correzione proposta, **non autorizzata** |
+| DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | aperto, trovato il 5/12 nel banco; correzione prevista in P-7 fase B-S (D6), **non autorizzata** |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -277,3 +278,34 @@ PC dell'utente.
 
 Con P-7 fase B-1 (anteprima fuori dal documento) il problema sparisce
 alla radice; la correzione circoscritta serve fino ad allora.
+
+## DF-4: Snap obsoleto dei muri che seguono durante un comando
+
+**Trovato:** il 5 dicembre 2026, in B-0, con la prova
+`esplora_snap_dei_muri_che_seguono` (`p7b0_tests.rs`, ignorata, si lancia
+a mano). Uscita in
+[prove/20261205-b0-prove.txt](prestazioni/prove/20261205-b0-prove.txt).
+
+**Che cosa succede nel banco** (casa d'esempio, Sposta del muro sud di
+1,28 m verso l'interno; il muro est, collegato, si accorcia e il suo
+estremo va da (11; 0) a (11; 1,28)):
+- cursore vicino all'estremo **attuale** del muro est: nessuno Snap di
+  estremo (solo "On grid/level");
+- cursore vicino all'estremo **iniziale** (11; 0), dove ormai il muro
+  non c'è: Snap "Endpoint";
+- comando finito, nuovo Sposta di un altro muro: all'estremo attuale c'è
+  lo Snap "Endpoint", a quello iniziale no (solo un'intersezione delle
+  linee di riferimento).
+
+**Che cosa vuol dire:** durante il comando i punti di aggancio dei muri
+che seguono sono quelli raccolti all'inizio (il punto D6 del piano:
+"mai nella posizione iniziale"). Un clic su quel marcatore prenderebbe
+un punto che non esiste più: non verificato con un clic, ma il banco
+DF-1 mostra che un clic fermo prende esattamente il marcatore.
+
+**Non verificato:** altri comandi (Ruota, maniglie); sul PC
+dell'utente; in 3D.
+
+**Correzione:** prevista nel piano di P-7, fase B-S (snap fissi più
+snap mobili, D4 e D6), con i test S2 e S3. Si può anticipare solo con
+l'autorizzazione dell'utente.
