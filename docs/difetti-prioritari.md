@@ -17,6 +17,7 @@ correzione avrà un test che fallisce senza di essa.
 |---|---|---|
 | DF-1 | Nei progetti complessi a volte servono due clic per acquisire un punto Snap | aperto; diagnosi B-0 del 5/12: due modi di perdere il clic dimostrati nel banco, non ancora sul PC dell'utente; correzione proposta, **non autorizzata** |
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
+| DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | aperto, trovato il 5/12; correzione proposta, **non autorizzata** |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -239,3 +240,40 @@ In modo definitivo, P-7 fase B-1 toglierà la modifica provvisoria dal
 documento per tutti i comandi insieme
 ([p7-piano.md](prestazioni/p7-piano.md)).
 
+## DF-3: il salvataggio manuale durante un comando scrive la posizione provvisoria
+
+**Trovato:** il 5 dicembre 2026, verificando il punto lasciato aperto in
+DF-2 ("il salvataggio manuale durante un comando: va provato").
+
+**Che cosa succede (provato con una sonda provvisoria, non salvata nel
+codice)**
+- Casa d'esempio, Sposta di un muro, punto base cliccato, cursore
+  mosso, poi salvataggio del progetto (`save_file`, lo stesso percorso di
+  Ctrl+S e del menu File › Salva): il file del progetto contiene il muro
+  nella posizione provvisoria, e il progetto risulta salvato.
+- Premendo poi Esc il muro torna dov'era e il progetto risulta di nuovo
+  modificato: se si chiude senza salvare, sul disco resta la posizione
+  mai confermata.
+- La copia di recupero scritta alla chiusura (`recovery_copy`) segue la
+  stessa strada e scrive anch'essa la posizione provvisoria.
+- Ctrl+S durante un comando non è bloccato (in `app.rs`, la scorciatoia
+  chiama `save()` senza guardare se un comando è in corso).
+
+**Che cosa non è verificato:** gli altri comandi oltre a Sposta (dal
+codice passano dallo stesso punto, come per DF-2); il comportamento sul
+PC dell'utente.
+
+**Correzione proposta (non applicata, da autorizzare)**
+- Durante uno stato non confermato (lo stesso `App::unconfirmed` di
+  DF-2), Salva e Salva con nome salvano lo **stato confermato**: si
+  toglie temporaneamente la modifica provvisoria, si salva, la si
+  rimette; in alternativa più semplice, Salva aspetta la fine del comando
+  e lo dice nella riga di stato.
+- La copia di recupero alla chiusura scrive lo stato confermato.
+- Test: Salva durante Sposta, Duplica, copie con Ctrl, spingi/tira e
+  anteprima di stile; il file riaperto deve essere uguale al progetto
+  confermato; dopo Esc il progetto non deve risultare salvato con uno
+  stato diverso da quello sul disco.
+
+Con P-7 fase B-1 (anteprima fuori dal documento) il problema sparisce
+alla radice; la correzione circoscritta serve fino ad allora.
