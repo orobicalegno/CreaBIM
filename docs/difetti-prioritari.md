@@ -19,6 +19,8 @@ correzione avrà un test che fallisce senza di essa.
 | DF-2 | Durante Sposta e gli altri comandi che seguono il cursore, il salvataggio automatico salva la posizione provvisoria | **corretto** il 5/12 (autorizzato con la decisione D7) |
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | **corretto** il 5/12 (autorizzato dall'utente il 5/12), da collaudare |
 | DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | aperto, trovato il 5/12 nel banco; correzione nella fase B-S di P-7 (D6), confermato dall'utente il 5/12 |
+| OS-1 | Specchia rifiuta il gruppo misto del piano terra della casa d'esempio ("references missing element"), che Sposta, Ruota e Scala accettano | osservazione registrata il 5/12 (B-0), nessun danno al progetto; non analizzata né corretta |
+| OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta (B-1 deve lasciare il disegno com'è) |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -432,3 +434,46 @@ dell'utente; in 3D.
 **Correzione:** prevista nel piano di P-7, fase B-S (snap fissi più
 snap mobili, D4 e D6), con i test S2 e S3. Si può anticipare solo con
 l'autorizzazione dell'utente.
+
+## OS-1: Specchia rifiuta un gruppo misto BIM
+
+**Trovato:** il 5 dicembre 2026, completando B-0 (test di equivalenza).
+Nel banco, casa d'esempio, selezione "gruppo misto" del piano terra (130
+elementi: muri con porte e finestre, solai, pilastri, travi, scale,
+ringhiere, fondazioni…). Specchia, dopo i due punti della linea, non
+mostra nulla e il clic non conferma: il messaggio dice "Can't mirror
+that: element … references missing element … (1 selected element can't
+take this and stays put)". Sposta, Ruota e Scala sullo stesso gruppo
+funzionano.
+
+**Che cosa è dimostrato:** il modello è integro (nessun elemento
+riferisce un elemento assente); il progetto non cambia. Specchia, che
+lascia l'originale e fa una copia specchiata, produce una copia che
+punta a un elemento non copiato.
+
+**Non verificato:** quale elemento lo provoca; altri progetti; il PC
+dell'utente.
+
+**Correzione:** nessuna senza autorizzazione. Nei test di equivalenza
+il caso è escluso con un rimando (`refused` in `p7b0_tests.rs`).
+
+## OS-2: la pianta mostra l'anteprima con un fotogramma di ritardo
+
+**Trovato:** il 5 dicembre 2026, completando B-0. Nel banco, durante
+Sposta: il disegno di un fotogramma è quello dell'anteprima del
+fotogramma precedente, perché il programma prende il disegno della
+pianta prima di aggiornare l'anteprima nello stesso fotogramma. A mouse
+fermo il fotogramma dopo è allineato.
+
+**Effetto:** il muro disegnato è un fotogramma indietro rispetto al
+cursore (6 ms a 165 Hz; più di 100 ms con fotogrammi lenti). Il clic
+prende il punto attuale: se il mouse si è appena mosso, il risultato è
+quello del fotogramma successivo, non quello disegnato. Non riguarda il
+punto Snap (DF-1), che è calcolato e mostrato nello stesso fotogramma.
+
+**Test:** `the_plan_follows_the_preview_one_frame_late` fissa il
+comportamento di oggi; va cambiato apposta se si decide di correggerlo.
+
+**Correzione:** nessuna per ora. B-1 non deve cambiare il disegno; la
+correzione (aggiornare l'anteprima prima di disegnare) si può proporre
+dopo B-1, con l'autorizzazione dell'utente.

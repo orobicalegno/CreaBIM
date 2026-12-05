@@ -84,15 +84,140 @@ DF-1 rilanciate dopo la correzione danno gli stessi risultati.
 
 Entrambi in [../difetti-prioritari.md](../difetti-prioritari.md).
 
-## 5. Non fatto in questa fase (da decidere)
+## 5. Completamento di B-0 (autorizzato dall'utente il 5/12)
 
-- **R5, passaggio del cursore tra pianta e 3D durante il comando**: il
-  banco disegna solo la pianta; serve un banco con la vista 3D emulata
-  o la prova con Xvfb.
-- **Punti 3, 4 e 6 della fase B-0 del piano** (verifica di equivalenza
-  "fondo + T", calcolo di T, banchi nuovi con la vista 3D): servono a
-  confrontare il percorso nuovo con quello di oggi e a misurarli. Non
-  rientravano nell'autorizzazione ("diagnosi di DF-1 e test di
-  riferimento"); si propone di farli come primo passo di B-1, prima di
-  ogni cambiamento, o di autorizzarli come completamento di B-0.
+Autorizzazione: "Procedi con DF-3, il completamento di B-0 e
+successivamente B-1". Fatti i punti 3, 4 e 6 del piano e il test R5,
+per quanto il banco permette. Il comportamento del programma non cambia
+(un solo aggancio di prova, solo nei test, registra il disegno mostrato).
+
+### 5.1 Verifica di equivalenza (punto 3; test E1, E2)
+
+Test nel modulo `equivalenza` di `p7b0_tests.rs`, sul **disegno con cui
+la pianta è stata davvero disegnata** nell'ultimo fotogramma (non su una
+ricostruzione), in forma canonica (`plan_canon`), confrontato
+**esattamente**, senza tolleranza:
+
+| Test | Che cosa verifica |
+|---|---|
+| `what_move_rotate_scale_mirror_show_is_what_they_confirm` | Sposta, Ruota, Scala, Specchia su: un muro della casa (i muri collegati seguono), un muro multistrato, il gruppo misto del piano terra, una linea di disegno; tre posizioni finali ciascuno. In ogni fase il disegno mostrato è la pianta intera del modello mostrato; al clic il progetto confermato disegna esattamente ciò che era mostrato ed è, elemento per elemento, il modello mostrato |
+| `what_offset_shows_is_what_it_confirms` | lo stesso per Offset (muro della casa e muro multistrato; le linee di disegno non si fanno in Offset in pianta, il comando lo dice) |
+| `the_plan_follows_the_preview_one_frame_late` | il ritardo di un fotogramma descritto sotto (comportamento di oggi, fissato) |
+
+In B-1 il "modello mostrato" diventerà il modello di anteprima: questi
+test diranno se è disegnato intero, aggiornato e uguale al risultato.
+
+**Scoperta: la pianta mostra l'anteprima con un fotogramma di ritardo
+(OS-2).** Mentre il cursore si muove, il disegno di un fotogramma è
+quello dell'anteprima del fotogramma prima: il programma prende il
+disegno della pianta e solo dopo, nello stesso fotogramma, aggiorna
+l'anteprima. A mouse fermo, il fotogramma dopo è allineato. Il clic
+prende il punto attuale, quindi il risultato confermato è quello del
+fotogramma successivo, non quello disegnato in quel momento (in pratica
+la stessa cosa se il mouse è fermo al clic). A 165 Hz il ritardo è di
+6 ms; con fotogrammi lenti (134 ms con 10.188 elementi selezionati nel
+rapporto del 5/12) diventa visibile. Non corretto: B-1 deve lasciare il
+disegno com'è. Registrato in [../difetti-prioritari.md](../difetti-prioritari.md).
+
+**Scoperta: Specchia rifiuta il gruppo misto del piano terra della casa
+d'esempio (OS-1)**, con il messaggio "Can't mirror that: element …
+references missing element …", mentre Sposta, Ruota e Scala lo
+accettano. Il modello è integro (nessun riferimento mancante): è la
+copia specchiata a puntare a un elemento non copiato. Nessuna modifica
+avviene, quindi nessun danno al progetto. Escluso da E1 con un rimando;
+registrato, non corretto.
+
+### 5.2 Calcolo di *T* (punto 4)
+
+`creabim_geom::reach::reach(prima, dopo, fondo)`: gli elementi il cui
+disegno può cambiare. Non usato ancora per disegnare (servirà a B-3).
+Contiene:
+- gli elementi cambiati (spostati, aggiunti, tolti, o cambiati perché
+  seguono: muri allungati);
+- ciò che li riferisce, anche indirettamente (porte e finestre, quote
+  associate, etichette);
+- gli elementi la cui **marca** cambia: le marche si numerano per
+  posizione (in senso orario per livello) o per ordine, quindi spostare
+  un muro può rinumerare finestre altrove (caso E4 del piano);
+- i vicini disegnati entro 5 cm da dove un elemento cambiato è disegnato
+  o si trova, prima o dopo (giunzioni, stanze, solai), con ciò che li
+  riferisce;
+- **tutte** le etichette, i cartellini e le note che la pianta sposta per
+  non sovrapporli: si dispongono uno dopo l'altro, ognuno evitando i
+  precedenti, quindi uno spostato può spostarne altri a catena. Trovato
+  dal test: un cartellino di un muro lontano si sposta di 30-40 cm.
+
+Test `every_element_outside_t_draws_as_before`: Sposta, Ruota, Scala,
+Specchia, Offset sugli stessi scenari; ogni elemento fuori da *T* ha,
+primitiva per primitiva, lo stesso disegno prima e dopo; *T* non è
+tutta la pianta. Guasti intenzionali (5.4 del piano), verificati: senza
+i vicini il test fallisce ("GF Loggia South" disegnato diversamente);
+senza etichette e marche fallisce (cartellino "W09" spostato).
+
+Dimensione di *T* (elementi disegnati nella pianta del piano terra):
+
+| Scenario | Sposta | Ruota | Scala | Specchia | Offset |
+|---|---|---|---|---|---|
+| muro della casa | 151 su 195 | 140 su 195 | 127 su 195 | 80 su 201 | 76 su 201 |
+| muro multistrato | 32 su 36 | 31 su 36 | 31 su 36 | 18 su 38 | 21 su 38 |
+| gruppo misto | 192 su 195 | 191 su 195 | 191 su 195 | — (OS-1) | — |
+| 1 linea | 33 su 198 | 33 su 198 | 33 su 198 | 30 su 199 | — |
+
+*T* è volutamente largo ("nel dubbio *T* più grande"): marche ed
+etichette, sempre dentro, pesano molto nella casa d'esempio, che ne ha
+tante. Restringerlo è un lavoro di B-3, con questo test a guardia.
+
+### 5.3 R5: il cursore esce dalla pianta durante il comando
+
+`the_pointer_leaving_the_plan_and_back_changes_nothing`: Sposta, Ruota,
+Scala, Specchia, Offset; in ogni fase il cursore esce dalla pianta (per
+il banco: esce dalla finestra) e rientra. Il comando continua, il
+progetto non cambia mentre il cursore è fuori, e il risultato finale è
+identico, coordinata per coordinata, a quello senza uscita, in un solo
+passo di annullamento.
+
+**Non coperto:** il cursore che entra **nella vista 3D** durante il
+comando. Il banco non sa disegnare la vista 3D (serve la GPU di eframe);
+va provato a mano sul PC dell'utente nel collaudo di B-1.
+
+### 5.4 Banchi nuovi (punto 6)
+
+`bench_p7_b0_scenarios` (ignorato, si lancia in versione ottimizzata) e
+la sua verifica breve `b0_benches_do_what_they_say` (nei test normali):
+- 1 muro e 1 linea in BIM 8, 16 e 24 copie;
+- Specchia e Offset di un muro della casa (il banco dei comandi ora li
+  conosce, con le loro verifiche: l'originale resta, una copia segue);
+- ognuno con OSNAP spento e acceso, e con e senza la **vista 3D accanto
+  emulata**: a ogni fotogramma si raccolgono gli snap 3D come fa il
+  programma per una vista 3D aperta, e il tempo si somma al fotogramma.
+  Il disegno della vista 3D (GPU) non è compreso.
+
+Già coperti da banchi esistenti: 10.000 linee e gruppo misto
+(`bench_move_2d_lines`, `bench_move_bim_scenarios`), Ruota e Scala
+(`bench_copy_rotate_scale`), maniglie in pianta (`bench_grip_drag`).
+**Non coperti:** maniglie in 3D e spingi/tira (solo nella vista 3D).
+
+Misure di base (profilo `fast`, contenitore a 4 core virtuali, OSNAP
+spento, senza vista 3D; mediana del tempo per fotogramma durante
+Sposta). Il banco completo (32 scenari) richiede circa un'ora, perché
+oggi ogni fotogramma ricostruisce tutta la pianta: sono stati misurati i
+primi quattro, poi fermato. Il confronto prima/dopo B-1 è fatto nello
+stesso programma con l'interruttore dell'anteprima classica
+([p7-b1-risultati.md](p7-b1-risultati.md)).
+
+| Scenario | Elementi | ms per fotogramma (mediana) | p95 |
+|---|---|---|---|
+| BIM 8 copie: 1 muro | 1.680 | 475 | 687 |
+| BIM 8 copie: 1 linea | 1.681 | 549 | 776 |
+| BIM 16 copie: 1 muro | 2.720 | 1.507 | 2.074 |
+| BIM 16 copie: 1 linea | 2.721 | 1.515 | 1.825 |
+
+Spostare **una sola linea** costa quanto spostare un muro: la pianta
+intera si ricostruisce a ogni fotogramma (modo M3). È il caso che B-2
+(trasformazione delle primitive) deve risolvere.
+
+## 6. Non fatto (da decidere)
+
 - **Interruttore "anteprima classica"**: nasce con B-1 (D5).
+- **R5 nella vista 3D**: prova a mano (vedi 5.3).
+- **OS-1 e OS-2**: registrati, non corretti.
