@@ -346,6 +346,10 @@ impl CreaBimApp {
                     "Anteprima classica".into(),
                     crate::modal::classic_preview().to_string(),
                 ),
+                (
+                    "Pianta intera durante i comandi".into(),
+                    crate::app::whole_plans().to_string(),
+                ),
                 ("Tema".into(), s.theme.clone()),
             ],
             elements: crate::diag::kinds(self.doc.model()),
@@ -471,6 +475,19 @@ impl CreaBimApp {
                     .changed()
                 {
                     crate::modal::set_classic_preview(classic);
+                }
+                // P-7 B-2: the plans drawn whole at every frame, as before
+                let mut whole = crate::app::whole_plans();
+                if ui
+                    .checkbox(&mut whole, "Pianta intera durante i comandi (com'era prima di B-2)")
+                    .on_hover_text(
+                        "Durante Sposta e gli altri comandi, la pianta ridisegnata tutta a ogni \
+                         movimento, com'era prima. Per confronto; vale fino alla chiusura del \
+                         programma.",
+                    )
+                    .changed()
+                {
+                    crate::app::set_whole_plans(whole);
                 }
                 ui.label("Test project (opens as a new project):");
                 ui.horizontal_wrapped(|ui| {

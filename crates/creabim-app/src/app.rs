@@ -171,6 +171,9 @@ pub struct CreaBimApp {
     looks: HashMap<ElementId, (u64, std::sync::Arc<creabim_geom::looks::Looks>)>,
     /// The same for views seen in X-ray, which their sheets don't follow.
     xray_drawings: HashMap<ElementId, (u64, std::sync::Arc<Drawing>)>,
+    /// P-7 B-2: the plans as the project was when the preview shown began
+    /// (by view, X-ray), what the preview's drawings are made from.
+    fondi: HashMap<(ElementId, bool), creabim_geom::recompose::Fondo>,
     /// The theme the 3D view's wires were last drawn for (MU31).
     dark_3d: bool,
     /// The Divide window (MU34 B2).
@@ -421,6 +424,33 @@ pub(crate) const TIP_PAUSE: f64 = 0.3;
 /// How much of the accent a selected element takes in 3D (A7-2).
 const SELECTION_TINT: f32 = 0.35;
 
+/// P-7 B-2: the plans drawn whole at every frame of a command, as before
+/// B-2, chosen in the diagnostics panel (as the classic preview of B-1,
+/// decision D5): for comparison, until the program closes.
+static WHOLE_PLANS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn whole_plans() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_WHOLE_PLANS.with(|c| c.get()) {
+        return on;
+    }
+    WHOLE_PLANS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_whole_plans(on: bool) {
+    WHOLE_PLANS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own choice (tests run side by side).
+    pub static TEST_WHOLE_PLANS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// Each plan drawn for a preview: recomposed (`None`), or drawn whole
+    /// and why (P-7 B-2).
+    pub static RECOMPOSED: std::cell::RefCell<Vec<Option<creabim_geom::recompose::Whole>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl CreaBimApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let settings = crate::files::Settings::load();
@@ -494,6 +524,7 @@ impl CreaBimApp {
             builds: Default::default(),
             looks: HashMap::new(),
             xray_drawings: HashMap::new(),
+            fondi: HashMap::new(),
             dark_3d: true,
             divide: Default::default(),
             profiles: Default::default(),
@@ -1071,11 +1102,55 @@ impl CreaBimApp {
             }
         }
         let t = std::time::Instant::now();
-        let d = creabim_geom::section::view_drawing_with(self.doc.model(), id, xray)?;
+        let d = self.draw_view(id, xray)?;
+        let cache = if xray {
+            &mut self.xray_drawings
+        } else {
+            &mut self.drawings
+        };
         cache.insert(id, (revision, std::sync::Arc::new(d.clone())));
         self.builds
             .record((id, xray), t.elapsed().as_secs_f64() * 1000.0);
         Some(d)
+    }
+
+    /// The drawing of view `id` for the model shown. P-7 B-2: while a
+    /// preview is shown, a plan is made from its drawing as the project
+    /// was (the fondo, drawn once), with only what the preview changed
+    /// drawn again, whenever that gives the whole plan's drawing exactly
+    /// (see [`creabim_geom::recompose`]); else, and with the switch "pianta
+    /// intera" on, the whole plan as before.
+    fn draw_view(&mut self, id: ElementId, xray: bool) -> Option<Drawing> {
+        if self.doc.preview_id().is_none() || whole_plans() {
+            self.fondi.clear();
+        } else if creabim_geom::recompose::composable(self.doc.model(), id) {
+            let confirmed = self.doc.confirmed();
+            let rev = confirmed.drawing_revision();
+            self.fondi.retain(|_, f| f.is_from(rev));
+            if let std::collections::hash_map::Entry::Vacant(place) = self.fondi.entry((id, xray)) {
+                let _p = Perf::new("plan: fondo");
+                if let Some(f) = creabim_geom::recompose::Fondo::new(confirmed, id, xray) {
+                    place.insert(f);
+                }
+            }
+            if let Some(f) = self.fondi.get_mut(&(id, xray)) {
+                let _p = Perf::new("plan: recomposed");
+                match f.compose(confirmed, self.doc.model()) {
+                    Ok(d) => {
+                        #[cfg(test)]
+                        RECOMPOSED.with(|r| r.borrow_mut().push(None));
+                        return Some(d);
+                    }
+                    Err(why) => {
+                        drop(_p);
+                        let _w = Perf::new(why.section());
+                        #[cfg(test)]
+                        RECOMPOSED.with(|r| r.borrow_mut().push(Some(why)));
+                    }
+                }
+            }
+        }
+        creabim_geom::section::view_drawing_with(self.doc.model(), id, xray)
     }
 
     /// The drawing of a view to show now: as [`Self::drawing`] when it is

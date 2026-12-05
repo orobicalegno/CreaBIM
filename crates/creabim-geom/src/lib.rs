@@ -28,6 +28,7 @@ pub mod prio;
 pub mod ranges;
 pub mod raster;
 pub mod reach;
+pub mod recompose;
 pub mod rooms;
 pub mod scene;
 pub mod schedule;

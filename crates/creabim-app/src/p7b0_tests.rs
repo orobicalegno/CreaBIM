@@ -1302,7 +1302,7 @@ mod equivalenza {
     }
 
     /// The drawing the plan in front was drawn from at the last frame.
-    fn drawn(b: &Bench) -> Vec<PlanItem> {
+    pub(super) fn drawn(b: &Bench) -> Vec<PlanItem> {
         let (view, d) = crate::app::SHOWN_PLAN
             .with(|s| s.borrow().clone())
             .expect("the plan was drawn");
@@ -1311,7 +1311,7 @@ mod equivalenza {
     }
 
     /// The whole plan in front of `model`, built from nothing.
-    fn whole(b: &Bench, model: &creabim_core::Model) -> Vec<PlanItem> {
+    pub(super) fn whole(b: &Bench, model: &creabim_core::Model) -> Vec<PlanItem> {
         let view = b.app.active_view.unwrap();
         plan_canon(
             &creabim_geom::section::view_drawing_with(model, view, false).expect("the plan draws"),
@@ -1319,7 +1319,7 @@ mod equivalenza {
     }
 
     /// The first difference between two drawings, to say what it is.
-    fn first_difference(a: &[PlanItem], b: &[PlanItem]) -> String {
+    pub(super) fn first_difference(a: &[PlanItem], b: &[PlanItem]) -> String {
         if a.len() != b.len() {
             return format!("{} items against {}", a.len(), b.len());
         }
@@ -1331,7 +1331,7 @@ mod equivalenza {
     }
 
     /// The drawing of the last frame is the whole plan of the model shown.
-    fn drawn_whole(b: &Bench, what: &str) -> Vec<PlanItem> {
+    pub(super) fn drawn_whole(b: &Bench, what: &str) -> Vec<PlanItem> {
         let shown = drawn(b);
         let full = whole(b, &model_shown(b));
         assert!(
@@ -1801,3 +1801,7 @@ mod b1 {
 /// P-7 fase B-S: snaps kept and snaps that move, DF-4.
 #[path = "p7bs_tests.rs"]
 mod bs;
+
+/// P-7 fase B-2: the plan of a preview made from the fondo.
+#[path = "p7b2_tests.rs"]
+mod b2;
