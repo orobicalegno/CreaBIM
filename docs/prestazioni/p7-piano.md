@@ -18,8 +18,9 @@ Stato:
   ([p7-b2-risultati.md](p7-b2-risultati.md)), **collaudata con esito
   positivo** il 6 dicembre (sette verifiche superate; anteprima di
   riferimento `volumen-anteprima-20261206-0001-c338da2`). B-3 autorizzata
-  il 6 dicembre; le fasi successive (B-4, B-5, P-6) aspettano
-  un'autorizzazione esplicita.
+  e fatta il 6 dicembre ([p7-b3-risultati.md](p7-b3-risultati.md)), da
+  collaudare sul PC dell'utente; le fasi successive (B-4, B-5, P-6)
+  aspettano un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
@@ -452,6 +453,13 @@ tratto; nel dubbio, pianta intera (M3).
 - Serve l'indice spaziale per livello (lo stesso di A3: conviene
   autorizzare A3 insieme o prima).
 - La pipeline deve saper disegnare un sottoinsieme con il suo contesto.
+
+**Come è stata fatta** ([p7-b3-risultati.md](p7-b3-risultati.md)): *T*
+(con i vicini dei vicini) ridisegnato su una copia del modello con ciò che
+sta entro 1 m e con le marche del progetto intero, messo al suo posto nel
+fondo tratto per tratto o a blocchi; controllo sul fondo; nel dubbio
+pianta intera. L'indice spaziale (A3) non è servito. Elementi BIM nuovi
+(Offset, Specchia, copie con Ctrl): pianta intera, come prima.
 
 ### B-4. Vista 3D, sezioni e prospetti
 
