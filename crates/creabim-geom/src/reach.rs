@@ -5,9 +5,11 @@
 //! outside *T* draws exactly as before, so its lines can be kept from the
 //! drawing already made (the "fondo").
 //!
-//! Not used to draw yet: B-3 will. Today it is checked by a test (every
-//! element outside *T* has the same drawing with and without the change),
-//! and generous on purpose: when in doubt an element is in *T*.
+//! Checked by a test of B-0 (every element outside *T* has the same
+//! drawing with and without the change), and generous on purpose: when in
+//! doubt an element is in *T*. B-3 draws *T* again with what is near it
+//! ([`drawn_reach`], used by `crate::recompose`); its tests found that the
+//! neighbours' neighbours belong in *T* too (see there).
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -38,17 +40,51 @@ pub const NEIGHBOUR_MARGIN: f64 = 0.05;
 /// - every element with a label, tag or note the plan places clear of the
 ///   rest (one moved can move the others in turn).
 pub fn reach(before: &Model, after: &Model, fondo: &Drawing) -> BTreeSet<ElementId> {
-    let changed = changed(before, after);
+    let mut t = drawn_reach(
+        before,
+        after,
+        fondo,
+        &changed(before, after),
+        &creabim_core::marks::marks(before),
+        &creabim_core::marks::marks(after),
+    );
+    // labels, tags and notes are placed one after the other, each clear
+    // of those placed before it (crate::declutter): one moved can move
+    // the next, and so on across the plan. Every movable one is in T
+    // (B-3 places them again over the whole drawing; when in doubt, T is
+    // larger)
+    let labels: Vec<ElementId> = fondo
+        .items
+        .iter()
+        .filter(|i| crate::declutter::text_box(i, 1.0).is_some_and(|(_, movable)| movable))
+        .map(|i| i.id())
+        .collect();
+    for id in labels {
+        add_with_dependents(before, after, id, &mut t);
+    }
+    t
+}
+
+/// [`reach`] up to the labels, tags and notes placed clear of the rest
+/// (P-7 B-3: they are placed by the passes over the whole drawing, run
+/// again after the elements of *T* are drawn again): the elements
+/// `changed` (see [`changed`]), what hangs on them, the elements whose
+/// mark changes from `m0` (the marks of `before`) to `m1` (of `after`),
+/// the neighbours, with what hangs on them.
+pub fn drawn_reach(
+    before: &Model,
+    after: &Model,
+    fondo: &Drawing,
+    changed: &BTreeSet<ElementId>,
+    m0: &std::collections::HashMap<ElementId, String>,
+    m1: &std::collections::HashMap<ElementId, String>,
+) -> BTreeSet<ElementId> {
     let mut t: BTreeSet<ElementId> = BTreeSet::new();
-    for id in &changed {
+    for id in changed {
         add_with_dependents(before, after, *id, &mut t);
     }
     // marks numbered by position (clockwise round a level) or by order:
     // an element moved or added can number others again, anywhere
-    let (m0, m1) = (
-        creabim_core::marks::marks(before),
-        creabim_core::marks::marks(after),
-    );
     let renumbered: Vec<ElementId> = m0
         .keys()
         .chain(m1.keys())
@@ -66,7 +102,7 @@ pub fn reach(before: &Model, after: &Model, fondo: &Drawing) -> BTreeSet<Element
         .filter(|i| changed.contains(&i.id()))
         .filter_map(|i| i.bounds())
         .collect();
-    for id in &changed {
+    for id in changed {
         for m in [before, after] {
             if let Some(e) = m.get(*id) {
                 region.extend(footprint(m, e));
@@ -95,20 +131,40 @@ pub fn reach(before: &Model, after: &Model, fondo: &Drawing) -> BTreeSet<Element
         })
         .map(|i| i.id())
         .collect();
+    // P-7 B-3: the neighbours' own neighbours. A neighbour cut or trimmed
+    // otherwise (the wall whose window moved, a wall the moved one was
+    // joined to) splits the lines between the layers of what is joined
+    // to it at points worked out anew, which can differ in the last
+    // digit (found by recompose's tests: a window moved in the west wall
+    // of the house changed the layer lines of the south wall at their
+    // corner). What only stands there (a room, a dimension) cuts nothing
+    // and is not looked round.
+    let ring: Vec<(DVec2, DVec2)> = near
+        .iter()
+        .filter_map(|id| before.get(*id).and_then(|e| footprint(before, e)))
+        .map(|(lo, hi)| {
+            (
+                lo - DVec2::splat(NEIGHBOUR_MARGIN),
+                hi + DVec2::splat(NEIGHBOUR_MARGIN),
+            )
+        })
+        .collect();
     for id in near {
         add_with_dependents(before, after, id, &mut t);
     }
-    // labels, tags and notes are placed one after the other, each clear
-    // of those placed before it (crate::declutter): one moved can move
-    // the next, and so on across the plan. Every movable one is in T
-    // (B-3 may bound the chain; when in doubt, T is larger)
-    let labels: Vec<ElementId> = fondo
+    let next: BTreeSet<ElementId> = fondo
         .items
         .iter()
-        .filter(|i| crate::declutter::text_box(i, 1.0).is_some_and(|(_, movable)| movable))
+        .filter(|i| !t.contains(&i.id()))
+        .filter(|i| {
+            i.bounds().is_some_and(|(lo, hi)| {
+                ring.iter()
+                    .any(|(a, b)| lo.x <= b.x && a.x <= hi.x && lo.y <= b.y && a.y <= hi.y)
+            })
+        })
         .map(|i| i.id())
         .collect();
-    for id in labels {
+    for id in next {
         add_with_dependents(before, after, id, &mut t);
     }
     t
@@ -151,7 +207,7 @@ fn add_with_dependents(before: &Model, after: &Model, id: ElementId, t: &mut BTr
 
 /// The box an element stands in, seen from above, when the model can
 /// say (walls, slabs, roofs, parts, the site).
-fn footprint(model: &Model, e: &Element) -> Option<(DVec2, DVec2)> {
+pub fn footprint(model: &Model, e: &Element) -> Option<(DVec2, DVec2)> {
     let (lo, hi) = creabim_core::parts::element_bounds(model, e)?;
     Some((lo.truncate(), hi.truncate()))
 }
