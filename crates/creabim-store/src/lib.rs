@@ -245,7 +245,7 @@ fn write_document(conn: &Connection, doc: &Document, name: &str) -> Result<Vec<i
 
     let mut insert = conn
         .prepare("INSERT INTO elements (id, ord, kind, name, data) VALUES (?1, ?2, ?3, ?4, ?5)")?;
-    for (ord, e) in doc.model().iter().enumerate() {
+    for (ord, e) in doc.confirmed().iter().enumerate() {
         insert.execute(params![
             e.id.0.hyphenated().to_string(),
             ord as i64,

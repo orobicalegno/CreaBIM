@@ -432,9 +432,61 @@ fn clockwise<T>(items: &mut [T], at: impl Fn(&T) -> Option<DVec2>) {
     });
 }
 
+/// The marks of a whole project, given to the drawing of a part of it
+/// (P-7 B-3, `creabim_geom::recompose`): marks are numbered by place and
+/// order across the project, so a copy of the model holding a few of its
+/// elements would number them otherwise. See [`with_given`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Given {
+    marks: HashMap<ElementId, String>,
+    objects: HashMap<ElementId, String>,
+}
+
+impl Given {
+    /// The marks of `model`, as [`marks`] and [`object_marks`] give them.
+    pub fn of(model: &Model) -> Self {
+        Self {
+            marks: marks(model),
+            objects: object_marks(model),
+        }
+    }
+
+    /// The marks numbered by place and order, as [`marks`] gives them.
+    pub fn marks(&self) -> &HashMap<ElementId, String> {
+        &self.marks
+    }
+}
+
+thread_local! {
+    static GIVEN: std::cell::RefCell<Option<std::rc::Rc<Given>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with [`marks`], [`mark_of`] and [`object_marks`] answering
+/// from `given` (the whole project's) on this thread, whatever model they
+/// are asked of: for a copy of a model holding only some of its elements.
+pub fn with_given<T>(given: std::rc::Rc<Given>, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<std::rc::Rc<Given>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let was = self.0.take();
+            GIVEN.with(|g| *g.borrow_mut() = was);
+        }
+    }
+    let _restore = Restore(GIVEN.with(|g| g.borrow_mut().replace(given)));
+    f()
+}
+
+fn given() -> Option<std::rc::Rc<Given>> {
+    GIVEN.with(|g| g.borrow().clone())
+}
+
 /// Every element's mark: its typed one, or the one the project's rules
 /// give it. Tags and schedules both use these, so they always agree.
 pub fn marks(model: &Model) -> HashMap<ElementId, String> {
+    if let Some(g) = given() {
+        return g.marks.clone();
+    }
     let mut out = auto_marks(model, &rules(model), true);
     for e in model.iter() {
         if let Some(m) = manual(e) {
@@ -451,6 +503,9 @@ pub fn mark_of(model: &Model, id: ElementId) -> Option<String> {
     if matches!(e.kind, ElementKind::Object(_)) {
         return object_mark(model, e);
     }
+    if let Some(g) = given() {
+        return g.marks.get(&id).cloned();
+    }
     marks(model).remove(&id)
 }
 
@@ -461,6 +516,9 @@ pub fn mark_of(model: &Model, id: ElementId) -> Option<String> {
 /// and takes its number out of the count. Each type's objects share its
 /// mark, so a tag on a socket and the fixture schedule agree.
 pub fn object_marks(model: &Model) -> HashMap<ElementId, String> {
+    if let Some(g) = given() {
+        return g.objects.clone();
+    }
     let mut types: Vec<(&'static str, &str, ElementId)> = Vec::new();
     let mut out = HashMap::new();
     let mut taken = HashSet::new();
@@ -495,11 +553,17 @@ pub fn object_marks(model: &Model) -> HashMap<ElementId, String> {
 /// The mark of a placed object: its own typed one, else its type's (see
 /// [`object_marks`]).
 pub fn object_mark(model: &Model, e: &Element) -> Option<String> {
+    object_mark_among(&object_marks(model), e)
+}
+
+/// An object's mark, as [`object_mark`], from the types' marks already
+/// worked out ([`object_marks`]): for many objects at once, without
+/// numbering the whole project's types again for each.
+pub fn object_mark_among(types: &HashMap<ElementId, String>, e: &Element) -> Option<String> {
     if let Some(m) = manual(e) {
         return Some(m.to_string());
     }
-    let t = e.of_type.as_ref()?.id;
-    object_marks(model).remove(&t)
+    types.get(&e.of_type.as_ref()?.id).cloned()
 }
 
 /// Marks held by more than one element, with the elements holding each,

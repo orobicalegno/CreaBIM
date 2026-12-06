@@ -1,0 +1,11 @@
+{
+  "name": "volumen-ui-tests",
+  "private": true,
+  "description": "Tests of the web pages of Volumen's menus (ui/), in Chromium",
+  "scripts": {
+    "test": "node menu-sizes.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

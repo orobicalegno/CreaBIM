@@ -665,7 +665,7 @@ pub fn interact(
     hint: &mut Option<&'static str>,
     quiet: bool,
 ) -> Option<Option<String>> {
-    let id = match (selection.active, selection.others.is_empty()) {
+    let id = match (selection.active, !selection.has_others()) {
         (Some(id), true) if !quiet => id,
         _ => {
             if temp.editing.is_some_and(|e| e.0 == view) {

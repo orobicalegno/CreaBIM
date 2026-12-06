@@ -1,0 +1,125 @@
+Prove della fase B-0 (5/12/2026), rilanciate dopo la correzione del banco (azzeramento del marcatore Snap a ogni fotogramma).
+Banco senza interfaccia vera (solo la pianta, eventi simulati), profilo fast. Test ignorati in crates/creabim-app/src/p7b0_tests.rs:
+esplora_clic_a_fotogrammi_lenti, esplora_punto_snap_preso (DF-1), esplora_snap_dei_muri_che_seguono (DF-4, D6), sonda_df3_salva_durante_sposta (DF-3).
+
+DF1 casa | fotogramma 17 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 17 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 17 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 17 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 17 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 17 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 17 ms | pressione tenuta 3 fotogrammi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 200 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 200 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 200 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 200 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 200 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 200 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 200 ms | pressione tenuta 3 fotogrammi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 500 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 500 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 500 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 500 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 500 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 500 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 500 ms | pressione tenuta 3 fotogrammi | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 1000 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 1000 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 1000 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 1000 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa | fotogramma 1000 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 1000 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa | fotogramma 1000 ms | pressione tenuta 3 fotogrammi | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 17 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 17 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 17 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 17 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 17 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 17 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 17 ms | pressione tenuta 3 fotogrammi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 200 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 200 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 200 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 200 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 200 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 200 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 200 ms | pressione tenuta 3 fotogrammi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 500 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 500 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 500 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 500 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 500 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 500 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 500 ms | pressione tenuta 3 fotogrammi | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 1000 ms | pressione e rilascio in fotogrammi diversi | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 1000 ms | pressione e rilascio nello stesso fotogramma | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 1000 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 1000 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: punto base true posato true | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 1000 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 1000 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: punto base false posato false | muro: primo punto true
+DF1 casa + 10.000 linee | fotogramma 1000 ms | pressione tenuta 3 fotogrammi | Sposta: punto base false posato false | muro: primo punto true
+DF1S casa | fotogramma 17 ms | pressione e rilascio in fotogrammi diversi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 17 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 17 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 17 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 17 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base true posato true scarto dai marcatori 0.186682 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 17 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 17 ms | pressione tenuta 3 fotogrammi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 200 ms | pressione e rilascio in fotogrammi diversi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 200 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 200 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 200 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 200 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base true posato true scarto dai marcatori 0.186682 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 200 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 200 ms | pressione tenuta 3 fotogrammi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 500 ms | pressione e rilascio in fotogrammi diversi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 500 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 500 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 500 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 500 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base true posato true scarto dai marcatori 0.186682 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 500 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 500 ms | pressione tenuta 3 fotogrammi | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 1000 ms | pressione e rilascio in fotogrammi diversi | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 1000 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 1000 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 1000 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 1000 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 1000 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa | fotogramma 1000 ms | pressione tenuta 3 fotogrammi | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 17 ms | pressione e rilascio in fotogrammi diversi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 17 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 17 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 17 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 17 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base true posato true scarto dai marcatori 0.167706 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 17 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 17 ms | pressione tenuta 3 fotogrammi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 200 ms | pressione e rilascio in fotogrammi diversi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 200 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 200 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 200 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 200 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base true posato true scarto dai marcatori 0.167706 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 200 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 200 ms | pressione tenuta 3 fotogrammi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 500 ms | pressione e rilascio in fotogrammi diversi | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 500 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 500 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 500 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 500 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base true posato true scarto dai marcatori 0.167706 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 500 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 500 ms | pressione tenuta 3 fotogrammi | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 1000 ms | pressione e rilascio in fotogrammi diversi | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 1000 ms | pressione e rilascio nello stesso fotogramma | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 1000 ms | mano che trema di 2-3 punti, stesso fotogramma | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 1000 ms | mouse ancora in arrivo: movimento, pressione, rilascio insieme | Sposta: base true posato true scarto dai marcatori 0.000001 m | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 1000 ms | mano che trema di 5 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 1000 ms | mano che trema di 8 punti tra pressione e rilascio | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+DF1S casa + 10.000 linee | fotogramma 1000 ms | pressione tenuta 3 fotogrammi | Sposta: base false posato false scarto dai marcatori - | muro: primo punto scarto dal marcatore 0.000001 m
+D6 muri: [(DVec2(0.0, 1.2811765670776367), DVec2(11.0, 1.2811765670776367), 0.4), (DVec2(11.0, 1.2811765670776367), DVec2(11.0, 9.6), 0.4), (DVec2(15.6, 9.6), DVec2(4.0, 9.6), 0.4), (DVec2(4.0, 9.6), DVec2(4.0, 5.6), 0.4), (DVec2(4.0, 5.6), DVec2(0.0, 5.6), 0.4), (DVec2(0.0, 5.6), DVec2(0.0, 1.2811765670776367), 0.4), (DVec2(11.0, 4.6), DVec2(15.6, 4.6), 0.4), (DVec2(15.6, 4.6), DVec2(15.6, 9.6), 0.4), (DVec2(4.1370000000000005, 1.2811765670776367), DVec2(4.1370000000000005, 5.3999999999999995), 0.126), (DVec2(4.2, 5.462999999999999), DVec2(11.0, 5.462999999999999), 0.126), (DVec2(7.4, 1.2811765670776367), DVec2(7.4, 5.462999999999999), 0.126), (DVec2(7.4, 2.4), DVec2(11.0, 2.4), 0.126), (DVec2(9.0, 1.2811765670776367), DVec2(9.0, 2.4), 0.126), (DVec2(0.0, 0.0), DVec2(11.0, 0.0), 0.4), (DVec2(11.0, 0.0), DVec2(11.0, 9.6), 0.4), (DVec2(11.0, 9.6), DVec2(4.0, 9.6), 0.4), (DVec2(4.0, 9.6), DVec2(4.0, 5.6), 0.4), (DVec2(4.0, 5.6), DVec2(0.0, 5.6), 0.4), (DVec2(0.0, 5.6), DVec2(0.0, 0.0), 0.4), (DVec2(4.1370000000000005, 0.0), DVec2(4.1370000000000005, 5.3999999999999995), 0.126), (DVec2(4.2, 5.462999999999999), DVec2(11.0, 5.462999999999999), 0.126), (DVec2(7.4, 0.0), DVec2(7.4, 5.462999999999999), 0.126), (DVec2(0.0, 3.4), DVec2(4.1370000000000005, 3.4), 0.09999999999999999), (DVec2(8.0, 5.462999999999999), DVec2(8.0, 9.6), 0.09999999999999999), (DVec2(15.2, 9.6), DVec2(11.6, 9.6), 0.15)]
+D6 muro che segue: estremo prima DVec2(11.0, 0.0), adesso DVec2(11.0, 1.2811765670776367) (spostato di 1.281 m)
+D6 cursore vicino alla posizione attuale: tipo Some("On grid/level"), marcatore a DVec2(10.99999933242798, 1.2384712696075435), a 0.043 m dalla posizione attuale e 1.238 m da quella iniziale
+D6 cursore vicino alla posizione iniziale: tipo Some("Endpoint"), marcatore a DVec2(11.030000734329224, -0.015000104904175249), a 1.297 m dalla posizione attuale e 0.034 m da quella iniziale
+D6 comando finito, nuovo Sposta di un altro muro, cursore vicino alla posizione attuale: tipo Some("Endpoint"), marcatore Some(DVec2(11.045000123977662, 1.2511768341064449))
+D6 comando finito, nuovo Sposta di un altro muro, cursore vicino alla posizione iniziale: tipo Some("Intersection"), marcatore Some(DVec2(10.99999933242798, -7.152557377487767e-7))
+DF3 salva durante Sposta: esito Ok(()); nel file il muro è nella posizione provvisoria; progetto segnato da salvare: false
+DF3 dopo Esc: muro nel progetto = originale true; progetto segnato da salvare: true
+DF3 copia di recupero durante Sposta: muro in una posizione non confermata

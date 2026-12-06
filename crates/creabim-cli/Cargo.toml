@@ -18,3 +18,6 @@ glam.workspace = true
 [[bin]]
 name = "creabim"
 path = "src/main.rs"
+
+[dev-dependencies]
+creabim-core = { workspace = true, features = ["verify-index"] }

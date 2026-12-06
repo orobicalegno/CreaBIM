@@ -1,0 +1,6 @@
+Sonda provvisoria del 5/12 (non salvata nel codice): casa d'esempio, Sposta di un muro,
+punto base cliccato, 5 movimenti del cursore, poi App::autosave con l'intervallo scaduto.
+SONDA modello cambiato durante il comando: true
+SONDA unsaved true dragging false
+SONDA file scritto: true
+SONDA muro salvato = provvisorio: true, = originale: false

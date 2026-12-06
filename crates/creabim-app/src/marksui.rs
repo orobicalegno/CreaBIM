@@ -62,13 +62,36 @@ impl CreaBimApp {
         }
     }
 
+    /// The marks shared by more than one element, with them: found once
+    /// per change of the project (they were found again every frame
+    /// Properties was drawn: P-4), for this project.
+    pub(super) fn duplicate_marks(&mut self) -> &[(String, Vec<ElementId>)] {
+        let key = (self.doc.id(), self.doc.model().revision());
+        if self.duplicate_marks.as_ref().is_none_or(|(k, _)| *k != key) {
+            self.duplicate_marks = Some((key, marks::duplicates(self.doc.model())));
+        }
+        // in tests, every time: what is kept is what finding them now gives
+        #[cfg(test)]
+        if creabim_core::verifying_index() {
+            assert_eq!(
+                self.duplicate_marks.as_ref().map(|d| &d.1),
+                Some(&marks::duplicates(self.doc.model())),
+                "the kept duplicate marks are out of date"
+            );
+        }
+        self.duplicate_marks
+            .as_ref()
+            .map_or(&[][..], |(_, d)| d.as_slice())
+    }
+
     /// A mark used twice, said under the header.
     pub(super) fn mark_warning(&mut self, ui: &mut egui::Ui, id: ElementId) {
-        let model = self.doc.model();
-        if let Some((m, others)) = marks::duplicates(model)
-            .into_iter()
+        let found = self
+            .duplicate_marks()
+            .iter()
             .find(|(_, ids)| ids.contains(&id))
-        {
+            .cloned();
+        if let Some((m, others)) = found {
             let n = others.len() - 1;
             ui.label(
                 egui::RichText::new(format!(
@@ -130,9 +153,17 @@ impl CreaBimApp {
 
     /// The Mark numbering dialog, when open.
     pub(super) fn marks_window(&mut self, ctx: &egui::Context) {
+        // Save or Cancel pressed last frame: kept, or put back
+        if let Some(keep) = self.take_dialog_close("marks") {
+            self.dialog_end("marks", keep);
+            self.marks.open = false;
+        }
         if !self.marks.open {
+            self.dialog_end("marks", true);
             return;
         }
+        self.dialog_begin("marks");
+        let mut dlg_footer: Option<bool> = None;
         let mut open = true;
         let before = marks::rules(self.doc.model());
         let mut rules = before.clone();
@@ -215,7 +246,11 @@ impl CreaBimApp {
                 });
                 ui.separator();
                 self.duplicates_list(ui);
+                dlg_footer = Self::dialog_footer(ui).or(dlg_footer);
             });
+        if let Some(keep) = dlg_footer {
+            self.dialog_close.push(("marks", keep));
+        }
         self.marks.open = open;
         if rules != before {
             let tx = marks::set_rules(self.doc.model(), rules.clone());
@@ -420,5 +455,49 @@ impl CreaBimApp {
             });
             self.report(r, "Level head changed.");
         }
+    }
+}
+
+#[cfg(test)]
+mod duplicate_marks_tests {
+    use super::*;
+
+    /// Two doors given the same mark are found, and no longer once one of
+    /// them is given another; Undo and Redo, and another project, are
+    /// followed.
+    #[test]
+    fn the_duplicate_marks_follow_every_change() {
+        let mut app = crate::app::test_app();
+        app.load_model(creabim_core::starter::starter_house());
+        let doors: Vec<ElementId> = app
+            .doc
+            .model()
+            .iter()
+            .filter(|e| matches!(e.kind, ElementKind::Opening(_)))
+            .map(|e| e.id)
+            .take(2)
+            .collect();
+        let shared = |app: &mut CreaBimApp| {
+            app.duplicate_marks()
+                .iter()
+                .any(|(m, ids)| m == "X99" && ids.len() == 2)
+        };
+        assert!(!shared(&mut app));
+        for d in &doors {
+            app.doc
+                .edit(*d, "Mark", |e| e.mark = Some("X99".into()))
+                .unwrap();
+        }
+        assert!(shared(&mut app), "the same mark twice");
+        app.doc
+            .edit(doors[1], "Mark", |e| e.mark = Some("X98".into()))
+            .unwrap();
+        assert!(!shared(&mut app), "no longer");
+        app.doc.undo();
+        assert!(shared(&mut app), "after the undo");
+        app.doc.redo();
+        assert!(!shared(&mut app), "after the redo");
+        app.load_model(creabim_core::sample::sample_house());
+        assert!(!shared(&mut app), "another project");
     }
 }

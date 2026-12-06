@@ -411,41 +411,68 @@ pub fn top_profile(model: &Model, wall: &Wall) -> Option<TopProfile> {
 /// The roofs, slabs and ceilings a wall's top would attach to: the lowest ones
 /// overhead (their underside above the wall's base) over some of it.
 pub fn attach_candidates(model: &Model, wall_id: ElementId) -> Vec<ElementId> {
-    let Some(ElementKind::Wall(w)) = model.get(wall_id).map(|e| &e.kind) else {
-        return vec![];
-    };
-    let base = base_z(model, w);
-    let samples: Vec<DVec2> = (0..=8)
-        .map(|i| w.start.lerp(w.end, i as f64 / 8.0))
-        .collect();
-    let mut found: Vec<(ElementId, f64)> = vec![];
-    for e in model.iter() {
-        if !matches!(
-            e.kind,
-            ElementKind::Roof(_) | ElementKind::Slab(_) | ElementKind::Ceiling(_)
-        ) {
-            continue;
-        }
-        let faces = undersides(model, &[e.id]);
-        let profile = TopProfile { faces };
-        let low = samples
-            .iter()
-            .filter_map(|p| profile.z_at(*p))
-            .filter(|z| *z > base + MIN_HEIGHT)
-            .fold(None, |m: Option<f64>, z| Some(m.map_or(z, |m| m.min(z))));
-        if let Some(z) = low {
-            found.push((e.id, z));
-        }
-    }
-    // the nearest overhead, and anything else about as near (a roof and the
-    // slab it sits on)
-    let Some(lowest) = found.iter().map(|f| f.1).reduce(f64::min) else {
-        return vec![];
-    };
-    found
-        .into_iter()
-        .filter(|f| f.1 < lowest + 0.5)
-        .map(|f| f.0)
+    attach_candidates_all(model, &[wall_id])
+        .pop()
+        .unwrap_or_default()
+}
+
+/// [`attach_candidates`] of each of `walls`, in their order: the
+/// undersides of the roofs, slabs and ceilings worked out once for all of
+/// them (they were worked out again for every wall, every frame the
+/// selection's Attach top button was drawn: P-4 in docs/prestazioni).
+pub fn attach_candidates_all(model: &Model, walls: &[ElementId]) -> Vec<Vec<ElementId>> {
+    let mut hosts: Option<Vec<(ElementId, TopProfile)>> = None;
+    walls
+        .iter()
+        .map(|wall_id| {
+            let Some(ElementKind::Wall(w)) = model.get(*wall_id).map(|e| &e.kind) else {
+                return vec![];
+            };
+            let hosts = hosts.get_or_insert_with(|| {
+                model
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                            e.kind,
+                            ElementKind::Roof(_) | ElementKind::Slab(_) | ElementKind::Ceiling(_)
+                        )
+                    })
+                    .map(|e| {
+                        (
+                            e.id,
+                            TopProfile {
+                                faces: undersides(model, &[e.id]),
+                            },
+                        )
+                    })
+                    .collect()
+            });
+            let base = base_z(model, w);
+            let samples: Vec<DVec2> = (0..=8)
+                .map(|i| w.start.lerp(w.end, i as f64 / 8.0))
+                .collect();
+            let mut found: Vec<(ElementId, f64)> = vec![];
+            for (id, profile) in hosts.iter() {
+                let low = samples
+                    .iter()
+                    .filter_map(|p| profile.z_at(*p))
+                    .filter(|z| *z > base + MIN_HEIGHT)
+                    .fold(None, |m: Option<f64>, z| Some(m.map_or(z, |m| m.min(z))));
+                if let Some(z) = low {
+                    found.push((*id, z));
+                }
+            }
+            // the nearest overhead, and anything else about as near (a roof
+            // and the slab it sits on)
+            let Some(lowest) = found.iter().map(|f| f.1).reduce(f64::min) else {
+                return vec![];
+            };
+            found
+                .into_iter()
+                .filter(|f| f.1 < lowest + 0.5)
+                .map(|f| f.0)
+                .collect()
+        })
         .collect()
 }
 
@@ -661,6 +688,82 @@ pub fn split_wall(model: &Model, id: ElementId, at: DVec2) -> Result<Transaction
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Attach top's candidates as they were worked out before P-4, one
+    /// wall at a time: what the shared working out must give exactly.
+    fn candidates_one_by_one(model: &Model, wall_id: ElementId) -> Vec<ElementId> {
+        let Some(ElementKind::Wall(w)) = model.get(wall_id).map(|e| &e.kind) else {
+            return vec![];
+        };
+        let base = base_z(model, w);
+        let samples: Vec<DVec2> = (0..=8)
+            .map(|i| w.start.lerp(w.end, i as f64 / 8.0))
+            .collect();
+        let mut found: Vec<(ElementId, f64)> = vec![];
+        for e in model.iter() {
+            if !matches!(
+                e.kind,
+                ElementKind::Roof(_) | ElementKind::Slab(_) | ElementKind::Ceiling(_)
+            ) {
+                continue;
+            }
+            let profile = TopProfile {
+                faces: undersides(model, &[e.id]),
+            };
+            let low = samples
+                .iter()
+                .filter_map(|p| profile.z_at(*p))
+                .filter(|z| *z > base + MIN_HEIGHT)
+                .fold(None, |m: Option<f64>, z| Some(m.map_or(z, |m| m.min(z))));
+            if let Some(z) = low {
+                found.push((e.id, z));
+            }
+        }
+        let Some(lowest) = found.iter().map(|f| f.1).reduce(f64::min) else {
+            return vec![];
+        };
+        found
+            .into_iter()
+            .filter(|f| f.1 < lowest + 0.5)
+            .map(|f| f.0)
+            .collect()
+    }
+
+    #[test]
+    fn attach_candidates_for_many_walls_are_those_of_each_wall_alone() {
+        let mut checked = 0;
+        let mut some = 0;
+        for model in [
+            crate::sample::sample_house(),
+            crate::sample::layered_house(),
+            crate::sample::typed_house(),
+            crate::sample::furnished_house(),
+            crate::starter::starter_house(),
+            crate::garden::garden_house(),
+        ] {
+            let mut walls: Vec<ElementId> = model
+                .iter()
+                .filter(|e| matches!(e.kind, ElementKind::Wall(_)))
+                .map(|e| e.id)
+                .collect();
+            // and something that is not a wall, and one not in the model
+            walls.push(model.iter().next().unwrap().id);
+            walls.push(ElementId::new());
+            let all = attach_candidates_all(&model, &walls);
+            assert_eq!(all.len(), walls.len());
+            for (w, got) in walls.iter().zip(&all) {
+                let want = candidates_one_by_one(&model, *w);
+                assert_eq!(got, &want, "the same roofs, slabs and ceilings, in order");
+                assert_eq!(&attach_candidates(&model, *w), &want);
+                checked += 1;
+                some += usize::from(!want.is_empty());
+            }
+        }
+        assert!(
+            some > 10,
+            "walls under roofs, slabs and ceilings among {checked}"
+        );
+    }
     use crate::{Document, Element, Level};
 
     fn setup() -> (Document, ElementId, ElementId, ElementId) {
