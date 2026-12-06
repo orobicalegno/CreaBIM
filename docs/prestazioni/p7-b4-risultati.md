@@ -210,8 +210,7 @@ test, senza toccare la rappresentazione.
 ## 5. Ripristino indipendente
 
 - L'interruttore nel pannello di diagnostica (subito).
-- Annullare i commit di B-4 (elencati nel messaggio della PR e qui sotto
-  quando pubblicati). Il commit sul contorno delle stanze (bdc9489) è una
+- Annullare i commit di B-4: 99bdda8, 0014602 (e e327303, solo documenti). Il commit sul contorno delle stanze (bdc9489) è una
   correzione a sé: annullarlo è innocuo per B-4 tranne che i
   controsoffitti tornerebbero a rifiutare la ricomposizione.
 
