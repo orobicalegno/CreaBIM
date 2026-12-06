@@ -20,7 +20,9 @@ correzione avrà un test che fallisce senza di essa.
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | **corretto** il 5/12 (autorizzato dall'utente il 5/12), da collaudare |
 | DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | **corretto** il 5/12 nella fase B-S di P-7 (D6, autorizzata dall'utente il 5/12), **collaudato** con esito positivo sul PC dell'utente il 5/12 |
 | OS-1 | Specchia rifiuta il gruppo misto del piano terra della casa d'esempio ("references missing element"), che Sposta, Ruota e Scala accettano | osservazione registrata il 5/12 (B-0), nessun danno al progetto; non analizzata né corretta |
-| OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta (B-1 deve lasciare il disegno com'è) |
+| DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione | segnalato dall'utente il 6/12 (collaudo B-2); causa individuata (analisi del codice in sola lettura); **non corretto** per decisione dell'utente; correzione assegnata alla fase B-5 |
+| OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta; il 6/12 l'utente l'ha assegnata a **P-6** |
+| OS-3 | Il comando Offset (barra dei comandi di modifica) non accetta le linee di disegno (linee, polilinee, DXF) | registrato il 6/12 tra i comandi CAD da perfezionare in seguito; nessun danno al progetto; non corretto |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -498,3 +500,121 @@ comportamento di oggi; va cambiato apposta se si decide di correggerlo.
 **Correzione:** nessuna per ora. B-1 non deve cambiare il disegno; la
 correzione (aggiornare l'anteprima prima di disegnare) si può proporre
 dopo B-1, con l'autorizzazione dell'utente.
+
+**Decisione del 6 dicembre:** l'utente ha assegnato OS-2 alla fase
+**P-6**. Fino ad allora resta com'è; B-2 non l'ha cambiato (test
+`made_from_the_fondo_the_plan_still_follows_a_frame_late`).
+
+## OS-3: Offset non accetta le linee di disegno
+
+**Trovato:** il 5 dicembre 2026, preparando le misure di B-2. Il comando
+Offset (quello di Sposta, Ruota, Scala, Specchia) lavora su muri, travi,
+griglie, separatori di stanza, solai, tetti, schizzi e altri elementi
+BIM, ma non sulle linee di disegno (linee, polilinee, archi, elementi
+importati da DXF): per loro la funzione `creabim_core::offset::offset`
+risponde "non si può" e il comando non mostra nulla. Le linee di disegno
+hanno un Offset a parte, nei comandi di disegno 2D (con la distanza),
+che non è stato toccato.
+
+**Che cosa è dimostrato:** il comportamento, nel banco; il progetto non
+cambia. Nelle misure di B-2 l'Offset è misurato su un muro.
+
+**Decisione del 6 dicembre:** registrato tra i comandi CAD da
+perfezionare in seguito. Nessuna correzione senza autorizzazione; non è
+una fase della roadmap.
+
+## DF-5: lo zoom in pianta cambia spessori e definizione del disegno
+
+**Segnalato:** il 6 dicembre 2026 dall'utente, durante il collaudo di
+B-2, con due registrazioni dello schermo e il rapporto
+[prestazioni/rapporti-utente/20261206-100803-c366c28-collaudo-b2.txt](prestazioni/rapporti-utente/20261206-100803-c366c28-collaudo-b2.txt).
+Durante l'ingrandimento e la riduzione gli oggetti sembrano ridisegnarsi
+in modo evidente: cambiano spessore, consistenza e definizione. Il
+rapporto mostra latenze basse (mediana 4,9 ms) e nessuna ricostruzione
+completa della pianta: non è un problema di velocità.
+
+**Che cosa mostrano le registrazioni** (fotogrammi estratti e
+confrontati qui): le linee sottili grigie e sfumate diventano, durante
+lo zoom, nere, seghettate e più grosse; dopo che la rotella si ferma
+tornano sottili e sfumate. Tra un fotogramma e l'altro lo spessore
+cambia anche a scatti.
+
+**Causa (analisi del codice in sola lettura, non ancora provata con un
+test):** durante lo zoom e il pan la pianta usa una rappresentazione
+"di navigazione" diversa da quella definitiva, per andare veloce con i
+disegni DXF grandi. Tre meccanismi:
+
+1. **Disegno riusato e ingrandito.** Per 0,35 s dopo ogni scatto di
+   rotella o spostamento (`nav_until`, `planview.rs` righe 1364 e
+   1440), la pianta non viene ridisegnata: si riusano i triangoli già
+   calcolati all'ultimo disegno (`nav_mesh`, righe 1694-1730) e li si
+   ingrandisce o rimpicciolisce finché il rapporto di scala resta tra
+   0,5 e 2. Con i triangoli si ingrandisce tutto ciò che invece
+   dovrebbe restare fisso sullo schermo:
+   - **spessori**: le linee hanno spessori in pixel (1 px le linee in
+     vista, 1,8 px quelle tagliate…); durante lo zoom diventano da 0,5
+     a 2 volte tanto;
+   - **antialiasing**: la sfumatura dei bordi (circa 1 px) si allarga
+     o si stringe insieme alla linea;
+   - **arrotondamento ai pixel**: le linee allineate ai pixel all'ultimo
+     disegno non lo sono più dopo l'ingrandimento, quindi appaiono più
+     sfocate o più dure;
+   - **testi**: le lettere sono immagini già pronte; ingrandite o
+     ridotte appaiono sfocate o sgranate;
+   - **tratteggi e campiture**: tratti e intervalli dei tipi di linea in
+     pixel si allungano o si accorciano.
+
+   Superato il rapporto 2 (o 0,5) la pianta viene ridisegnata da capo
+   con spessori giusti: è il **salto** visibile. Quando la rotella si
+   ferma, 0,35 s dopo, viene ridisegnata di nuovo: secondo salto.
+2. **Antialiasing spento durante la navigazione.** In `app.rs` (righe
+   13866-13868) la sfumatura dei bordi (in egui *feathering*) è spenta
+   per tutta la durata di `nav_until`. I ridisegni fatti durante lo zoom
+   (al superamento dei rapporti 0,5 e 2) sono quindi seghettati e
+   appaiono più scuri e spessi; alla fine tornano sfumati. È la
+   differenza più evidente nelle registrazioni.
+3. **Elementi scelti per lo schermo.** All'ultimo disegno si scartano
+   gli elementi fuori dalla vista (più un margine di 8 px) e i testi
+   alti meno di 1,5 px (`worth_drawing`, riga 6928). Riducendo con il
+   disegno riusato, ai bordi mancano elementi fino al ridisegno; i
+   testi piccoli compaiono o spariscono ai ridisegni.
+
+**Aspetti verificati nel codice:**
+- spessori: fissi in pixel nel disegno definitivo, scalati in quello di
+  navigazione (causa);
+- arrotondamento ai pixel: perso nel disegno ingrandito (causa);
+- antialiasing: spento durante la navigazione (causa principale);
+- suddivisione in triangoli (tessellazione) di archi e cerchi: fatta
+  all'ultimo disegno e ingrandita; a ingrandimento 2 gli archi possono
+  mostrare i segmenti (concausa minore);
+- livelli di dettaglio: non ce ne sono altri oltre alla scelta degli
+  elementi visibili e dei testi troppo piccoli (punto 3);
+- campiture: disegnate con linee in pixel, quindi stesse cause del
+  punto 1;
+- testi: ingranditi come immagini (punto 1), scelti per dimensione
+  (punto 3);
+- rappresentazione dinamica e definitiva: diverse **solo nella
+  navigazione** (zoom e pan); durante i comandi (B-1, B-2) il disegno
+  mostrato è quello definitivo, tratto per tratto.
+
+**Esisteva prima delle ottimizzazioni?** Sì. Il disegno riusato e
+l'antialiasing spento sono stati introdotti il 20 novembre 2026 (commit
+bd00e3a, "big drawings zoom and pan fast"), il segnale `nav_until` il 19
+novembre (0ffaf85): prima della priorità sulla fluidità (28 novembre) e
+di tutte le fasi P e P-7. B-2 non ha toccato questo percorso. Non
+verificato su una versione vecchia sul PC dell'utente.
+
+**Non è una questione di presentazione dei fotogrammi** (P-6 riguarda
+quando e come si mostra un fotogramma): la causa è nel modo in cui la
+pianta viene disegnata durante la navigazione. Per questo la correzione
+va nella fase **B-5** (disegno 2D su GPU), dove zoom e pan cambiano solo
+la trasformazione e gli spessori in pixel e l'antialiasing restano
+costanti, senza bisogno di riusare triangoli ingranditi.
+
+**Come si verificherà la correzione:** un test che, a scale diverse
+durante lo zoom, confronta spessori, antialiasing e testi con quelli del
+disegno a mouse fermo (deve fallire con il codice di oggi); misure di
+zoom e pan prima e dopo sui DXF grandi, per non perdere la velocità
+ottenuta il 20 novembre; prova sul PC dell'utente con la GPU vera.
+
+**Correzione:** nessuna adesso, per decisione dell'utente (6 dicembre).

@@ -280,3 +280,25 @@ Indispensabile (nessuna di queste cose si può provare qui):
 
 Se qualcosa appare diverso: dire con quale comando, su quale elemento,
 e se con l'interruttore acceso sparisce.
+
+## 7. Esito del collaudo (6 dicembre)
+
+Collaudo fatto dall'utente sul suo PC il 6 dicembre: **tutte e sette le
+verifiche superate**.
+
+- Anteprima di riferimento: `volumen-anteprima-20261206-0001-c338da2`.
+  Il programma collaudato riporta il commit `c366c28`: è il commit di
+  unione che la CI costruisce per la PR (c338da2 unito al ramo
+  principale, 31de310). Verificato qui: `git diff c338da2 c366c28` è
+  vuoto e 31de310 è già contenuto in c338da2, quindi i file sono
+  identici.
+- Rapporto archiviato:
+  [rapporti-utente/20261206-100803-c366c28-collaudo-b2.txt](rapporti-utente/20261206-100803-c366c28-collaudo-b2.txt)
+  (progetto con 7684 elementi di disegno e 6 muri; latenza interna
+  mediana durante l'interazione 4,9 ms; nessuna ricostruzione completa
+  della pianta registrata).
+- Osservazione emersa durante il collaudo: durante lo zoom in pianta il
+  disegno cambia visibilmente spessore e definizione. Non dipende da
+  B-2 (esiste dal 20 novembre); è registrata come **DF-5** in
+  [../difetti-prioritari.md](../difetti-prioritari.md), con l'analisi
+  delle cause, e assegnata alla fase B-5.

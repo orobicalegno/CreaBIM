@@ -15,8 +15,10 @@ Stato:
   **collaudata con esito positivo** (sei verifiche superate; anteprima
   di riferimento `volumen-anteprima-20261205-1907-28a92f3`). B-2
   autorizzata e fatta il 5 dicembre
-  ([p7-b2-risultati.md](p7-b2-risultati.md)), da collaudare sul PC
-  dell'utente; le fasi successive (B-3, B-4, B-5, P-6) aspettano
+  ([p7-b2-risultati.md](p7-b2-risultati.md)), **collaudata con esito
+  positivo** il 6 dicembre (sette verifiche superate; anteprima di
+  riferimento `volumen-anteprima-20261206-0001-c338da2`). B-3 autorizzata
+  il 6 dicembre; le fasi successive (B-4, B-5, P-6) aspettano
   un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
@@ -464,6 +466,11 @@ tratto; nel dubbio, pianta intera (M3).
   pan.
 - Ogni fotogramma si disegna solo *T*, con la sua trasformazione.
 - Prova obbligatoria sul PC dell'utente, con scale di Windows diverse.
+- Comprende la correzione di **DF-5** (zoom in pianta: spessori,
+  antialiasing e testi che cambiano durante lo zoom; vedi
+  [../difetti-prioritari.md](../difetti-prioritari.md)): con il disegno
+  sulla GPU, zoom e pan cambiano solo la trasformazione, con spessori in
+  pixel e antialiasing costanti.
 
 ## 5. Test
 
@@ -566,6 +573,8 @@ Per provare che i test sopra intercettano davvero i guasti:
 - **P-6** (pianta ricostruita solo per gli elementi cambiati, anche alla
   conferma): non autorizzato e non avviato. B-3 ne costruisce il
   meccanismo (ricostruzione locale), ma P-6 resta un intervento a parte.
+  Il 6 dicembre l'utente ha assegnato a P-6 anche **OS-2** (la pianta
+  mostra l'anteprima con un fotogramma di ritardo).
 
 ## 8. Decisioni
 
