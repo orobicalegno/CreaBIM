@@ -138,6 +138,148 @@ type GeometryKey = (
     Option<ElementId>,
 );
 
+/// What the 3D view sends to the graphics card in a frame (see
+/// `App::geometry_3d`).
+pub(crate) enum Upload3d {
+    /// Nothing changed.
+    Nothing,
+    /// Every buffer, made whole from the scene.
+    Whole {
+        built: crate::geom3d::Built3d,
+        /// The crop boxes' cuts, the items' edges, the grid.
+        lines: Vec<Vertex>,
+        /// Lines drawn over everything: the 2D drawing shown in 3D space,
+        /// a selected cutter's outline.
+        overlay: Vec<Vertex>,
+        behind: Vec<Vertex>,
+    },
+    /// P-7 B-4: the pieces of the elements a command changes, in place of
+    /// theirs in the buffers made whole.
+    Patch(crate::render3d::PatchUpload),
+    /// P-7 B-4: the buffers made whole alone again (the command given up
+    /// or its change taken back), with the lines drawn over everything.
+    Fondo { overlay: Vec<Vertex> },
+}
+
+/// P-7 B-4: the 3D view's buffers of the project as confirmed (made whole
+/// and on the card), kept while a command runs: each frame only the
+/// pieces of the elements its change reaches are made and sent (see
+/// [`crate::geom3d`] and [`creabim_geom::scene_compose`]).
+pub(crate) struct Live3d {
+    /// What the elements the change reaches are built again from, on a
+    /// worker (see [`Live3d::job`]); the UI thread never waits for it.
+    fondo: std::sync::Arc<std::sync::Mutex<creabim_geom::scene_compose::Fondo3>>,
+    /// The project as confirmed, which the fondo was built from.
+    before: std::sync::Arc<creabim_core::Model>,
+    /// Its scene and where each element's items stand in it.
+    fondo_scene: std::sync::Arc<Vec<SceneItem>>,
+    fondo_runs: HashMap<ElementId, std::ops::Range<usize>>,
+    /// The revision being composed on a worker, and where its result
+    /// comes.
+    job: Option<(u64, std::sync::mpsc::Receiver<Composed3>)>,
+    /// A result not yet shown, with its revision.
+    done: Option<(u64, Composed3)>,
+    /// What the buffers were made for, the revision aside.
+    key: GeometryKey,
+    /// Where each element's pieces stand in the buffers made whole, in
+    /// the order of the scene shown (without what is hidden).
+    runs: Vec<crate::geom3d::Run3>,
+    run_of: HashMap<ElementId, usize>,
+    /// The lengths of the opaque and see-through indices, of the items'
+    /// edges and of the lines over everything, made whole.
+    lens: (u32, u32, u32, u32),
+    /// How many line vertices come before the items' edges.
+    prefix: u32,
+    /// The lines after them (the grid), as made whole.
+    extra: Vec<Vertex>,
+    /// The lines over everything of the items, made whole.
+    top: Vec<Vertex>,
+    /// What the scene shown leaves out.
+    hidden: std::collections::HashSet<ElementId>,
+    /// The runs replaced in the scene shown now, with how many items each
+    /// has there.
+    replaced: HashMap<usize, usize>,
+    /// A frame of the command was made whole: the rest are too, until it
+    /// ends.
+    broken: bool,
+}
+
+/// What a worker gives for a revision of the model shown (see
+/// [`creabim_geom::scene_compose::Fondo3::compose`]).
+type Composed3 = Result<creabim_geom::scene_compose::Composed, creabim_geom::scene_compose::Whole3>;
+
+impl Live3d {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        fondo: creabim_geom::scene_compose::Fondo3,
+        before: creabim_core::Model,
+        key: GeometryKey,
+        runs: Vec<crate::geom3d::Run3>,
+        lens: (u32, u32, u32, u32),
+        prefix: u32,
+        extra: Vec<Vertex>,
+        top: Vec<Vertex>,
+        hidden: std::collections::HashSet<ElementId>,
+    ) -> Self {
+        let run_of = runs.iter().enumerate().map(|(k, r)| (r.id, k)).collect();
+        let fondo_scene = fondo.scene().clone();
+        let fondo_runs =
+            creabim_geom::scene_compose::element_runs(&fondo_scene).unwrap_or_default();
+        Self {
+            fondo: std::sync::Arc::new(std::sync::Mutex::new(fondo)),
+            before: std::sync::Arc::new(before),
+            fondo_scene,
+            fondo_runs,
+            job: None,
+            done: None,
+            key,
+            runs,
+            run_of,
+            lens,
+            prefix,
+            extra,
+            top,
+            hidden,
+            replaced: HashMap::new(),
+            broken: false,
+        }
+    }
+
+    /// `scene` (the scene shown, as the runs replaced last left it) with
+    /// the runs of `again` replaced by their items, and those replaced
+    /// before and not now as they were.
+    fn splice(
+        &mut self,
+        scene: Vec<SceneItem>,
+        again: &[(usize, ElementId, Vec<SceneItem>)],
+    ) -> Vec<SceneItem> {
+        let mut out = Vec::with_capacity(scene.len());
+        let mut old = scene.into_iter();
+        let mut next = again.iter().peekable();
+        let mut replaced = HashMap::new();
+        for (k, run) in self.runs.iter().enumerate() {
+            let n = self.replaced.get(&k).copied().unwrap_or(run.items.len());
+            match next.peek() {
+                Some((at, _, items)) if *at == k => {
+                    old.by_ref().take(n).for_each(drop);
+                    out.extend(items.iter().cloned());
+                    replaced.insert(k, items.len());
+                    next.next();
+                }
+                _ if self.replaced.contains_key(&k) => {
+                    old.by_ref().take(n).for_each(drop);
+                    if let Some(r) = self.fondo_runs.get(&run.id) {
+                        out.extend(self.fondo_scene[r.clone()].iter().cloned());
+                    }
+                }
+                _ => out.extend(old.by_ref().take(n)),
+            }
+        }
+        self.replaced = replaced;
+        out
+    }
+}
+
 /// Where the 2D plan is shown relative to the 3D view.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PlanPlacement {
@@ -216,6 +358,9 @@ pub struct CreaBimApp {
     /// The Sun position window is open.
     pub(crate) sun_dialog: bool,
     geometry_key: Option<GeometryKey>,
+    /// P-7 B-4: the 3D view's buffers of the project as confirmed, kept to
+    /// make the frames of a command from (see [`Live3d`]).
+    live3d: Option<Live3d>,
     /// How far Inset draws a face inside its edges.
     inset_by: f64,
     /// Split while it runs: what it cuts, the first point of a line being
@@ -422,7 +567,7 @@ pub struct CreaBimApp {
 pub(crate) const TIP_PAUSE: f64 = 0.3;
 
 /// How much of the accent a selected element takes in 3D (A7-2).
-const SELECTION_TINT: f32 = 0.35;
+pub(crate) const SELECTION_TINT: f32 = 0.35;
 
 /// P-7 B-2: the plans drawn whole at every frame of a command, as before
 /// B-2, chosen in the diagnostics panel (as the classic preview of B-1,
@@ -449,6 +594,21 @@ thread_local! {
     /// and why (P-7 B-2).
     pub static RECOMPOSED: std::cell::RefCell<Vec<Option<creabim_geom::recompose::Whole>>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    /// Why each frame of a command the 3D view made whole was (P-7 B-4).
+    pub static WHOLE_3D: std::cell::RefCell<Vec<&'static str>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// The 3D view's frames made from the fondo even when the change
+    /// reaches most of the scene (the small test projects: see
+    /// `Fondo3::never_whole_when_most`).
+    pub static NEVER_MOST_3D: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// P-7 B-4: a frame of a command made whole in 3D, and why (counted in
+/// the diagnostics).
+fn whole_3d(why: &'static str) {
+    crate::diag::count(why);
+    #[cfg(test)]
+    WHOLE_3D.with(|w| w.borrow_mut().push(why));
 }
 
 impl CreaBimApp {
@@ -547,6 +707,7 @@ impl CreaBimApp {
             export_3d: None,
             sun_dialog: false,
             geometry_key: None,
+            live3d: None,
             geometry_gen: 0,
             pick_selection: None,
             inset_by: 0.1,
@@ -3154,6 +3315,44 @@ impl CreaBimApp {
     }
 
     fn rebuild_geometry(&mut self, rs: &egui_wgpu::RenderState) {
+        let up = self.geometry_3d();
+        let Some(vp) = &mut self.viewport else {
+            return;
+        };
+        match up {
+            Upload3d::Nothing => {}
+            Upload3d::Whole {
+                built,
+                lines,
+                overlay,
+                behind,
+            } => {
+                vp.set_geometry(
+                    &rs.device,
+                    &built.vertices,
+                    &built.opaque,
+                    &built.glass,
+                    &lines,
+                    &overlay,
+                );
+                vp.set_behind(&rs.device, &behind);
+            }
+            Upload3d::Patch(p) => {
+                let _perf = Perf::new("3d patch: upload");
+                vp.set_patch(&rs.device, Some(&p), &p.overlay);
+            }
+            Upload3d::Fondo { overlay } => vp.set_patch(&rs.device, None, &overlay),
+        }
+    }
+
+    /// What the 3D view sends to the graphics card this frame (see
+    /// [`Upload3d`]): nothing when what it shows has not changed; while a
+    /// command or a grip changes some elements of the project, only their
+    /// pieces (P-7 B-4, see [`crate::geom3d`]); else every piece.
+    pub(crate) fn geometry_3d(&mut self) -> Upload3d {
+        if let Some(up) = self.patched_geometry_3d() {
+            return up;
+        }
         // the scene of this revision: shared if built, else the newest a
         // worker has finished while it builds this one, so an edit or a
         // drag never waits for the 3D view (A6-1.2); the first is built here
@@ -3169,14 +3368,14 @@ impl CreaBimApp {
                 self.builds.poll();
                 match self.builds.latest_scene() {
                     Some((r, s)) if shown.is_none_or(|v| r > v) => (r, s),
-                    _ => return,
+                    _ => return Upload3d::Nothing,
                 }
             }
         };
         // the model's buffers, built again only when what is shown changes;
         // the selection is drawn over them by its own small pass
         // (rebuild_selection), so a click builds nothing here (MU39)
-        let key = (
+        let key: GeometryKey = (
             (scene_rev, self.hidden_rev),
             Selection::default(),
             None,
@@ -3184,9 +3383,9 @@ impl CreaBimApp {
             self.active_view,
         );
         if self.geometry_key.as_ref() == Some(&key) {
-            return;
+            return Upload3d::Nothing;
         }
-        self.geometry_key = Some(key);
+        self.geometry_key = Some(key.clone());
         self.geometry_gen += 1;
         let _perf = Perf::new("3d rebuild");
         self.scene = (*scene).clone();
@@ -3196,28 +3395,92 @@ impl CreaBimApp {
         let cut_edges = self.crop_scene_3d();
         snaps::begin_edge_round();
 
-        let mut vertices = Vec::new();
-        let mut indices = Vec::new();
-        let mut see_through = Vec::new();
+        let built = {
+            let look = self.look_3d();
+            let mode = look.mode;
+            // the model styles leave out the joints between like faces
+            let joints = (mode.is_model() && !self.shell.settings.joints_3d)
+                .then(|| creabim_geom::flush::FlushIndex::new(&self.scene));
+            crate::geom3d::assemble(&look, &self.scene, joints.as_ref())
+        };
+        let mut lines = Vec::new();
+        // where crop boxes cut, the outlines of the cuts
+        for (a, b) in &cut_edges {
+            lines.push(line_vertex(a.as_vec3().to_array(), [0.18, 0.16, 0.15]));
+            lines.push(line_vertex(b.as_vec3().to_array(), [0.18, 0.16, 0.15]));
+        }
+        let prefix = lines.len() as u32;
+        lines.extend_from_slice(&built.lines);
+        let extra = self.extra_lines_3d();
+        lines.extend_from_slice(&extra);
+        let mut overlay = self.plan_overlay_3d(&left_out);
+        overlay.extend_from_slice(&built.top);
+        // what is inside walls, slabs and roofs, in its colours where they hide it
+        let behind = if self.shell.settings.hidden_colour_3d {
+            self.buried_vertices()
+        } else {
+            vec![]
+        };
+        // P-7 B-4: the project as confirmed, built whole, is the fondo the
+        // frames of a command are made from (not with crop boxes, or
+        // what is hidden inside drawn in its colours: those look at the
+        // whole scene)
+        self.live3d = None;
+        let confirmed = self.doc.confirmed();
+        if creabim_geom::scene_compose::local()
+            && scene_rev == confirmed.revision()
+            && self.doc.model().revision() == confirmed.revision()
+            && cut_edges.is_empty()
+            && behind.is_empty()
+            && !self.shell.settings.hidden_colour_3d
+            && creabim_geom::cropbox::active(confirmed, self.crop_owner()).is_empty()
+        {
+            let mut hidden: std::collections::HashSet<ElementId> = left_out.clone();
+            hidden.extend(self.hidden.iter().copied());
+            #[allow(unused_mut)]
+            let mut fondo = creabim_geom::scene_compose::Fondo3::new(confirmed, scene.clone());
+            #[cfg(test)]
+            if NEVER_MOST_3D.with(|c| c.get()) {
+                fondo.never_whole_when_most();
+            }
+            let lens = (
+                built.opaque.len() as u32,
+                built.glass.len() as u32,
+                built.lines.len() as u32,
+                built.top.len() as u32,
+            );
+            self.live3d = Some(Live3d::new(
+                fondo,
+                confirmed.clone(),
+                key,
+                built.runs.clone(),
+                lens,
+                prefix,
+                extra,
+                built.top.clone(),
+                hidden,
+            ));
+        }
+        Upload3d::Whole {
+            built,
+            lines,
+            overlay,
+            behind,
+        }
+    }
+
+    /// How the 3D view draws the scene's items now.
+    fn look_3d(&self) -> crate::geom3d::Look<'_> {
+        let mode = self.shell.settings.render_3d;
         // the selection in the interaction colour every view and grip uses
         // (A7-2): a tint over the element's own colour and a crisp
         // outline, never a repaint
-        let highlight = {
-            let a = crate::planview::accent_selected();
-            [
-                a.r() as f32 / 255.0,
-                a.g() as f32 / 255.0,
-                a.b() as f32 / 255.0,
-            ]
-        };
-        let tint = |c: [f32; 3]| {
-            [0, 1, 2].map(|k| c[k] * (1.0 - SELECTION_TINT) + highlight[k] * SELECTION_TINT)
-        };
-        let mut ghost_lines: Vec<(DVec3, DVec3, [f32; 3])> = Vec::new();
-        // what is selected of the cutters and shafts shows through everything
-        let mut on_top: Vec<(DVec3, DVec3, [f32; 3])> = Vec::new();
-        let xray = self.shell.settings.xray;
-        let mode = self.shell.settings.render_3d;
+        let a = crate::planview::accent_selected();
+        let highlight = [
+            a.r() as f32 / 255.0,
+            a.g() as f32 / 255.0,
+            a.b() as f32 / 255.0,
+        ];
         // wireframe on a dark theme: light wires, as Blender's (MU31: dark
         // wires on the dark ground all but vanished)
         let edge_colour = if mode == crate::render3d::RenderMode::Wireframe && self.dark_3d {
@@ -3234,137 +3497,213 @@ impl CreaBimApp {
         // a type shown in the model: its instances lit as if selected, the
         // rest see-through when asked
         let spot = &self.plan.spotlight;
-        let ghost = self.plan.spotlight_ghost && !spot.is_empty();
-        // the model styles leave out the joints between like faces
-        let joints = (mode.is_model() && !self.shell.settings.joints_3d)
-            .then(|| creabim_geom::flush::FlushIndex::new(&self.scene));
-        let maquette = mode == crate::render3d::RenderMode::Maquette;
-        for (index, item) in self.scene.iter().enumerate() {
-            let selected = spot.contains(&item.id);
-            // X-ray: what holds others turns see-through with its edges
-            // drawn; the framing that sits in it stays solid
-            let xrayed = !selected
-                && (ghost
-                    || xray
-                        && !self
-                            .doc
-                            .model()
-                            .get(item.id)
-                            .is_some_and(|e| is_framing(&e.kind)));
-            if item.ghost {
-                // cutters show as their outline only
-                let c = if selected {
-                    highlight
-                } else {
-                    [0.35, 0.45, 0.75]
-                };
-                let out = if selected {
-                    &mut on_top
-                } else {
-                    &mut ghost_lines
-                };
-                for &(a, b) in snaps::feature_edges_cached(&item.mesh).iter() {
-                    out.push((a, b, c));
-                }
-                continue;
-            }
-            // a selected element is outlined whatever the shading shows
-            // wireframe draws every wire, X-ray or not, as Blender's (MU31:
-            // X-ray left only the framing standing)
-            let wire = mode == crate::render3d::RenderMode::Wireframe;
-            if (mode.edges() || selected) && (!xrayed || wire) {
-                let c = if selected { highlight } else { edge_colour };
-                for &(a, b) in snaps::feature_edges_cached(&item.mesh).iter() {
-                    if !selected && joints.as_ref().is_some_and(|j| j.is_joint(index, a, b)) {
-                        continue;
-                    }
-                    ghost_lines.push((a, b, c));
-                }
-            }
-            let wood = maquette && creabim_geom::scene::is_wood(self.doc.model(), item);
-            if mode == crate::render3d::RenderMode::Wireframe {
-                continue;
-            }
-            let base = vertices.len() as u32;
-            let face_tris = match (
-                false,
-                self.face,
-                self.doc.model().get(item.id).map(|e| &e.kind),
-            ) {
-                (true, Some(f), Some(ElementKind::FreeMesh(m))) => {
-                    // the face and its copies made by modifiers
-                    let ev = m.evaluated();
-                    let tris: Vec<usize> = (0..ev.mesh.faces.len())
-                        .filter(|&i| ev.source[i] == Some(f))
-                        .flat_map(|i| face_triangles(&ev.mesh, i))
-                        .collect();
-                    Some(tris)
-                }
-                _ => None,
-            };
-            let plain = match mode {
-                crate::render3d::RenderMode::HiddenLine => [0.97, 0.97, 0.96],
-                // white card, the glass a darker grey-blue
-                crate::render3d::RenderMode::WhiteModel if item.surface[2] < 0.999 => {
-                    [0.42, 0.47, 0.52]
-                }
-                crate::render3d::RenderMode::WhiteModel => [0.93, 0.93, 0.92],
-                crate::render3d::RenderMode::Maquette if item.surface[2] < 0.999 => {
-                    [0.58, 0.64, 0.68]
-                }
-                crate::render3d::RenderMode::Maquette if wood => item.color,
-                crate::render3d::RenderMode::Maquette => [0.98, 0.98, 0.975],
-                _ => item.color,
-            };
-            let mut colors =
-                vec![if selected { tint(plain) } else { plain }; item.mesh.positions.len()];
-            if let Some(tris) = &face_tris {
-                for &t in tris {
-                    for k in 0..3 {
-                        // a cut mesh no longer matches its faces one to one
-                        if let Some(&v) = item.mesh.indices.get(t * 3 + k) {
-                            colors[v as usize] = highlight;
-                        }
-                    }
-                }
-            }
-            // a selected element keeps its own surface (glass stays glass)
-            let surface = if xrayed {
-                [
-                    item.surface[0],
-                    item.surface[1],
-                    XRAY_OPACITY.min(item.surface[2]),
-                ]
-            } else {
-                item.surface
-            };
-            // the maquette's wood takes its grain (a mark the shader reads)
-            let surface = if wood {
-                [surface[0], -1.0, surface[2]]
-            } else {
-                surface
-            };
-            if xrayed {
-                for &(a, b) in snaps::feature_edges_cached(&item.mesh).iter() {
-                    ghost_lines.push((a, b, XRAY_EDGE));
-                }
-            }
-            for (i, p) in item.mesh.positions.iter().enumerate() {
-                vertices.push(Vertex {
-                    pos: *p,
-                    normal: item.mesh.normals[i],
-                    color: colors[i],
-                    surface,
-                });
-            }
-            let target = if surface[2] < 0.999 {
-                &mut see_through
-            } else {
-                &mut indices
-            };
-            target.extend(item.mesh.indices.iter().map(|i| i + base));
+        crate::geom3d::Look {
+            model: self.doc.model(),
+            mode,
+            xray: self.shell.settings.xray,
+            edge_colour,
+            highlight,
+            spot,
+            ghost: self.plan.spotlight_ghost && !spot.is_empty(),
         }
+    }
 
+    /// P-7 B-4: while a command or a grip changes some elements of the
+    /// project, the 3D view's frame made from the buffers of the project
+    /// as confirmed (see [`Live3d`]): the elements the change reaches made
+    /// again with the scene's own functions, put in their place in the
+    /// scene shown, and only their pieces sent to the card. `None` when it
+    /// cannot be made so: the whole view is made as before.
+    fn patched_geometry_3d(&mut self) -> Option<Upload3d> {
+        self.live3d.as_ref()?;
+        // what the scene shown leaves out stays as it was
+        let mut hidden = self.hidden_in_3d();
+        hidden.extend(self.hidden.iter().copied());
+        let live = self.live3d.as_mut()?;
+        let confirmed = self.doc.confirmed();
+        let model = self.doc.model();
+        if !creabim_geom::scene_compose::local()
+            || self.geometry_key.is_none()
+            || live.before.revision() != confirmed.revision()
+            || self.shell.settings.hidden_colour_3d
+        {
+            self.live3d = None;
+            return None;
+        }
+        let mut key: GeometryKey = (
+            (model.revision(), self.hidden_rev),
+            Selection::default(),
+            None,
+            self.plan_in_3d,
+            self.active_view,
+        );
+        if self.geometry_key.as_ref() == Some(&key) {
+            return Some(Upload3d::Nothing);
+        }
+        if (key.0 .1, key.3, key.4) != (live.key.0 .1, live.key.3, live.key.4) {
+            self.live3d = None;
+            return None;
+        }
+        let back = model.revision() == confirmed.revision();
+        if live.broken {
+            if back {
+                self.live3d = None;
+            }
+            return None;
+        }
+        let _perf = Perf::new("3d patch");
+        // the elements the change reaches, built again on a worker: the
+        // newest result shown when it comes, the window never waiting for
+        // it (as the whole scene, A6-1.2)
+        let composed = if back {
+            // what a worker still builds is for a preview given up
+            live.job = None;
+            live.done = None;
+            Ok(Default::default())
+        } else {
+            if let Some((r, rx)) = &live.job {
+                match rx.try_recv() {
+                    Ok(c) => {
+                        live.done = Some((*r, c));
+                        live.job = None;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => live.job = None,
+                }
+            }
+            let now = model.revision();
+            if live.job.is_none() && live.done.as_ref().is_none_or(|(r, _)| *r != now) {
+                let fondo = live.fondo.clone();
+                let before = live.before.clone();
+                let after = self.builds.snapshot(model);
+                let job = move || {
+                    let mut f = fondo.lock().unwrap_or_else(|e| e.into_inner());
+                    f.compose(&before, &after)
+                };
+                let live = self.live3d.as_mut().expect("checked above");
+                match self.builds.spawn(job.clone()) {
+                    Some(rx) => {
+                        crate::diag::count("worker: 3d compose started");
+                        live.job = Some((now, rx));
+                    }
+                    None => {
+                        let _p = Perf::new("3d patch: compose");
+                        live.done = Some((now, job()));
+                    }
+                }
+            }
+            let live = self.live3d.as_mut().expect("checked above");
+            let shown = self.geometry_key.as_ref().map(|k| k.0 .0);
+            match live.done.take() {
+                Some((r, c)) if shown.is_none_or(|s| r > s) => {
+                    key.0 .0 = r;
+                    c
+                }
+                _ => return Some(Upload3d::Nothing),
+            }
+        };
+        let live = self.live3d.as_mut().expect("checked above");
+        let composed = match composed {
+            Ok(c) => c,
+            Err(why) => {
+                whole_3d(why.section());
+                live.broken = true;
+                return None;
+            }
+        };
+        let mut again: Vec<(usize, ElementId, Vec<SceneItem>)> = vec![];
+        for (id, items) in composed.runs {
+            if hidden.contains(&id) != live.hidden.contains(&id) {
+                whole_3d("3d whole: hidden");
+                live.broken = true;
+                return None;
+            }
+            if hidden.contains(&id) {
+                continue;
+            }
+            let Some(k) = live.run_of.get(&id) else {
+                whole_3d("3d whole: shape");
+                live.broken = true;
+                return None;
+            };
+            again.push((*k, id, items));
+        }
+        again.sort_by_key(|(k, _, _)| *k);
+        let extra = self.extra_lines_3d();
+        let live = self.live3d.as_mut().expect("checked above");
+        if bytemuck::cast_slice::<Vertex, u8>(&extra)
+            != bytemuck::cast_slice::<Vertex, u8>(&live.extra)
+        {
+            whole_3d("3d whole: grid");
+            live.broken = true;
+            return None;
+        }
+        self.geometry_key = Some(key);
+        self.geometry_gen += 1;
+        let scene = std::mem::take(&mut self.scene);
+        self.scene = live.splice(scene, &again);
+        let mut overlay = self.plan_overlay_3d(&hidden);
+        if back || again.is_empty() {
+            let live = self.live3d.as_ref().expect("checked above");
+            overlay.extend_from_slice(&live.top);
+            crate::diag::count("3d patch: the fondo");
+            return Some(Upload3d::Fondo { overlay });
+        }
+        let patch = {
+            let look = self.look_3d();
+            let joints = look.mode.is_model() && !self.shell.settings.joints_3d;
+            let _p = Perf::new("3d patch: pieces");
+            crate::geom3d::patch(&look, &self.scene, &again, joints)
+        };
+        let live = self.live3d.as_ref().expect("checked above");
+        let (opaque, glass, lines, top) = live.lens;
+        use crate::geom3d::{segments, Seg};
+        let shift = |segs: Vec<Seg>, by: u32| -> Vec<Seg> {
+            segs.into_iter()
+                .map(|s| match s {
+                    Seg::Whole(r) => Seg::Whole(r.start + by..r.end + by),
+                    p => p,
+                })
+                .collect()
+        };
+        let mut line_segs = vec![];
+        if live.prefix > 0 {
+            line_segs.push(Seg::Whole(0..live.prefix));
+        }
+        line_segs.extend(shift(
+            segments(&live.runs, &patch, lines, |r| r.lines.clone()),
+            live.prefix,
+        ));
+        let after = live.prefix + lines;
+        let extra_len = live.extra.len() as u32;
+        if extra_len > 0 {
+            line_segs.push(Seg::Whole(after..after + extra_len));
+        }
+        for s in segments(&live.runs, &patch, top, |r| r.top.clone()) {
+            match s {
+                Seg::Whole(r) => {
+                    overlay.extend_from_slice(&live.top[r.start as usize..r.end as usize])
+                }
+                Seg::Patch(r) => {
+                    overlay.extend_from_slice(&patch.built.top[r.start as usize..r.end as usize])
+                }
+            }
+        }
+        crate::diag::count("3d patch: made");
+        Some(Upload3d::Patch(crate::render3d::PatchUpload {
+            opaque: segments(&live.runs, &patch, opaque, |r| r.opaque.clone()),
+            glass: segments(&live.runs, &patch, glass, |r| r.glass.clone()),
+            lines: line_segs,
+            bounds: crate::geom3d::patched_bounds(&live.runs, &patch),
+            overlay,
+            built: patch.built,
+        }))
+    }
+
+    /// The lines the 3D view draws after the model's edges: the working
+    /// grid, the axes, the workplane, the grids of the model.
+    fn extra_lines_3d(&self) -> Vec<Vertex> {
+        let mode = self.shell.settings.render_3d;
         // the working grid, 1 m spacing, just under the workplane or the level
         // the 3D tools draw on, so it stays put whatever the model's lowest
         // point is
@@ -3388,15 +3727,6 @@ impl CreaBimApp {
             out
         };
         let mut lines = Vec::new();
-        // where crop boxes cut, the outlines of the cuts
-        for (a, b) in &cut_edges {
-            lines.push(line_vertex(a.as_vec3().to_array(), [0.18, 0.16, 0.15]));
-            lines.push(line_vertex(b.as_vec3().to_array(), [0.18, 0.16, 0.15]));
-        }
-        for (a, b, c) in &ghost_lines {
-            lines.push(line_vertex(a.as_vec3().to_array(), *c));
-            lines.push(line_vertex(b.as_vec3().to_array(), *c));
-        }
         // one plane at a time (MU18): while a face is the workplane, the
         // ground grid dims to a hint
         let face_plane = self.workplane.is_some();
@@ -3444,7 +3774,12 @@ impl CreaBimApp {
         }
         lines.extend(self.grid_lines_3d());
 
-        // 2D drawing shown in 3D space, on its level
+        lines
+    }
+
+    /// The 2D drawing of the view in front shown in 3D space (lines drawn
+    /// over everything), when it is.
+    fn plan_overlay_3d(&mut self, left_out: &std::collections::HashSet<ElementId>) -> Vec<Vertex> {
         let mut overlay = Vec::new();
         if self.plan_in_3d {
             let placed = self.active_view.and_then(|id| {
@@ -3546,27 +3881,7 @@ impl CreaBimApp {
             }
         }
 
-        // what is inside walls, slabs and roofs, in its colours where they hide it
-        let behind = if self.shell.settings.hidden_colour_3d {
-            self.buried_vertices()
-        } else {
-            vec![]
-        };
-        for (a, b, c) in &on_top {
-            overlay.push(line_vertex(a.as_vec3().to_array(), *c));
-            overlay.push(line_vertex(b.as_vec3().to_array(), *c));
-        }
-        if let Some(vp) = &mut self.viewport {
-            vp.set_geometry(
-                &rs.device,
-                &vertices,
-                &indices,
-                &see_through,
-                &lines,
-                &overlay,
-            );
-            vp.set_behind(&rs.device, &behind);
-        }
+        overlay
     }
 
     /// The selection's highlight over the model's buffers: its triangles
@@ -12571,7 +12886,7 @@ fn ground_spacing(s: f64) -> f64 {
 
 /// Framing that stays solid in X-ray: columns, beams, stairs and railings,
 /// and masses that stand for them (a pergola's rafters as IfcBeam).
-fn is_framing(k: &ElementKind) -> bool {
+pub(crate) fn is_framing(k: &ElementKind) -> bool {
     match k {
         ElementKind::Column(_)
         | ElementKind::Beam(_)
@@ -12586,26 +12901,19 @@ fn is_framing(k: &ElementKind) -> bool {
 }
 
 /// How opaque walls, slabs, roofs and masses are in X-ray.
-const XRAY_OPACITY: f32 = 0.18;
+pub(crate) const XRAY_OPACITY: f32 = 0.18;
 
 /// How strongly what is inside walls and slabs shows through them, in its
 /// colours.
 const BURIED_OPACITY: f32 = 0.5;
 /// The colour of their edges then.
-const XRAY_EDGE: [f32; 3] = [0.30, 0.34, 0.42];
+pub(crate) const XRAY_EDGE: [f32; 3] = [0.30, 0.34, 0.42];
 
 fn plan_bg_color() -> Color32 {
     Color32::from_rgb(252, 252, 250)
 }
 
-fn line_vertex(pos: [f32; 3], color: [f32; 3]) -> Vertex {
-    Vertex {
-        pos,
-        normal: [0.0, 0.0, 1.0],
-        color,
-        surface: crate::render3d::PLAIN,
-    }
-}
+use crate::geom3d::line_vertex;
 
 /// Triangle indices (into the flattened mesh) that make up polygon face `face`.
 fn face_triangles(mesh: &creabim_core::EditMesh, face: usize) -> std::ops::Range<usize> {

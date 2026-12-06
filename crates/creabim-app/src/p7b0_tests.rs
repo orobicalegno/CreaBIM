@@ -1809,3 +1809,7 @@ mod b2;
 /// P-7 fase B-3: the BIM elements drawn again with what is near them.
 #[path = "p7b3_tests.rs"]
 mod b3;
+
+/// P-7 fase B-4: the 3D view drawn again only where the change reaches.
+#[path = "p7b4_tests.rs"]
+mod b4;

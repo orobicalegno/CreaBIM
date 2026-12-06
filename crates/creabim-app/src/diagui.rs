@@ -354,6 +354,10 @@ impl CreaBimApp {
                     "Ricostruzione locale BIM (B-3)".into(),
                     creabim_geom::recompose::local().to_string(),
                 ),
+                (
+                    "Trasformazione 3D locale (B-4)".into(),
+                    creabim_geom::scene_compose::local().to_string(),
+                ),
                 ("Tema".into(), s.theme.clone()),
             ],
             elements: crate::diag::kinds(self.doc.model()),
@@ -506,6 +510,21 @@ impl CreaBimApp {
                     .changed()
                 {
                     creabim_geom::recompose::set_local(local);
+                }
+                // P-7 B-4: the 3D view sends only the pieces of what changes
+                let mut local3 = creabim_geom::scene_compose::local();
+                if ui
+                    .checkbox(&mut local3, "Trasformazione 3D locale (B-4)")
+                    .on_hover_text(
+                        "Durante Sposta e gli altri comandi, la vista 3D rifà e invia alla \
+                         scheda grafica solo gli elementi toccati dalla modifica e quelli \
+                         vicini, tenendo il resto com'era. Spento: com'era prima di B-4, la \
+                         scena intera a ogni movimento. Per confronto; vale fino alla chiusura \
+                         del programma.",
+                    )
+                    .changed()
+                {
+                    creabim_geom::scene_compose::set_local(local3);
                 }
                 ui.label("Test project (opens as a new project):");
                 ui.horizontal_wrapped(|ui| {

@@ -24,6 +24,7 @@ mod diag;
 mod editmode;
 mod files;
 mod fillpreview;
+mod geom3d;
 #[cfg(test)]
 mod gesture_tests;
 mod ghost;

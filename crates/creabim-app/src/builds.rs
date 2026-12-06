@@ -84,7 +84,24 @@ impl Builds {
         self.ctx = Some(ctx);
     }
 
-    fn snapshot(&mut self, model: &Model) -> Arc<Model> {
+    /// P-7 B-4: `job` on a worker, the app woken when it is done; `None`
+    /// without a context (tests): the caller does it on the spot.
+    pub fn spawn<T: Send + 'static>(
+        &self,
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<mpsc::Receiver<T>> {
+        let ctx = self.ctx.clone()?;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            creabim_geom::prio::background();
+            let _ = tx.send(job());
+            ctx.request_repaint();
+        });
+        Some(rx)
+    }
+
+    /// The model as of its revision, shared with the workers.
+    pub fn snapshot(&mut self, model: &Model) -> Arc<Model> {
         let rev = model.revision();
         match &self.snapshot {
             Some((r, m)) if *r == rev => m.clone(),

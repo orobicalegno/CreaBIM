@@ -7,6 +7,8 @@ use eframe::egui_wgpu::{self, wgpu};
 use glam::Mat4;
 use wgpu::util::DeviceExt;
 
+use crate::geom3d::Seg;
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
@@ -436,8 +438,72 @@ pub struct Viewport3d {
     sel_mesh: Option<Mesh>,
     sel_lines: Option<Mesh>,
     sel_top: Option<Mesh>,
+    /// P-7 B-4: the pieces of the elements a command changes, drawn in
+    /// place of theirs in the buffers above (see `crate::geom3d`).
+    patch: Option<GpuPatch>,
+    /// The corners of the model's box as the buffers made whole give it.
+    whole_corners: Option<(glam::Vec3, glam::Vec3)>,
     targets: Option<Targets>,
     texture_id: Option<egui::TextureId>,
+}
+
+/// The pieces of the elements a command changes on the card, and the
+/// stretches of each buffer to draw: of the buffers made whole, or of
+/// these (see `crate::geom3d::segments`).
+struct GpuPatch {
+    triangles: Option<Mesh>,
+    glass: Option<Mesh>,
+    lines: Option<Mesh>,
+    opaque_segs: Vec<Seg>,
+    glass_segs: Vec<Seg>,
+    line_segs: Vec<Seg>,
+}
+
+/// What the 3D view sends to the card while a command changes some
+/// elements (see `crate::geom3d`): their pieces, where they go, the
+/// lines drawn over everything, and the box of what is drawn.
+pub(crate) struct PatchUpload {
+    pub built: crate::geom3d::Built3d,
+    pub opaque: Vec<Seg>,
+    pub glass: Vec<Seg>,
+    pub lines: Vec<Seg>,
+    pub overlay: Vec<Vertex>,
+    pub bounds: Option<(glam::Vec3, glam::Vec3)>,
+}
+
+/// Draw `whole` (a buffer made whole), or, with `patch`, its stretches
+/// and the patch's in the order `segs` gives.
+fn draw_stream<'a>(
+    pass: &mut wgpu::RenderPass<'a>,
+    whole: &'a Option<Mesh>,
+    patch: Option<(&'a Option<Mesh>, &'a [Seg])>,
+) {
+    let one = |pass: &mut wgpu::RenderPass<'a>, m: &'a Mesh, r: std::ops::Range<u32>| {
+        pass.set_vertex_buffer(0, m.vertices.slice(..));
+        match &m.indices {
+            Some(ib) => {
+                pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(r, 0, 0..1);
+            }
+            None => pass.draw(r, 0..1),
+        }
+    };
+    match patch {
+        None => {
+            if let Some(m) = whole {
+                one(pass, m, 0..m.count);
+            }
+        }
+        Some((mesh, segs)) => {
+            for s in segs {
+                match (s, whole, mesh) {
+                    (Seg::Whole(r), Some(m), _) => one(pass, m, r.clone()),
+                    (Seg::Patch(r), _, Some(m)) => one(pass, m, r.clone()),
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 impl Viewport3d {
@@ -868,6 +934,8 @@ impl Viewport3d {
             sel_mesh: None,
             sel_lines: None,
             sel_top: None,
+            patch: None,
+            whole_corners: None,
             targets: None,
             texture_id: None,
         }
@@ -907,14 +975,40 @@ impl Viewport3d {
         self.triangles = tri_mesh(indices);
         self.glass_mesh = tri_mesh(see_through);
         // the model's box, for the light maps and the ground
-        self.bounds = None;
-        if !indices.is_empty() {
+        let bounds = if indices.is_empty() {
+            None
+        } else {
             let (mut lo, mut hi) = (glam::Vec3::splat(f32::MAX), glam::Vec3::splat(f32::MIN));
             for &i in indices {
                 let p = glam::Vec3::from(vertices[i as usize].pos);
                 lo = lo.min(p);
                 hi = hi.max(p);
             }
+            Some((lo, hi))
+        };
+        self.patch = None;
+        self.whole_corners = bounds;
+        self.set_bounds(device, bounds);
+        self.sun_made = None;
+        self.sky_made = false;
+        let line_mesh = |v: &[Vertex]| {
+            (!v.is_empty()).then(|| Mesh {
+                vertices: buffer(bytemuck::cast_slice(v), wgpu::BufferUsages::VERTEX),
+                indices: None,
+                count: v.len() as u32,
+            })
+        };
+        self.line_mesh = line_mesh(lines);
+        self.overlay_mesh = line_mesh(overlay);
+    }
+
+    /// The model's box (from the lowest to the highest corner of what its
+    /// opaque triangles reach), for the light maps and the ground; they
+    /// are made again.
+    fn set_bounds(&mut self, device: &wgpu::Device, bounds: Option<(glam::Vec3, glam::Vec3)>) {
+        self.bounds = None;
+        self.ground_mesh = None;
+        if let Some((lo, hi)) = bounds {
             let centre = (lo + hi) / 2.0;
             let radius = ((hi - lo).length() / 2.0).max(1.0);
             self.bounds = Some((centre, radius));
@@ -937,24 +1031,79 @@ impl Viewport3d {
                 v(-1.0, 1.0),
             ];
             self.ground_mesh = Some(Mesh {
-                vertices: buffer(bytemuck::cast_slice(&quad), wgpu::BufferUsages::VERTEX),
+                vertices: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: None,
+                    contents: bytemuck::cast_slice(&quad),
+                    usage: wgpu::BufferUsages::VERTEX,
+                }),
                 indices: None,
                 count: 6,
             });
-        } else {
-            self.ground_mesh = None;
         }
         self.sun_made = None;
         self.sky_made = false;
-        let line_mesh = |v: &[Vertex]| {
-            (!v.is_empty()).then(|| Mesh {
-                vertices: buffer(bytemuck::cast_slice(v), wgpu::BufferUsages::VERTEX),
-                indices: None,
-                count: v.len() as u32,
+    }
+
+    /// P-7 B-4: draw `patch`'s pieces in place of those of the elements a
+    /// command changes, in the buffers made whole (left as they are on
+    /// the card); `None` draws those buffers alone again. The lines drawn
+    /// over everything are `overlay`. The light maps are made again: the
+    /// shadows follow.
+    pub(crate) fn set_patch(
+        &mut self,
+        device: &wgpu::Device,
+        patch: Option<&PatchUpload>,
+        overlay: &[Vertex],
+    ) {
+        let buffer = |data: &[u8], usage| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: data,
+                usage,
             })
         };
-        self.line_mesh = line_mesh(lines);
-        self.overlay_mesh = line_mesh(overlay);
+        self.overlay_mesh = (!overlay.is_empty()).then(|| Mesh {
+            vertices: buffer(bytemuck::cast_slice(overlay), wgpu::BufferUsages::VERTEX),
+            indices: None,
+            count: overlay.len() as u32,
+        });
+        let Some(p) = patch else {
+            if self.patch.take().is_some() {
+                self.set_bounds(device, self.whole_corners);
+            }
+            return;
+        };
+        let b = &p.built;
+        let shared = (!b.vertices.is_empty()).then(|| {
+            buffer(
+                bytemuck::cast_slice(&b.vertices),
+                wgpu::BufferUsages::VERTEX,
+            )
+        });
+        let tri = |indices: &[u32]| {
+            let v = shared.as_ref()?;
+            (!indices.is_empty()).then(|| Mesh {
+                vertices: v.clone(),
+                indices: Some(buffer(
+                    bytemuck::cast_slice(indices),
+                    wgpu::BufferUsages::INDEX,
+                )),
+                count: indices.len() as u32,
+            })
+        };
+        self.patch = Some(GpuPatch {
+            triangles: tri(&b.opaque),
+            glass: tri(&b.glass),
+            lines: (!b.lines.is_empty()).then(|| Mesh {
+                vertices: buffer(bytemuck::cast_slice(&b.lines), wgpu::BufferUsages::VERTEX),
+                indices: None,
+                count: b.lines.len() as u32,
+            }),
+            opaque_segs: p.opaque.clone(),
+            glass_segs: p.glass.clone(),
+            line_segs: p.lines.clone(),
+        });
+        self.set_bounds(device, p.bounds);
     }
 
     /// Replace the selection's highlight: its triangles (three vertices
@@ -1193,7 +1342,13 @@ impl Viewport3d {
         };
         rs.queue
             .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&u));
-        let Some(tris) = &self.triangles else { return };
+        let patch_tris = self
+            .patch
+            .as_ref()
+            .map(|p| (&p.triangles, &p.opaque_segs[..]));
+        if self.triangles.is_none() && patch_tris.is_none_or(|(t, _)| t.is_none()) {
+            return;
+        }
         if !self.lit {
             return;
         }
@@ -1257,11 +1412,7 @@ impl Viewport3d {
             };
             pass.set_pipeline(if k == 0 { &self.shadow } else { &self.sky });
             pass.set_bind_group(0, &self.light_bgs[k].1, &[]);
-            pass.set_vertex_buffer(0, tris.vertices.slice(..));
-            if let Some(ib) = &tris.indices {
-                pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..tris.count, 0, 0..1);
-            }
+            draw_stream(&mut pass, &self.triangles, patch_tris);
         }
     }
 
@@ -1307,27 +1458,37 @@ impl Viewport3d {
         } else {
             &None
         };
-        for (pipeline, mesh) in [
-            (&self.ground, ground),
-            (&self.shaded, &self.triangles),
-            (&self.highlight, &self.sel_mesh),
-            (&self.glass, &self.glass_mesh),
-            (&self.behind, &self.behind_mesh),
-            (&self.lines, &self.line_mesh),
-            (&self.lines, &self.sel_lines),
-            (&self.overlay_lines, &self.overlay_mesh),
-            (&self.overlay_lines, &self.sel_top),
+        // P-7 B-4: the buffers made whole, or their stretches and the
+        // patch's, in the same order
+        let p = self.patch.as_ref();
+        for (pipeline, mesh, patch) in [
+            (&self.ground, ground, None),
+            (
+                &self.shaded,
+                &self.triangles,
+                p.map(|p| (&p.triangles, &p.opaque_segs[..])),
+            ),
+            (&self.highlight, &self.sel_mesh, None),
+            (
+                &self.glass,
+                &self.glass_mesh,
+                p.map(|p| (&p.glass, &p.glass_segs[..])),
+            ),
+            (&self.behind, &self.behind_mesh, None),
+            (
+                &self.lines,
+                &self.line_mesh,
+                p.map(|p| (&p.lines, &p.line_segs[..])),
+            ),
+            (&self.lines, &self.sel_lines, None),
+            (&self.overlay_lines, &self.overlay_mesh, None),
+            (&self.overlay_lines, &self.sel_top, None),
         ] {
-            let Some(m) = mesh else { continue };
-            pass.set_pipeline(pipeline);
-            pass.set_vertex_buffer(0, m.vertices.slice(..));
-            match &m.indices {
-                Some(ib) => {
-                    pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..m.count, 0, 0..1);
-                }
-                None => pass.draw(0..m.count, 0..1),
+            if mesh.is_none() && patch.is_none_or(|(m, _)| m.is_none()) {
+                continue;
             }
+            pass.set_pipeline(pipeline);
+            draw_stream(&mut pass, mesh, patch);
         }
     }
 }
