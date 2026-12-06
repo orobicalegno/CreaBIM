@@ -899,7 +899,12 @@ fn on_a_worker_each_frame_draws_a_model_shown() {
                     settle: bool| {
             let m = b.app.doc.model().clone();
             models.insert(m.revision(), m);
-            for _ in 0..2000 {
+            // waiting by the clock, not by turns: on a slow machine (the
+            // Windows runner, a debug build, sleeps of 15 ms) 2000 turns
+            // were too few for the BIM model; a worker that never catches
+            // up still fails, after ten minutes
+            let start = std::time::Instant::now();
+            loop {
                 let w = gpu.take(b.app.geometry_3d());
                 if w != Way::Nothing {
                     ways.borrow_mut().push(w);
@@ -907,7 +912,10 @@ fn on_a_worker_each_frame_draws_a_model_shown() {
                     let model = models.get(&r).expect("a model the command showed").clone();
                     verify(b, gpu, &model, w, &format!("{what}, {label}, revision {r}"));
                 }
-                if !settle || shown_rev(b) == Some(b.app.doc.model().revision()) {
+                if !settle
+                    || shown_rev(b) == Some(b.app.doc.model().revision())
+                    || start.elapsed() > std::time::Duration::from_secs(600)
+                {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(2));
