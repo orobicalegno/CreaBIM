@@ -20,7 +20,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | **corretto** il 5/12 (autorizzato dall'utente il 5/12), da collaudare |
 | DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | **corretto** il 5/12 nella fase B-S di P-7 (D6, autorizzata dall'utente il 5/12), **collaudato** con esito positivo sul PC dell'utente il 5/12 |
 | OS-1 | Specchia rifiuta il gruppo misto del piano terra della casa d'esempio ("references missing element"), che Sposta, Ruota e Scala accettano | osservazione registrata il 5/12 (B-0), nessun danno al progetto; non analizzata né corretta |
-| DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione; le campiture scompaiono e ricompaiono | segnalato dall'utente il 6/12 (collaudo B-2), confermato con un secondo video nel collaudo B-3; causa individuata (analisi del codice in sola lettura); **non corretto** per decisione dell'utente; correzione assegnata alla fase B-5, con requisiti vincolanti (p7-piano.md, B-5) |
+| DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione; le campiture scompaiono e ricompaiono | segnalato dall'utente il 6/12 (collaudo B-2), confermato con un secondo video nel collaudo B-3; causa individuata (quattro meccanismi di navigazione); **corretto in B-5** (6/12): pianta disegnata dalla scheda grafica, scorciatoie tolte, ogni fotogramma in movimento identico a quello a vista ferma (test e prova inversa); **da collaudare** sul PC dell'utente ([prestazioni/p7-b5-risultati.md](prestazioni/p7-b5-risultati.md)) |
 | OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta; il 6/12 l'utente l'ha assegnata a **P-6** |
 | OS-3 | Il comando Offset (barra dei comandi di modifica) non accetta le linee di disegno (linee, polilinee, DXF) | registrato il 6/12 tra i comandi CAD da perfezionare in seguito; nessun danno al progetto; non corretto |
 | CG-1 | In White Model restano segmenti delle linee di giunzione tra superfici apparentemente complanari e dello stesso materiale | criticità grafica segnalata dall'utente il 6/12 (collaudo B-4); presente anche con B-4 spento, quindi non dovuta a B-4; da verificare anche in Maquette; **non analizzata né corretta** per decisione dell'utente |
@@ -648,8 +648,20 @@ dettagli, e prestazioni ottenute dall'efficienza del motore grafico, non
 peggiorando temporaneamente il disegno: i quattro meccanismi qui sopra
 vanno quindi tolti, non attenuati.
 
-**Correzione:** nessuna adesso, per decisione dell'utente (6 dicembre,
+**Correzione:** rinviata a B-5 per decisione dell'utente (6 dicembre,
 confermata dopo il collaudo di B-3).
+
+**Correzione (6 dicembre, fase B-5).** Linee, campiture, retini e simboli
+della pianta sono tenuti sulla scheda grafica in coordinate del disegno;
+zoom e pan cambiano solo la vista. Le quattro scorciatoie qui sopra sono
+tolte quando il nuovo disegno è attivo (interruttore "Pianta su scheda
+grafica (B-5)", acceso per impostazione). Un test confronta, dopo zoom
+lenti e rapidi e pan lenti e rapidi su CAD e BIM, l'ultimo fotogramma in
+movimento con quello a vista ferma nella stessa posizione: identici
+(triangoli, testi, quote, simboli). Con il vecchio percorso lo stesso
+test fallisce (481 pezzi disegnati in movimento contro 5214). Non ancora
+provato su una scheda grafica vera: collaudo sul PC dell'utente, vedi
+[prestazioni/p7-b5-risultati.md](prestazioni/p7-b5-risultati.md).
 
 ## CG-1: residui delle linee di giunzione in White Model
 

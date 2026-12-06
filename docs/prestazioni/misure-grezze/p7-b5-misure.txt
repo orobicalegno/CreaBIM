@@ -1,0 +1,634 @@
+# P-7 B-5: misure grezze (6/12/2026, Linux, solo CPU, profilo fast)
+
+## Banco completo, un giro per versione (b5-prima: 79362dd; spento/acceso: B-5)
+### prima
+BENCH CAD 1000 linee: zoom lento                   elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.71 p95     3.42 p99     5.75 max     6.87 | ripetizioni 1.50/1.76/1.75 | tessellazione  0.69 | vertici 49995 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.30 · pannelli web 0.32
+BENCH CAD 1000 linee: zoom rapido                  elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.80 p95     4.59 p99     6.55 max    11.14 | ripetizioni 1.97/1.94/1.55 | tessellazione  0.48 | vertici 51067 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.29 · pannelli web 0.32
+BENCH CAD 1000 linee: pan lento                    elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.17 p95     1.65 p99     1.87 max     2.34 | ripetizioni 1.18/1.23/1.13 | tessellazione  0.33 | vertici 31480 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.23 · pannelli web 0.26
+BENCH CAD 1000 linee: pan rapido                   elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.15 p95     1.49 p99     1.67 max     1.88 | ripetizioni 1.17/1.14/1.15 | tessellazione  0.32 | vertici 31480 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.22 · pannelli web 0.25
+BENCH CAD 1000 linee: fine del movimento           elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.44 p95     3.33 p99     3.38 max     4.52 | ripetizioni 2.45/2.39/2.74 | tessellazione  0.30 | vertici 24268 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.22 · pannelli web 0.24
+BENCH CAD 1000 linee: mouse che si muove, vista ferma elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.96 p95     2.28 p99     2.67 max     2.99 | ripetizioni 2.01/1.93/1.97 | tessellazione  0.26 | vertici 24196 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.22 · pannelli web 0.24
+BENCH CAD 10000 linee: zoom lento                  elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.82 p95     4.02 p99     8.36 max     8.73 | ripetizioni 2.78/2.87/2.82 | tessellazione  0.92 | vertici 121545 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.27 · pannelli web 0.33
+BENCH CAD 10000 linee: zoom rapido                 elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     3.42 p95     7.68 p99     8.44 max     9.80 | ripetizioni 3.43/3.42/3.42 | tessellazione  0.99 | vertici 122617 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.27 · pannelli web 0.33
+BENCH CAD 10000 linee: pan lento                   elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.43 p95     2.57 p99     2.68 max     3.27 | ripetizioni 2.39/2.43/2.48 | tessellazione  0.73 | vertici 67358 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.26 · pannelli web 0.32
+BENCH CAD 10000 linee: pan rapido                  elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.45 p95     2.68 p99     2.81 max     3.08 | ripetizioni 2.52/2.44/2.42 | tessellazione  0.73 | vertici 67358 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.26 · pannelli web 0.32
+BENCH CAD 10000 linee: fine del movimento          elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     4.43 p95     5.09 p99     5.35 max     7.20 | ripetizioni 4.83/4.41/4.27 | tessellazione  0.44 | vertici 36396 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.26 · pannelli web 0.31
+BENCH CAD 10000 linee: mouse che si muove, vista ferma elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     4.12 p95     4.81 p99     5.32 max     7.12 | ripetizioni 4.15/4.22/4.02 | tessellazione  0.40 | vertici 36656 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.27 · pannelli web 0.33
+BENCH BIM casa: zoom lento                         elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.41 p95     2.42 p99     4.97 max     5.57 | ripetizioni 1.17/1.41/1.61 | tessellazione  0.40 | vertici 41995 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.29 · pannelli web 0.32
+BENCH BIM casa: zoom rapido                        elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.38 p95     2.96 p99     5.09 max     6.98 | ripetizioni 1.41/1.36/1.35 | tessellazione  0.35 | vertici 43067 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.22 · pannelli web 0.26
+BENCH BIM casa: pan lento                          elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.09 p95     1.45 p99     1.50 max     1.68 | ripetizioni 1.07/1.08/1.39 | tessellazione  0.31 | vertici 31480 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.21 · pannelli web 0.28
+BENCH BIM casa: pan rapido                         elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.20 p95     1.44 p99     1.47 max     1.83 | ripetizioni 1.39/1.19/1.09 | tessellazione  0.33 | vertici 31480 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.26 · pannelli web 0.31
+BENCH BIM casa: fine del movimento                 elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.51 p95     3.24 p99     4.32 max     4.91 | ripetizioni 2.43/2.63/2.51 | tessellazione  0.34 | vertici 24268 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.23 · pannelli web 0.26
+BENCH BIM casa: mouse che si muove, vista ferma    elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.62 p95     2.20 p99     2.88 max     5.49 | ripetizioni 2.02/1.58/1.60 | tessellazione  0.24 | vertici 24196 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.22 · pannelli web 0.23
+BENCH BIM multistrato: zoom lento                  elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.66 p95     0.86 p99     1.60 max     2.25 | ripetizioni 0.66/0.67/0.65 | tessellazione  0.16 | vertici 19128 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.17 · pannelli web 0.19
+BENCH BIM multistrato: zoom rapido                 elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.73 p95     1.19 p99     1.55 max     1.60 | ripetizioni 0.77/0.72/0.73 | tessellazione  0.17 | vertici 16104 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.18 · pannelli web 0.20
+BENCH BIM multistrato: pan lento                   elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.65 p95     0.90 p99     0.97 max     1.02 | ripetizioni 0.70/0.62/0.66 | tessellazione  0.16 | vertici 14289 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.18 · pannelli web 0.20
+BENCH BIM multistrato: pan rapido                  elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.61 p95     0.87 p99     1.01 max     1.11 | ripetizioni 0.58/0.61/0.69 | tessellazione  0.16 | vertici 14289 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.17 · pannelli web 0.18
+BENCH BIM multistrato: fine del movimento          elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.96 p95     1.46 p99     1.62 max     1.89 | ripetizioni 0.94/0.96/0.98 | tessellazione  0.17 | vertici 10410 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.20 · pannelli web 0.20
+BENCH BIM multistrato: mouse che si muove, vista ferma elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.83 p95     0.99 p99     1.32 max     1.40 | ripetizioni 0.85/0.83/0.82 | tessellazione  0.16 | vertici 10410 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.20 · pannelli web 0.20
+BENCH BIM 8 copie: zoom lento                      elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     2.40 p95     4.71 p99    10.17 max    10.89 | ripetizioni 2.49/2.38/2.39 | tessellazione  0.84 | vertici 171598 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.20 · pannelli web 0.26
+BENCH BIM 8 copie: zoom rapido                     elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     3.76 p95    11.36 p99    13.52 max    15.39 | ripetizioni 4.34/3.81/3.39 | tessellazione  1.04 | vertici 177422 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.23 · pannelli web 0.28
+BENCH BIM 8 copie: pan lento                       elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     2.74 p95     3.49 p99     3.72 max     5.47 | ripetizioni 2.55/3.02/2.72 | tessellazione  0.90 | vertici 85940 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.24 · pannelli web 0.37
+BENCH BIM 8 copie: pan rapido                      elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     2.74 p95     3.38 p99     3.43 max     3.54 | ripetizioni 2.71/3.22/2.68 | tessellazione  0.92 | vertici 85940 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.26 · pannelli web 0.38
+BENCH BIM 8 copie: fine del movimento              elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana    12.27 p95    14.28 p99    16.12 max    19.75 | ripetizioni 12.67/11.87/11.75 | tessellazione  0.33 | vertici 14377 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.24 · pannelli web 0.27
+BENCH BIM 8 copie: mouse che si muove, vista ferma elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     9.84 p95    11.06 p99    12.66 max    13.18 | ripetizioni 9.96/9.68/9.84 | tessellazione  0.27 | vertici 14377 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.31 · pannelli web 0.33
+BENCH BIM 16 copie: zoom lento                     elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     3.53 p95     9.92 p99    24.40 max    35.23 | ripetizioni 3.48/4.61/3.29 | tessellazione  1.39 | vertici 306715 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.26 · pannelli web 0.33
+BENCH BIM 16 copie: zoom rapido                    elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     6.16 p95    25.77 p99    30.59 max    32.64 | ripetizioni 6.85/6.87/5.28 | tessellazione  1.66 | vertici 311679 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.33 · pannelli web 0.36
+BENCH BIM 16 copie: pan lento                      elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     2.28 p95     2.35 p99     2.79 max     3.23 | ripetizioni 2.28/2.28/2.28 | tessellazione  0.69 | vertici 102442 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.16 · pannelli web 0.22
+BENCH BIM 16 copie: pan rapido                     elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     2.28 p95     2.40 p99     2.54 max     2.64 | ripetizioni 2.27/2.28/2.30 | tessellazione  0.69 | vertici 102458 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.16 · pannelli web 0.22
+BENCH BIM 16 copie: fine del movimento             elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana    24.83 p95    31.83 p99    33.17 max    33.67 | ripetizioni 25.23/22.08/30.45 | tessellazione  0.53 | vertici 25660 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.30 · pannelli web 0.37
+BENCH BIM 16 copie: mouse che si muove, vista ferma elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana    16.58 p95    23.24 p99    25.22 max    27.37 | ripetizioni 15.07/16.87/19.50 | tessellazione  0.51 | vertici 25660 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.37 · pannelli web 0.43
+BENCH BIM 24 copie: zoom lento                     elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     4.26 p95    15.94 p99    31.07 max    32.44 | ripetizioni 4.29/4.22/4.34 | tessellazione  2.79 | vertici 435565 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.22 · pannelli web 0.29
+BENCH BIM 24 copie: zoom rapido                    elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    11.88 p95    29.54 p99    31.67 max    32.17 | ripetizioni 12.05/11.47/11.88 | tessellazione  3.39 | vertici 437725 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.29 · pannelli web 0.33
+BENCH BIM 24 copie: pan lento                      elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     3.28 p95     3.48 p99     3.58 max     3.63 | ripetizioni 3.31/3.27/3.25 | tessellazione  0.99 | vertici 144174 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.18 · pannelli web 0.24
+BENCH BIM 24 copie: pan rapido                     elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     3.41 p95     4.01 p99     4.21 max     4.29 | ripetizioni 3.39/3.48/3.37 | tessellazione  1.02 | vertici 144202 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.19 · pannelli web 0.25
+BENCH BIM 24 copie: fine del movimento             elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    34.17 p95    40.75 p99    41.63 max    43.09 | ripetizioni 35.58/36.50/30.26 | tessellazione  0.90 | vertici 46466 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.30 · pannelli web 0.35
+BENCH BIM 24 copie: mouse che si muove, vista ferma elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    30.53 p95    39.08 p99    42.35 max    43.18 | ripetizioni 30.83/27.05/32.74 | tessellazione  1.06 | vertici 46686 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.00 · colonna destra 0.46 · pannelli web 0.71
+### spento
+BENCH CAD 1000 linee: zoom lento                   elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.38 p95     3.01 p99     5.31 max     6.16 | ripetizioni 1.47/1.36/1.25 | tessellazione  0.60 | vertici 49995 | esclusione snap 0.02 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.31 · colonna destra 0.24 · pannelli web 0.28
+      sezioni (mediana ms): show_plan 0.32 · planview::show 0.31 · properties 0.21 · top_state 0.19 · web: covered 0.05 · web: serialize 0.05
+BENCH CAD 1000 linee: zoom rapido                  elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.75 p95     4.58 p99     6.21 max    10.43 | ripetizioni 1.81/1.74/1.70 | tessellazione  0.48 | vertici 51067 | esclusione snap 0.02 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.38 · colonna destra 0.27 · pannelli web 0.30
+      sezioni (mediana ms): show_plan 0.39 · planview::show 0.38 · properties 0.24 · top_state 0.20 · web: covered 0.06 · web: serialize 0.06
+BENCH CAD 1000 linee: pan lento                    elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     0.97 p95     1.34 p99     1.39 max     1.41 | ripetizioni 1.27/0.95/0.94 | tessellazione  0.25 | vertici 31480 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.23 · colonna destra 0.19 · pannelli web 0.22
+      sezioni (mediana ms): show_plan 0.24 · planview::show 0.23 · properties 0.17 · top_state 0.14 · web: covered 0.04 · web: serialize 0.04
+BENCH CAD 1000 linee: pan rapido                   elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     0.93 p95     1.01 p99     1.04 max     1.06 | ripetizioni 0.95/0.92/0.92 | tessellazione  0.23 | vertici 31480 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.19 · colonna destra 0.19 · pannelli web 0.21
+      sezioni (mediana ms): show_plan 0.20 · planview::show 0.19 · properties 0.16 · top_state 0.14 · web: covered 0.04 · web: serialize 0.04
+BENCH CAD 1000 linee: fine del movimento           elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.47 p95     3.12 p99     3.27 max     4.60 | ripetizioni 2.57/2.40/3.05 | tessellazione  0.29 | vertici 24268 | esclusione snap 0.01 · ricerca snap 0.39 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.32 · colonna destra 0.21 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 1.34 · planview::show 1.32 · plan snaps: guided 0.39 · properties 0.19 · top_state 0.16 · web: covered 0.05
+BENCH CAD 1000 linee: mouse che si muove, vista ferma elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.03 p95     2.48 p99     2.93 max     3.12 | ripetizioni 2.27/1.97/1.92 | tessellazione  0.23 | vertici 24196 | esclusione snap 0.02 · ricerca snap 0.27 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.17 · colonna destra 0.23 · pannelli web 0.26
+      sezioni (mediana ms): show_plan 1.18 · planview::show 1.17 · plan snaps: guided 0.27 · properties 0.21 · top_state 0.16 · web: covered 0.05
+BENCH CAD 10000 linee: zoom lento                  elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.88 p95     2.93 p99     7.44 max     8.47 | ripetizioni 1.89/1.91/1.84 | tessellazione  0.59 | vertici 121545 | esclusione snap 0.06 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.74 · colonna destra 0.23 · pannelli web 0.25
+      sezioni (mediana ms): show_plan 0.75 · planview::show 0.74 · properties 0.21 · top_state 0.16 · snap exclusion 0.06 · web: covered 0.04
+BENCH CAD 10000 linee: zoom rapido                 elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.50 p95     7.20 p99     8.95 max    11.96 | ripetizioni 2.49/2.52/2.61 | tessellazione  0.82 | vertici 122617 | esclusione snap 0.07 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.85 · colonna destra 0.25 · pannelli web 0.27
+      sezioni (mediana ms): show_plan 0.86 · planview::show 0.85 · properties 0.23 · top_state 0.17 · snap exclusion 0.07 · web: covered 0.05
+BENCH CAD 10000 linee: pan lento                   elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.51 p95     1.89 p99     1.96 max     2.07 | ripetizioni 1.48/1.47/1.84 | tessellazione  0.47 | vertici 67358 | esclusione snap 0.06 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.57 · colonna destra 0.21 · pannelli web 0.24
+      sezioni (mediana ms): show_plan 0.58 · planview::show 0.57 · properties 0.18 · top_state 0.13 · snap exclusion 0.06 · web: covered 0.04
+BENCH CAD 10000 linee: pan rapido                  elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.59 p95     2.57 p99     2.62 max     2.67 | ripetizioni 2.43/1.63/1.47 | tessellazione  0.52 | vertici 67358 | esclusione snap 0.06 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.61 · colonna destra 0.22 · pannelli web 0.25
+      sezioni (mediana ms): show_plan 0.61 · planview::show 0.61 · properties 0.20 · top_state 0.17 · snap exclusion 0.06 · web: covered 0.04
+BENCH CAD 10000 linee: fine del movimento          elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     4.17 p95     4.74 p99     5.33 max     6.66 | ripetizioni 4.19/4.22/4.10 | tessellazione  0.34 | vertici 36396 | esclusione snap 0.06 · ricerca snap 1.63 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.98 · colonna destra 0.20 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 2.99 · planview::show 2.98 · plan snaps: guided 1.63 · properties 0.18 · top_state 0.14 · snap exclusion 0.06
+BENCH CAD 10000 linee: mouse che si muove, vista ferma elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     3.20 p95     7.52 p99     8.28 max     8.89 | ripetizioni 3.02/3.11/6.62 | tessellazione  0.36 | vertici 36656 | esclusione snap 0.06 · ricerca snap 0.90 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.37 · colonna destra 0.25 · pannelli web 0.27
+      sezioni (mediana ms): show_plan 2.38 · planview::show 2.37 · plan snaps: guided 0.90 · properties 0.23 · top_state 0.15 · snap exclusion 0.06
+BENCH BIM casa: zoom lento                         elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.18 p95     2.88 p99     4.49 max     5.54 | ripetizioni 1.19/1.17/1.15 | tessellazione  0.32 | vertici 41995 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.23 · colonna destra 0.24 · pannelli web 0.27
+      sezioni (mediana ms): show_plan 0.24 · planview::show 0.23 · properties 0.21 · top_state 0.18 · web: covered 0.06 · web: serialize 0.06
+BENCH BIM casa: zoom rapido                        elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.15 p95     2.63 p99     4.66 max     6.61 | ripetizioni 1.21/1.15/1.13 | tessellazione  0.30 | vertici 43067 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.21 · colonna destra 0.19 · pannelli web 0.22
+      sezioni (mediana ms): show_plan 0.21 · planview::show 0.21 · properties 0.17 · top_state 0.15 · web: covered 0.04 · web: serialize 0.04
+BENCH BIM casa: pan lento                          elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     0.90 p95     1.26 p99     1.34 max     2.71 | ripetizioni 0.89/0.89/0.93 | tessellazione  0.26 | vertici 31480 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.15 · colonna destra 0.18 · pannelli web 0.21
+      sezioni (mediana ms): properties 0.16 · show_plan 0.16 · planview::show 0.15 · top_state 0.14 · web: covered 0.04 · web: serialize 0.04
+BENCH BIM casa: pan rapido                         elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.23 p95     1.41 p99     1.49 max     4.89 | ripetizioni 1.23/0.97/1.33 | tessellazione  0.31 | vertici 31480 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.21 · colonna destra 0.25 · pannelli web 0.28
+      sezioni (mediana ms): properties 0.22 · show_plan 0.22 · planview::show 0.21 · top_state 0.19 · web: covered 0.06 · web: serialize 0.06
+BENCH BIM casa: fine del movimento                 elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     3.54 p95     3.92 p99     3.97 max     6.90 | ripetizioni 3.75/3.56/3.43 | tessellazione  0.39 | vertici 24268 | esclusione snap 0.01 · ricerca snap 0.48 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.98 · colonna destra 0.30 · pannelli web 0.31
+      sezioni (mediana ms): show_plan 2.00 · planview::show 1.98 · plan snaps: guided 0.48 · properties 0.25 · top_state 0.21 · web: covered 0.06
+BENCH BIM casa: mouse che si muove, vista ferma    elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.28 p95     2.52 p99     2.65 max     2.82 | ripetizioni 2.29/2.27/2.27 | tessellazione  0.26 | vertici 24196 | esclusione snap 0.01 · ricerca snap 0.25 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.23 · colonna destra 0.28 · pannelli web 0.31
+      sezioni (mediana ms): show_plan 1.25 · planview::show 1.23 · plan snaps: guided 0.25 · properties 0.24 · top_state 0.20 · web: covered 0.06
+BENCH BIM multistrato: zoom lento                  elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.71 p95     1.06 p99     1.80 max     2.51 | ripetizioni 0.74/0.71/0.67 | tessellazione  0.17 | vertici 19128 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.07 · colonna destra 0.19 · pannelli web 0.21
+      sezioni (mediana ms): properties 0.16 · top_state 0.13 · show_plan 0.07 · planview::show 0.07 · web: covered 0.04 · web: serialize 0.04
+BENCH BIM multistrato: zoom rapido                 elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.86 p95     1.42 p99     1.65 max     2.37 | ripetizioni 0.90/0.92/0.70 | tessellazione  0.18 | vertici 16104 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.08 · colonna destra 0.20 · pannelli web 0.22
+      sezioni (mediana ms): properties 0.17 · top_state 0.15 · show_plan 0.08 · planview::show 0.08 · web: covered 0.05 · web: serialize 0.05
+BENCH BIM multistrato: pan lento                   elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.61 p95     0.71 p99     0.84 max     2.54 | ripetizioni 0.62/0.62/0.57 | tessellazione  0.15 | vertici 14289 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.05 · colonna destra 0.17 · pannelli web 0.19
+      sezioni (mediana ms): properties 0.15 · top_state 0.11 · show_plan 0.06 · planview::show 0.05 · web: covered 0.04 · web: serialize 0.04
+BENCH BIM multistrato: pan rapido                  elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.49 p95     0.55 p99     0.56 max     0.58 | ripetizioni 0.49/0.49/0.49 | tessellazione  0.12 | vertici 14289 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.04 · colonna destra 0.14 · pannelli web 0.15
+      sezioni (mediana ms): properties 0.12 · top_state 0.09 · show_plan 0.04 · planview::show 0.04 · web: covered 0.04 · web: serialize 0.04
+BENCH BIM multistrato: fine del movimento          elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.73 p95     1.01 p99     1.11 max     1.44 | ripetizioni 0.71/0.82/0.73 | tessellazione  0.12 | vertici 10410 | esclusione snap 0.00 · ricerca snap 0.03 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.20 · colonna destra 0.15 · pannelli web 0.17
+      sezioni (mediana ms): show_plan 0.20 · planview::show 0.20 · properties 0.14 · top_state 0.10 · web: covered 0.04 · web: serialize 0.04
+BENCH BIM multistrato: mouse che si muove, vista ferma elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.63 p95     0.85 p99     0.91 max     1.00 | ripetizioni 0.58/0.68/0.65 | tessellazione  0.12 | vertici 10410 | esclusione snap 0.00 · ricerca snap 0.02 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.13 · colonna destra 0.15 · pannelli web 0.16
+      sezioni (mediana ms): show_plan 0.14 · properties 0.13 · planview::show 0.13 · top_state 0.10 · web: covered 0.04 · web: serialize 0.04
+BENCH BIM 8 copie: zoom lento                      elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     2.01 p95     4.43 p99    11.60 max    13.05 | ripetizioni 1.98/2.03/1.99 | tessellazione  0.74 | vertici 171598 | esclusione snap 0.07 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.74 · colonna destra 0.18 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 0.75 · planview::show 0.74 · properties 0.16 · top_state 0.16 · snap exclusion 0.07 · web: covered 0.04
+BENCH BIM 8 copie: zoom rapido                     elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     5.51 p95    16.91 p99    19.05 max    21.55 | ripetizioni 4.10/7.12/7.15 | tessellazione  1.58 | vertici 177422 | esclusione snap 0.14 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.84 · colonna destra 0.35 · pannelli web 0.39
+      sezioni (mediana ms): show_plan 1.85 · planview::show 1.84 · properties 0.31 · top_state 0.26 · snap exclusion 0.14 · web: covered 0.07
+BENCH BIM 8 copie: pan lento                       elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     2.86 p95     2.97 p99     3.09 max     3.14 | ripetizioni 2.86/2.85/2.89 | tessellazione  0.75 | vertici 85940 | esclusione snap 0.14 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.19 · colonna destra 0.30 · pannelli web 0.38
+      sezioni (mediana ms): show_plan 1.21 · planview::show 1.19 · properties 0.27 · top_state 0.26 · snap exclusion 0.14 · web: covered 0.07
+BENCH BIM 8 copie: pan rapido                      elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     2.93 p95     3.14 p99     3.26 max     3.56 | ripetizioni 2.90/3.00/2.89 | tessellazione  0.77 | vertici 85940 | esclusione snap 0.14 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.23 · colonna destra 0.30 · pannelli web 0.39
+      sezioni (mediana ms): show_plan 1.24 · planview::show 1.23 · top_state 0.27 · properties 0.27 · snap exclusion 0.14 · web: covered 0.07
+BENCH BIM 8 copie: fine del movimento              elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana    15.11 p95    22.71 p99    23.44 max    24.24 | ripetizioni 20.98/14.64/14.08 | tessellazione  0.42 | vertici 14377 | esclusione snap 0.14 · ricerca snap 3.66 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 11.92 · colonna destra 0.32 · pannelli web 0.37
+      sezioni (mediana ms): show_plan 11.97 · planview::show 11.92 · plan snaps: guided 3.66 · properties 0.33 · top_state 0.27 · snap exclusion 0.14
+BENCH BIM 8 copie: mouse che si muove, vista ferma elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana    11.13 p95    15.86 p99    16.31 max    16.36 | ripetizioni 10.68/14.81/10.61 | tessellazione  0.38 | vertici 14377 | esclusione snap 0.13 · ricerca snap 3.50 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 9.73 · colonna destra 0.39 · pannelli web 0.42
+      sezioni (mediana ms): show_plan 9.80 · planview::show 9.73 · plan snaps: guided 3.50 · properties 0.34 · top_state 0.28 · snap exclusion 0.13
+BENCH BIM 16 copie: zoom lento                     elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     5.77 p95    16.13 p99    30.89 max    34.15 | ripetizioni 5.53/5.45/6.11 | tessellazione  2.47 | vertici 306715 | esclusione snap 0.36 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.60 · colonna destra 0.37 · pannelli web 0.50
+      sezioni (mediana ms): show_plan 2.62 · planview::show 2.60 · top_state 0.37 · snap exclusion 0.36 · properties 0.32 · web: covered 0.07
+BENCH BIM 16 copie: zoom rapido                    elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana    11.22 p95    31.23 p99    38.90 max    41.18 | ripetizioni 11.32/12.12/9.82 | tessellazione  2.80 | vertici 311679 | esclusione snap 0.36 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 4.66 · colonna destra 0.42 · pannelli web 0.54
+      sezioni (mediana ms): show_plan 4.73 · planview::show 4.66 · top_state 0.40 · properties 0.37 · snap exclusion 0.36 · web: covered 0.07
+BENCH BIM 16 copie: pan lento                      elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     2.71 p95     2.86 p99     2.94 max     2.99 | ripetizioni 2.73/2.70/2.74 | tessellazione  0.56 | vertici 102442 | esclusione snap 0.18 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.41 · colonna destra 0.24 · pannelli web 0.30
+      sezioni (mediana ms): show_plan 1.41 · planview::show 1.41 · properties 0.21 · top_state 0.20 · snap exclusion 0.18 · web: covered 0.06
+BENCH BIM 16 copie: pan rapido                     elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     2.19 p95     5.25 p99     5.83 max     6.76 | ripetizioni 2.14/2.14/5.00 | tessellazione  0.70 | vertici 102458 | esclusione snap 0.20 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.17 · colonna destra 0.21 · pannelli web 0.28
+      sezioni (mediana ms): show_plan 1.18 · planview::show 1.17 · top_state 0.21 · snap exclusion 0.20 · properties 0.20 · web: covered 0.05
+BENCH BIM 16 copie: fine del movimento             elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana    45.31 p95    49.04 p99    49.43 max    49.79 | ripetizioni 44.55/45.50/45.58 | tessellazione  0.92 | vertici 25660 | esclusione snap 0.47 · ricerca snap 9.40 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 31.50 · colonna destra 0.57 · pannelli web 0.70
+      sezioni (mediana ms): show_plan 31.68 · planview::show 31.50 · plan snaps: guided 9.40 · top_state 0.54 · properties 0.54 · snap exclusion 0.47
+BENCH BIM 16 copie: mouse che si muove, vista ferma elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana    24.29 p95    30.91 p99    31.78 max    35.89 | ripetizioni 28.27/23.24/23.97 | tessellazione  0.72 | vertici 25660 | esclusione snap 0.35 · ricerca snap 7.40 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 21.78 · colonna destra 0.53 · pannelli web 0.71
+      sezioni (mediana ms): show_plan 22.05 · planview::show 21.78 · plan snaps: guided 7.40 · top_state 0.54 · properties 0.45 · snap exclusion 0.35
+BENCH BIM 24 copie: zoom lento                     elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     8.40 p95    19.38 p99    44.88 max    67.06 | ripetizioni 8.67/7.88/8.79 | tessellazione  3.19 | vertici 435565 | esclusione snap 0.41 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 3.91 · colonna destra 0.45 · pannelli web 0.55
+      sezioni (mediana ms): show_plan 3.93 · planview::show 3.91 · snap exclusion 0.41 · properties 0.40 · top_state 0.37 · web: covered 0.10
+BENCH BIM 24 copie: zoom rapido                    elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    12.07 p95    40.36 p99    47.56 max    51.86 | ripetizioni 12.29/11.29/12.32 | tessellazione  2.82 | vertici 437725 | esclusione snap 0.38 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 5.49 · colonna destra 0.44 · pannelli web 0.52
+      sezioni (mediana ms): show_plan 5.51 · planview::show 5.49 · properties 0.38 · snap exclusion 0.38 · top_state 0.37 · web: covered 0.09
+BENCH BIM 24 copie: pan lento                      elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     4.13 p95     4.46 p99     4.60 max     4.69 | ripetizioni 4.25/4.08/4.10 | tessellazione  1.00 | vertici 144174 | esclusione snap 0.30 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.26 · colonna destra 0.28 · pannelli web 0.34
+      sezioni (mediana ms): show_plan 2.27 · planview::show 2.26 · snap exclusion 0.30 · properties 0.25 · top_state 0.23 · web: covered 0.07
+BENCH BIM 24 copie: pan rapido                     elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     4.10 p95     4.57 p99     4.68 max     5.08 | ripetizioni 4.08/4.28/4.01 | tessellazione  1.02 | vertici 144202 | esclusione snap 0.31 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.21 · colonna destra 0.27 · pannelli web 0.35
+      sezioni (mediana ms): show_plan 2.22 · planview::show 2.21 · snap exclusion 0.31 · properties 0.24 · top_state 0.23 · web: covered 0.07
+BENCH BIM 24 copie: fine del movimento             elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    46.32 p95    74.39 p99    80.01 max    87.75 | ripetizioni 46.29/39.61/70.09 | tessellazione  1.26 | vertici 46466 | esclusione snap 0.48 · ricerca snap 9.88 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 34.67 · colonna destra 0.41 · pannelli web 0.57
+      sezioni (mediana ms): show_plan 34.83 · planview::show 34.67 · plan snaps: guided 9.88 · snap exclusion 0.48 · top_state 0.47 · properties 0.38
+BENCH BIM 24 copie: mouse che si muove, vista ferma elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    37.18 p95    49.26 p99    52.04 max    53.44 | ripetizioni 44.86/36.12/34.62 | tessellazione  1.23 | vertici 46686 | esclusione snap 0.53 · ricerca snap 10.98 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 33.74 · colonna destra 0.52 · pannelli web 0.85
+      sezioni (mediana ms): show_plan 34.13 · planview::show 33.74 · plan snaps: guided 10.98 · top_state 0.67 · snap exclusion 0.53 · properties 0.46
+### dopo
+BENCH CAD 1000 linee: zoom lento                   elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.09 p95     1.74 p99     4.03 max     6.85 | ripetizioni 1.14/1.11/1.03 | tessellazione  0.23 | vertici 14986 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.25 · colonna destra 0.22 · pannelli web 0.22
+      sezioni (mediana ms): show_plan 0.26 · planview::show 0.25 · properties 0.20 · top_state 0.14 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 2285.8 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 1000 linee: zoom rapido                  elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.60 p95     2.31 p99     5.24 max    16.35 | ripetizioni 1.63/1.60/1.59 | tessellazione  0.26 | vertici 14962 | esclusione snap 0.02 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.69 · colonna destra 0.25 · pannelli web 0.26
+      sezioni (mediana ms): show_plan 0.70 · planview::show 0.69 · properties 0.23 · top_state 0.16 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 1000 linee: pan lento                    elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     0.99 p95     1.21 p99     1.31 max     1.46 | ripetizioni 0.99/0.94/0.99 | tessellazione  0.19 | vertici 9578 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.22 · colonna destra 0.23 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 0.23 · planview::show 0.22 · properties 0.21 · top_state 0.14 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 1000 linee: pan rapido                   elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     0.94 p95     1.25 p99     1.45 max     1.49 | ripetizioni 0.89/0.85/1.03 | tessellazione  0.19 | vertici 9702 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.21 · colonna destra 0.22 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 0.22 · planview::show 0.21 · properties 0.20 · top_state 0.14 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 1000 linee: fine del movimento           elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.55 p95     1.83 p99     1.92 max     2.09 | ripetizioni 1.67/1.48/1.61 | tessellazione  0.21 | vertici 9490 | esclusione snap 0.02 · ricerca snap 0.39 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.69 · colonna destra 0.25 · pannelli web 0.27
+      sezioni (mediana ms): show_plan 0.70 · planview::show 0.69 · plan snaps: guided 0.39 · properties 0.23 · top_state 0.16 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 1000 linee: mouse che si muove, vista ferma elementi=  1640 selezionati=    0 snap=si | ms per fotogramma: mediana     2.18 p95     2.82 p99     3.68 max     9.37 | ripetizioni 2.37/2.16/1.98 | tessellazione  0.20 | vertici 9418 | esclusione snap 0.02 · ricerca snap 0.33 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.37 · colonna destra 0.25 · pannelli web 0.25
+      sezioni (mediana ms): show_plan 1.39 · planview::show 1.37 · plan snaps: guided 0.33 · properties 0.22 · top_state 0.15 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 10000 linee: zoom lento                  elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.59 p95     2.13 p99     3.34 max     4.30 | ripetizioni 1.46/1.62/1.62 | tessellazione  0.20 | vertici 14536 | esclusione snap 0.08 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.69 · colonna destra 0.26 · pannelli web 0.28
+      sezioni (mediana ms): show_plan 0.71 · planview::show 0.69 · properties 0.24 · top_state 0.17 · snap exclusion 0.08 · web: covered 0.05
+      scheda grafica: disegni tenuti inviati 6715.5 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 10000 linee: zoom rapido                 elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.99 p95     2.68 p99     5.08 max    16.45 | ripetizioni 2.05/1.88/1.99 | tessellazione  0.20 | vertici 14512 | esclusione snap 0.08 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.05 · colonna destra 0.26 · pannelli web 0.29
+      sezioni (mediana ms): show_plan 1.06 · planview::show 1.05 · properties 0.24 · top_state 0.18 · snap exclusion 0.08 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 10000 linee: pan lento                   elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.31 p95     1.64 p99     1.68 max     1.71 | ripetizioni 1.57/1.12/1.02 | tessellazione  0.16 | vertici 9630 | esclusione snap 0.07 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.58 · colonna destra 0.24 · pannelli web 0.26
+      sezioni (mediana ms): show_plan 0.60 · planview::show 0.58 · properties 0.22 · top_state 0.16 · snap exclusion 0.07 · web: covered 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 10000 linee: pan rapido                  elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.04 p95     1.17 p99     1.32 max     1.34 | ripetizioni 1.06/1.04/1.02 | tessellazione  0.13 | vertici 9792 | esclusione snap 0.06 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.45 · colonna destra 0.17 · pannelli web 0.19
+      sezioni (mediana ms): show_plan 0.46 · planview::show 0.45 · properties 0.16 · top_state 0.12 · snap exclusion 0.06 · web: covered 0.04
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 10000 linee: fine del movimento          elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.96 p95     3.57 p99     3.65 max     3.68 | ripetizioni 3.34/1.96/1.74 | tessellazione  0.14 | vertici 9218 | esclusione snap 0.06 · ricerca snap 0.88 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.11 · colonna destra 0.18 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 1.12 · planview::show 1.11 · plan snaps: guided 0.88 · properties 0.17 · top_state 0.13 · snap exclusion 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH CAD 10000 linee: mouse che si muove, vista ferma elementi= 10640 selezionati=    0 snap=si | ms per fotogramma: mediana     3.57 p95     4.76 p99     4.85 max     4.95 | ripetizioni 3.48/3.48/3.68 | tessellazione  0.19 | vertici 9478 | esclusione snap 0.07 · ricerca snap 0.87 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.73 · colonna destra 0.26 · pannelli web 0.27
+      sezioni (mediana ms): show_plan 2.75 · planview::show 2.73 · plan snaps: guided 0.87 · properties 0.24 · top_state 0.17 · snap exclusion 0.07
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.25 kB (20 disegni del piano)
+BENCH BIM casa: zoom lento                         elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.04 p95     1.63 p99     3.96 max     4.23 | ripetizioni 1.04/1.05/1.02 | tessellazione  0.23 | vertici 14986 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.20 · colonna destra 0.22 · pannelli web 0.24
+      sezioni (mediana ms): show_plan 0.21 · planview::show 0.20 · properties 0.20 · top_state 0.14 · web: covered 0.06 · web: serialize 0.06
+      scheda grafica: disegni tenuti inviati 1793.6 kB in tutto; ogni fotogramma in media 1.19 kB (19 disegni del piano)
+BENCH BIM casa: zoom rapido                        elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.44 p95     2.52 p99     4.62 max     8.06 | ripetizioni 1.48/1.45/1.39 | tessellazione  0.23 | vertici 14962 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.59 · colonna destra 0.22 · pannelli web 0.24
+      sezioni (mediana ms): show_plan 0.60 · planview::show 0.59 · properties 0.20 · top_state 0.15 · web: covered 0.06 · web: serialize 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.19 kB (19 disegni del piano)
+BENCH BIM casa: pan lento                          elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     0.91 p95     1.10 p99     1.45 max     2.69 | ripetizioni 0.93/0.92/0.90 | tessellazione  0.20 | vertici 9578 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.18 · colonna destra 0.21 · pannelli web 0.22
+      sezioni (mediana ms): properties 0.19 · show_plan 0.18 · planview::show 0.18 · top_state 0.14 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.19 kB (19 disegni del piano)
+BENCH BIM casa: pan rapido                         elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     0.92 p95     1.01 p99     1.04 max     1.05 | ripetizioni 0.92/0.93/0.90 | tessellazione  0.19 | vertici 9702 | esclusione snap 0.01 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.18 · colonna destra 0.21 · pannelli web 0.23
+      sezioni (mediana ms): properties 0.19 · show_plan 0.18 · planview::show 0.18 · top_state 0.14 · web: covered 0.06 · web: serialize 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.19 kB (19 disegni del piano)
+BENCH BIM casa: fine del movimento                 elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.28 p95     1.52 p99     1.89 max     2.10 | ripetizioni 1.33/1.28/1.25 | tessellazione  0.20 | vertici 9490 | esclusione snap 0.01 · ricerca snap 0.27 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.55 · colonna destra 0.22 · pannelli web 0.24
+      sezioni (mediana ms): show_plan 0.56 · planview::show 0.55 · plan snaps: guided 0.27 · properties 0.20 · top_state 0.14 · web: covered 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.19 kB (19 disegni del piano)
+BENCH BIM casa: mouse che si muove, vista ferma    elementi=   640 selezionati=    0 snap=si | ms per fotogramma: mediana     1.98 p95     2.30 p99     2.91 max     4.10 | ripetizioni 1.98/1.95/2.02 | tessellazione  0.19 | vertici 9418 | esclusione snap 0.01 · ricerca snap 0.25 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.24 · colonna destra 0.21 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 1.25 · planview::show 1.24 · plan snaps: guided 0.25 · properties 0.19 · top_state 0.14 · web: covered 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.19 kB (19 disegni del piano)
+BENCH BIM multistrato: zoom lento                  elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.79 p95     1.40 p99     1.56 max     2.58 | ripetizioni 0.81/0.78/0.78 | tessellazione  0.18 | vertici 10028 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.07 · colonna destra 0.21 · pannelli web 0.23
+      sezioni (mediana ms): properties 0.19 · top_state 0.14 · show_plan 0.08 · planview::show 0.07 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 439.8 kB in tutto; ogni fotogramma in media 0.75 kB (12 disegni del piano)
+BENCH BIM multistrato: zoom rapido                 elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.87 p95     1.32 p99     2.06 max     3.51 | ripetizioni 0.88/0.84/0.90 | tessellazione  0.18 | vertici 10156 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.16 · colonna destra 0.21 · pannelli web 0.22
+      sezioni (mediana ms): properties 0.19 · show_plan 0.17 · planview::show 0.16 · top_state 0.14 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 0.75 kB (12 disegni del piano)
+BENCH BIM multistrato: pan lento                   elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.72 p95     0.83 p99     0.89 max     1.19 | ripetizioni 0.73/0.74/0.70 | tessellazione  0.16 | vertici 8572 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.06 · colonna destra 0.20 · pannelli web 0.22
+      sezioni (mediana ms): properties 0.18 · top_state 0.13 · show_plan 0.07 · planview::show 0.06 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 0.75 kB (12 disegni del piano)
+BENCH BIM multistrato: pan rapido                  elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.71 p95     0.88 p99     1.31 max     1.71 | ripetizioni 0.72/0.69/0.71 | tessellazione  0.16 | vertici 8584 | esclusione snap 0.00 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.06 · colonna destra 0.19 · pannelli web 0.22
+      sezioni (mediana ms): properties 0.17 · top_state 0.13 · show_plan 0.07 · planview::show 0.06 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 0.75 kB (12 disegni del piano)
+BENCH BIM multistrato: fine del movimento          elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.81 p95     1.09 p99     1.44 max     1.53 | ripetizioni 0.82/0.81/0.81 | tessellazione  0.17 | vertici 8548 | esclusione snap 0.00 · ricerca snap 0.04 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.13 · colonna destra 0.21 · pannelli web 0.23
+      sezioni (mediana ms): properties 0.19 · top_state 0.14 · show_plan 0.14 · planview::show 0.13 · web: covered 0.05 · web: serialize 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 0.75 kB (12 disegni del piano)
+BENCH BIM multistrato: mouse che si muove, vista ferma elementi=   109 selezionati=    0 snap=si | ms per fotogramma: mediana     0.95 p95     1.05 p99     1.15 max     1.40 | ripetizioni 0.95/0.95/0.94 | tessellazione  0.17 | vertici 8548 | esclusione snap 0.00 · ricerca snap 0.04 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.23 · colonna destra 0.21 · pannelli web 0.23
+      sezioni (mediana ms): show_plan 0.23 · planview::show 0.23 · properties 0.19 · top_state 0.14 · web: covered 0.06 · web: serialize 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 0.75 kB (12 disegni del piano)
+BENCH BIM 8 copie: zoom lento                      elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     1.49 p95     2.15 p99     3.47 max     3.70 | ripetizioni 1.59/1.48/1.44 | tessellazione  0.23 | vertici 14386 | esclusione snap 0.08 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.63 · colonna destra 0.23 · pannelli web 0.25
+      sezioni (mediana ms): show_plan 0.66 · planview::show 0.63 · properties 0.21 · top_state 0.15 · snap exclusion 0.08 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 15415.1 kB in tutto; ogni fotogramma in media 1.69 kB (27 disegni del piano)
+BENCH BIM 8 copie: zoom rapido                     elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     1.79 p95     2.19 p99     4.31 max     4.79 | ripetizioni 1.81/1.75/1.80 | tessellazione  0.23 | vertici 14386 | esclusione snap 0.08 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.96 · colonna destra 0.23 · pannelli web 0.26
+      sezioni (mediana ms): show_plan 0.99 · planview::show 0.96 · properties 0.21 · top_state 0.16 · snap exclusion 0.08 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.69 kB (27 disegni del piano)
+BENCH BIM 8 copie: pan lento                       elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     1.41 p95     1.64 p99     2.21 max     2.53 | ripetizioni 1.48/1.39/1.38 | tessellazione  0.21 | vertici 8896 | esclusione snap 0.08 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.61 · colonna destra 0.22 · pannelli web 0.24
+      sezioni (mediana ms): show_plan 0.64 · planview::show 0.61 · properties 0.20 · top_state 0.15 · snap exclusion 0.08 · web: covered 0.05
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.69 kB (27 disegni del piano)
+BENCH BIM 8 copie: pan rapido                      elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana     1.43 p95     1.73 p99     2.45 max     3.71 | ripetizioni 1.46/1.46/1.39 | tessellazione  0.21 | vertici 9032 | esclusione snap 0.08 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 0.62 · colonna destra 0.22 · pannelli web 0.25
+      sezioni (mediana ms): show_plan 0.65 · planview::show 0.62 · properties 0.20 · top_state 0.15 · snap exclusion 0.08 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.69 kB (27 disegni del piano)
+BENCH BIM 8 copie: fine del movimento              elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana    11.52 p95    12.94 p99    13.46 max    13.60 | ripetizioni 11.64/11.43/11.65 | tessellazione  0.28 | vertici 8660 | esclusione snap 0.09 · ricerca snap 3.83 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 8.60 · colonna destra 0.25 · pannelli web 0.26
+      sezioni (mediana ms): show_plan 8.64 · planview::show 8.60 · plan snaps: guided 3.83 · properties 0.25 · top_state 0.18 · snap exclusion 0.09
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.69 kB (27 disegni del piano)
+BENCH BIM 8 copie: mouse che si muove, vista ferma elementi=  1680 selezionati=    0 snap=si | ms per fotogramma: mediana    12.39 p95    13.46 p99    14.09 max    14.49 | ripetizioni 12.16/12.58/12.35 | tessellazione  0.36 | vertici 8660 | esclusione snap 0.15 · ricerca snap 3.88 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 10.95 · colonna destra 0.41 · pannelli web 0.36
+      sezioni (mediana ms): show_plan 11.01 · planview::show 10.95 · plan snaps: guided 3.88 · properties 0.36 · top_state 0.23 · snap exclusion 0.15
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 1.69 kB (27 disegni del piano)
+BENCH BIM 16 copie: zoom lento                     elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     2.93 p95     3.83 p99     4.76 max     5.43 | ripetizioni 3.11/2.92/2.64 | tessellazione  0.28 | vertici 14882 | esclusione snap 0.30 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.79 · colonna destra 0.27 · pannelli web 0.28
+      sezioni (mediana ms): show_plan 1.88 · planview::show 1.79 · snap exclusion 0.30 · properties 0.23 · top_state 0.19 · web: covered 0.05
+      scheda grafica: disegni tenuti inviati 29042.9 kB in tutto; ogni fotogramma in media 2.19 kB (35 disegni del piano)
+BENCH BIM 16 copie: zoom rapido                    elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     4.38 p95     4.83 p99     5.05 max     6.15 | ripetizioni 3.86/4.48/4.48 | tessellazione  0.39 | vertici 15042 | esclusione snap 0.36 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.72 · colonna destra 0.38 · pannelli web 0.41
+      sezioni (mediana ms): show_plan 2.83 · planview::show 2.72 · snap exclusion 0.36 · properties 0.33 · top_state 0.28 · web: covered 0.07
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.19 kB (35 disegni del piano)
+BENCH BIM 16 copie: pan lento                      elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     3.85 p95     4.01 p99     4.03 max     4.30 | ripetizioni 3.94/3.87/3.74 | tessellazione  0.39 | vertici 9164 | esclusione snap 0.34 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.30 · colonna destra 0.37 · pannelli web 0.43
+      sezioni (mediana ms): show_plan 2.42 · planview::show 2.30 · snap exclusion 0.34 · properties 0.32 · top_state 0.30 · web: covered 0.08
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.19 kB (35 disegni del piano)
+BENCH BIM 16 copie: pan rapido                     elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana     4.41 p95     5.83 p99     6.03 max     6.76 | ripetizioni 4.65/4.48/4.24 | tessellazione  0.45 | vertici 9180 | esclusione snap 0.44 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.70 · colonna destra 0.42 · pannelli web 0.48
+      sezioni (mediana ms): show_plan 2.82 · planview::show 2.70 · snap exclusion 0.44 · properties 0.37 · top_state 0.32 · web: covered 0.09
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.19 kB (35 disegni del piano)
+BENCH BIM 16 copie: fine del movimento             elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana    29.91 p95    35.80 p99    36.37 max    37.12 | ripetizioni 30.77/32.55/24.21 | tessellazione  0.74 | vertici 8920 | esclusione snap 0.49 · ricerca snap 8.17 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 17.94 · colonna destra 0.56 · pannelli web 0.66
+      sezioni (mediana ms): show_plan 18.06 · planview::show 17.94 · plan snaps: guided 8.17 · properties 0.51 · top_state 0.49 · snap exclusion 0.49
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.19 kB (35 disegni del piano)
+BENCH BIM 16 copie: mouse che si muove, vista ferma elementi=  2720 selezionati=    0 snap=si | ms per fotogramma: mediana    23.20 p95    26.98 p99    28.84 max    29.03 | ripetizioni 21.99/23.09/23.49 | tessellazione  0.47 | vertici 8920 | esclusione snap 0.36 · ricerca snap 7.16 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 21.33 · colonna destra 0.47 · pannelli web 0.46
+      sezioni (mediana ms): show_plan 21.45 · planview::show 21.33 · plan snaps: guided 7.16 · properties 0.40 · snap exclusion 0.36 · top_state 0.32
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.19 kB (35 disegni del piano)
+BENCH BIM 24 copie: zoom lento                     elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     3.03 p95     3.94 p99     4.90 max     5.45 | ripetizioni 3.32/2.98/2.83 | tessellazione  0.27 | vertici 16282 | esclusione snap 0.37 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.01 · colonna destra 0.23 · pannelli web 0.26
+      sezioni (mediana ms): show_plan 2.12 · planview::show 2.01 · snap exclusion 0.37 · properties 0.20 · top_state 0.17 · web: covered 0.05
+      scheda grafica: disegni tenuti inviati 42669.8 kB in tutto; ogni fotogramma in media 2.69 kB (43 disegni del piano)
+BENCH BIM 24 copie: zoom rapido                    elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     3.34 p95     4.09 p99     4.44 max     7.18 | ripetizioni 3.32/3.40/3.26 | tessellazione  0.31 | vertici 16202 | esclusione snap 0.34 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 2.12 · colonna destra 0.26 · pannelli web 0.31
+      sezioni (mediana ms): show_plan 2.25 · planview::show 2.12 · snap exclusion 0.34 · properties 0.24 · top_state 0.20 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.69 kB (43 disegni del piano)
+BENCH BIM 24 copie: pan lento                      elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     2.94 p95     3.37 p99     3.89 max     3.98 | ripetizioni 3.04/2.91/2.85 | tessellazione  0.27 | vertici 8672 | esclusione snap 0.31 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.88 · colonna destra 0.26 · pannelli web 0.31
+      sezioni (mediana ms): show_plan 1.97 · planview::show 1.88 · snap exclusion 0.31 · properties 0.24 · top_state 0.20 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.69 kB (43 disegni del piano)
+BENCH BIM 24 copie: pan rapido                     elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana     2.94 p95     3.25 p99     3.93 max     4.15 | ripetizioni 2.99/2.99/2.86 | tessellazione  0.27 | vertici 8980 | esclusione snap 0.30 · ricerca snap 0.00 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 1.86 · colonna destra 0.26 · pannelli web 0.30
+      sezioni (mediana ms): show_plan 1.95 · planview::show 1.86 · snap exclusion 0.30 · properties 0.23 · top_state 0.19 · web: covered 0.06
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.69 kB (43 disegni del piano)
+BENCH BIM 24 copie: fine del movimento             elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    28.12 p95    33.06 p99    33.69 max    35.16 | ripetizioni 28.57/29.80/24.42 | tessellazione  0.42 | vertici 8972 | esclusione snap 0.40 · ricerca snap 8.73 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 21.72 · colonna destra 0.35 · pannelli web 0.40
+      sezioni (mediana ms): show_plan 21.84 · planview::show 21.72 · plan snaps: guided 8.73 · snap exclusion 0.40 · properties 0.32 · top_state 0.31
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.69 kB (43 disegni del piano)
+BENCH BIM 24 copie: mouse che si muove, vista ferma elementi=  3760 selezionati=    0 snap=si | ms per fotogramma: mediana    28.78 p95    36.02 p99    38.39 max    39.17 | ripetizioni 28.89/25.94/33.35 | tessellazione  0.47 | vertici 8874 | esclusione snap 0.38 · ricerca snap 9.11 · pianta ricostruita 0.00 · modifica 0.00 · vista 2D 26.99 · colonna destra 0.42 · pannelli web 0.48
+      sezioni (mediana ms): show_plan 27.19 · planview::show 26.99 · plan snaps: guided 9.11 · snap exclusion 0.38 · properties 0.37 · top_state 0.33
+      scheda grafica: disegni tenuti inviati 0.0 kB in tutto; ogni fotogramma in media 2.69 kB (43 disegni del piano)
+
+## Turni alternati
+spento 1 BENCH CAD 10000 linee: zoom lento                  |     2.40 p95     3.45 p99     8.60 max     9.12
+spento 1 BENCH CAD 10000 linee: zoom rapido                 |     3.03 p95     9.33 p99    10.52 max    11.49
+spento 1 BENCH CAD 10000 linee: pan lento                   |     1.46 p95     2.21 p99     2.45 max     2.91
+spento 1 BENCH CAD 10000 linee: pan rapido                  |     1.45 p95     1.53 p99     1.59 max     2.37
+spento 1 BENCH CAD 10000 linee: fine del movimento          |     4.67 p95     5.77 p99     5.95 max     5.97
+spento 1 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     3.83 p95     4.47 p99     4.75 max     5.00
+spento 1 BENCH BIM 8 copie: zoom lento                      |     2.44 p95     6.51 p99    13.61 max    15.93
+spento 1 BENCH BIM 8 copie: zoom rapido                     |     3.48 p95    14.95 p99    15.96 max    16.46
+spento 1 BENCH BIM 8 copie: pan lento                       |     1.87 p95     1.94 p99     1.96 max     2.01
+spento 1 BENCH BIM 8 copie: pan rapido                      |     1.84 p95     1.92 p99     1.97 max     2.14
+spento 1 BENCH BIM 8 copie: fine del movimento              |    13.50 p95    14.36 p99    14.50 max    17.20
+spento 1 BENCH BIM 8 copie: mouse che si muove, vista ferma |     9.85 p95    11.03 p99    11.69 max    12.87
+spento 1 BENCH BIM 24 copie: zoom lento                     |     6.07 p95    13.33 p99    36.57 max    41.75
+spento 1 BENCH BIM 24 copie: zoom rapido                    |    11.42 p95    40.36 p99    43.64 max    43.89
+spento 1 BENCH BIM 24 copie: pan lento                      |     4.13 p95     4.49 p99     4.87 max     5.04
+spento 1 BENCH BIM 24 copie: pan rapido                     |     4.04 p95     4.25 p99     4.33 max     4.43
+spento 1 BENCH BIM 24 copie: fine del movimento             |    41.87 p95    49.13 p99    49.43 max    49.95
+spento 1 BENCH BIM 24 copie: mouse che si muove, vista ferma |    29.88 p95    37.37 p99    39.98 max    40.69
+acceso 1 BENCH CAD 10000 linee: zoom lento                  |     2.32 p95     3.14 p99     5.35 max     7.05
+acceso 1 BENCH CAD 10000 linee: zoom rapido                 |     2.17 p95     3.51 p99     6.01 max    16.93
+acceso 1 BENCH CAD 10000 linee: pan lento                   |     1.61 p95     2.61 p99     2.70 max     2.80
+acceso 1 BENCH CAD 10000 linee: pan rapido                  |     1.68 p95     2.74 p99     2.80 max     2.82
+acceso 1 BENCH CAD 10000 linee: fine del movimento          |     3.22 p95     5.24 p99     5.36 max     5.75
+acceso 1 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     4.33 p95     4.83 p99     5.16 max     5.22
+acceso 1 BENCH BIM 8 copie: zoom lento                      |     1.54 p95     2.14 p99     3.50 max     3.77
+acceso 1 BENCH BIM 8 copie: zoom rapido                     |     1.61 p95     2.42 p99     2.63 max     4.26
+acceso 1 BENCH BIM 8 copie: pan lento                       |     1.99 p95     2.25 p99     2.37 max     2.56
+acceso 1 BENCH BIM 8 copie: pan rapido                      |     2.03 p95     2.34 p99     2.41 max     2.49
+acceso 1 BENCH BIM 8 copie: fine del movimento              |    10.25 p95    11.21 p99    12.63 max    14.09
+acceso 1 BENCH BIM 8 copie: mouse che si muove, vista ferma |    10.26 p95    11.12 p99    11.89 max    12.17
+acceso 1 BENCH BIM 24 copie: zoom lento                     |     2.53 p95     3.17 p99     4.10 max     4.29
+acceso 1 BENCH BIM 24 copie: zoom rapido                    |     2.73 p95     3.25 p99     3.36 max     4.70
+acceso 1 BENCH BIM 24 copie: pan lento                      |     2.48 p95     2.73 p99     2.89 max     3.05
+acceso 1 BENCH BIM 24 copie: pan rapido                     |     2.47 p95     2.72 p99     2.77 max     2.79
+acceso 1 BENCH BIM 24 copie: fine del movimento             |    28.24 p95    30.52 p99    31.75 max    32.50
+acceso 1 BENCH BIM 24 copie: mouse che si muove, vista ferma |    31.08 p95    36.63 p99    39.71 max    41.25
+spento 2 BENCH CAD 10000 linee: zoom lento                  |     3.46 p95     5.33 p99    10.76 max    11.81
+spento 2 BENCH CAD 10000 linee: zoom rapido                 |     3.25 p95     7.97 p99    10.24 max    15.36
+spento 2 BENCH CAD 10000 linee: pan lento                   |     1.83 p95     1.95 p99     2.00 max     2.09
+spento 2 BENCH CAD 10000 linee: pan rapido                  |     1.51 p95     1.92 p99     2.03 max     2.06
+spento 2 BENCH CAD 10000 linee: fine del movimento          |     4.76 p95     5.23 p99     6.12 max     8.27
+spento 2 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     3.67 p95     6.35 p99     6.73 max     6.96
+spento 2 BENCH BIM 8 copie: zoom lento                      |     3.23 p95     6.41 p99    12.93 max    14.20
+spento 2 BENCH BIM 8 copie: zoom rapido                     |     6.20 p95    15.35 p99    18.24 max    24.18
+spento 2 BENCH BIM 8 copie: pan lento                       |     2.07 p95     2.20 p99     2.31 max     2.33
+spento 2 BENCH BIM 8 copie: pan rapido                      |     2.06 p95     2.20 p99     2.34 max     2.43
+spento 2 BENCH BIM 8 copie: fine del movimento              |    11.64 p95    15.23 p99    15.30 max    16.19
+spento 2 BENCH BIM 8 copie: mouse che si muove, vista ferma |     8.97 p95    11.25 p99    11.92 max    13.07
+spento 2 BENCH BIM 24 copie: zoom lento                     |     6.33 p95    14.14 p99    41.20 max    46.25
+spento 2 BENCH BIM 24 copie: zoom rapido                    |     9.50 p95    33.89 p99    41.44 max    42.94
+spento 2 BENCH BIM 24 copie: pan lento                      |     6.58 p95     7.38 p99     8.09 max     8.10
+spento 2 BENCH BIM 24 copie: pan rapido                     |     3.26 p95     5.55 p99     5.78 max     8.91
+spento 2 BENCH BIM 24 copie: fine del movimento             |    33.84 p95    38.32 p99    38.93 max    42.29
+spento 2 BENCH BIM 24 copie: mouse che si muove, vista ferma |    35.18 p95    46.72 p99    47.94 max    48.42
+acceso 2 BENCH CAD 10000 linee: zoom lento                  |     1.68 p95     3.11 p99     4.89 max     5.33
+acceso 2 BENCH CAD 10000 linee: zoom rapido                 |     2.98 p95     3.91 p99     5.96 max    20.49
+acceso 2 BENCH CAD 10000 linee: pan lento                   |     2.35 p95     2.55 p99     2.73 max     3.60
+acceso 2 BENCH CAD 10000 linee: pan rapido                  |     2.33 p95     2.55 p99     2.67 max     2.96
+acceso 2 BENCH CAD 10000 linee: fine del movimento          |     4.23 p95     4.72 p99     4.74 max     4.89
+acceso 2 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     5.91 p95     6.79 p99     7.01 max     7.04
+acceso 2 BENCH BIM 8 copie: zoom lento                      |     1.36 p95     2.39 p99     2.78 max     2.90
+acceso 2 BENCH BIM 8 copie: zoom rapido                     |     1.67 p95     2.01 p99     2.39 max     4.02
+acceso 2 BENCH BIM 8 copie: pan lento                       |     2.08 p95     2.24 p99     2.26 max     2.29
+acceso 2 BENCH BIM 8 copie: pan rapido                      |     2.06 p95     2.21 p99     2.23 max     2.29
+acceso 2 BENCH BIM 8 copie: fine del movimento              |    12.46 p95    13.30 p99    14.65 max    15.45
+acceso 2 BENCH BIM 8 copie: mouse che si muove, vista ferma |    10.22 p95    14.55 p99    15.90 max    17.29
+acceso 2 BENCH BIM 24 copie: zoom lento                     |     2.01 p95     2.85 p99     3.40 max     4.42
+acceso 2 BENCH BIM 24 copie: zoom rapido                    |     2.15 p95     2.48 p99     2.55 max     3.62
+acceso 2 BENCH BIM 24 copie: pan lento                      |     2.00 p95     2.40 p99     2.52 max     2.62
+acceso 2 BENCH BIM 24 copie: pan rapido                     |     2.19 p95     2.45 p99     2.63 max     2.66
+acceso 2 BENCH BIM 24 copie: fine del movimento             |    26.70 p95    30.12 p99    31.05 max    31.80
+acceso 2 BENCH BIM 24 copie: mouse che si muove, vista ferma |    28.10 p95    30.18 p99    31.45 max    34.62
+spento 3 BENCH CAD 10000 linee: zoom lento                  |     2.21 p95     4.79 p99     9.30 max     9.59
+spento 3 BENCH CAD 10000 linee: zoom rapido                 |     3.59 p95     8.60 p99    10.91 max    24.66
+spento 3 BENCH CAD 10000 linee: pan lento                   |     2.08 p95     2.19 p99     2.30 max     2.40
+spento 3 BENCH CAD 10000 linee: pan rapido                  |     2.24 p95     3.01 p99     3.06 max     3.09
+spento 3 BENCH CAD 10000 linee: fine del movimento          |     5.91 p95     7.54 p99     7.60 max     8.62
+spento 3 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     5.20 p95     6.46 p99     7.03 max     7.29
+spento 3 BENCH BIM 8 copie: zoom lento                      |     2.28 p95     6.03 p99    14.13 max    16.15
+spento 3 BENCH BIM 8 copie: zoom rapido                     |     3.68 p95    13.77 p99    17.25 max    18.76
+spento 3 BENCH BIM 8 copie: pan lento                       |     2.08 p95     2.38 p99     2.54 max     2.61
+spento 3 BENCH BIM 8 copie: pan rapido                      |     2.07 p95     2.15 p99     2.20 max     2.38
+spento 3 BENCH BIM 8 copie: fine del movimento              |    14.65 p95    15.63 p99    15.90 max    16.70
+spento 3 BENCH BIM 8 copie: mouse che si muove, vista ferma |     9.71 p95    11.00 p99    11.35 max    11.50
+spento 3 BENCH BIM 24 copie: zoom lento                     |     8.29 p95    23.80 p99    39.90 max    62.17
+spento 3 BENCH BIM 24 copie: zoom rapido                    |     9.64 p95    35.13 p99    54.95 max    58.71
+spento 3 BENCH BIM 24 copie: pan lento                      |     3.15 p95     3.78 p99     3.82 max     4.11
+spento 3 BENCH BIM 24 copie: pan rapido                     |     3.61 p95     3.96 p99     4.08 max     4.22
+spento 3 BENCH BIM 24 copie: fine del movimento             |    34.15 p95    43.61 p99    44.42 max    45.37
+spento 3 BENCH BIM 24 copie: mouse che si muove, vista ferma |    26.54 p95    35.79 p99    41.01 max    44.20
+acceso 3 BENCH CAD 10000 linee: zoom lento                  |     1.06 p95     1.62 p99     2.88 max     4.97
+acceso 3 BENCH CAD 10000 linee: zoom rapido                 |     1.33 p95     1.80 p99     3.29 max    10.35
+acceso 3 BENCH CAD 10000 linee: pan lento                   |     0.97 p95     1.04 p99     1.08 max     1.10
+acceso 3 BENCH CAD 10000 linee: pan rapido                  |     0.97 p95     1.05 p99     1.10 max     1.21
+acceso 3 BENCH CAD 10000 linee: fine del movimento          |     1.71 p95     1.93 p99     2.17 max     2.20
+acceso 3 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     2.61 p95     2.79 p99     2.89 max     4.99
+acceso 3 BENCH BIM 8 copie: zoom lento                      |     2.39 p95     2.97 p99     4.61 max     4.70
+acceso 3 BENCH BIM 8 copie: zoom rapido                     |     1.86 p95     3.08 p99     3.34 max     5.27
+acceso 3 BENCH BIM 8 copie: pan lento                       |     1.47 p95     1.58 p99     1.62 max     1.74
+acceso 3 BENCH BIM 8 copie: pan rapido                      |     1.53 p95     2.39 p99     8.87 max    19.12
+acceso 3 BENCH BIM 8 copie: fine del movimento              |    12.35 p95    13.33 p99    13.36 max    13.75
+acceso 3 BENCH BIM 8 copie: mouse che si muove, vista ferma |     9.85 p95    12.68 p99    13.31 max    25.01
+acceso 3 BENCH BIM 24 copie: zoom lento                     |     3.44 p95     4.90 p99     6.43 max     8.15
+acceso 3 BENCH BIM 24 copie: zoom rapido                    |     2.78 p95     3.16 p99     3.20 max     4.37
+acceso 3 BENCH BIM 24 copie: pan lento                      |     2.69 p95     3.21 p99     5.70 max     7.02
+acceso 3 BENCH BIM 24 copie: pan rapido                     |     2.59 p95     2.92 p99     3.34 max     4.13
+acceso 3 BENCH BIM 24 copie: fine del movimento             |    23.80 p95    27.89 p99    28.88 max    29.70
+acceso 3 BENCH BIM 24 copie: mouse che si muove, vista ferma |    22.52 p95    27.95 p99    29.20 max    31.61
+prima 1 BENCH CAD 10000 linee: zoom lento                  |     2.34 p95     4.57 p99     8.95 max     9.56
+prima 1 BENCH CAD 10000 linee: zoom rapido                 |     2.35 p95     6.37 p99     6.77 max     8.44
+prima 1 BENCH CAD 10000 linee: pan lento                   |     1.86 p95     1.99 p99     2.10 max     2.20
+prima 1 BENCH CAD 10000 linee: pan rapido                  |     1.86 p95     1.99 p99     2.08 max     2.45
+prima 1 BENCH CAD 10000 linee: fine del movimento          |     4.05 p95     4.93 p99     5.12 max     6.22
+prima 1 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     3.21 p95     4.46 p99     4.86 max     5.23
+prima 1 BENCH BIM 8 copie: zoom lento                      |     1.94 p95     3.99 p99     9.48 max    12.08
+prima 1 BENCH BIM 8 copie: zoom rapido                     |     3.10 p95     9.60 p99    11.72 max    12.48
+prima 1 BENCH BIM 8 copie: pan lento                       |     1.65 p95     1.72 p99     1.77 max     1.83
+prima 1 BENCH BIM 8 copie: pan rapido                      |     2.14 p95     2.37 p99     2.53 max     2.60
+prima 1 BENCH BIM 8 copie: fine del movimento              |    12.35 p95    14.13 p99    16.17 max    26.65
+prima 1 BENCH BIM 8 copie: mouse che si muove, vista ferma |     8.28 p95    11.11 p99    11.95 max    12.22
+prima 1 BENCH BIM 24 copie: zoom lento                     |     6.25 p95    15.88 p99    37.36 max    45.84
+prima 1 BENCH BIM 24 copie: zoom rapido                    |    14.72 p95    44.15 p99    55.88 max    61.61
+prima 1 BENCH BIM 24 copie: pan lento                      |     5.30 p95     6.23 p99     7.12 max     8.38
+prima 1 BENCH BIM 24 copie: pan rapido                     |     5.42 p95     5.88 p99     5.95 max     6.04
+prima 1 BENCH BIM 24 copie: fine del movimento             |    45.45 p95    57.57 p99    59.58 max    67.97
+prima 1 BENCH BIM 24 copie: mouse che si muove, vista ferma |    28.61 p95    36.58 p99    38.70 max    39.22
+prima 1 B2 giro 1 | Sposta 1 linea su 10000                    | pianta sola          | B-2            | elementi  10640 | inizio    171.7 ms | fotogramma mediana   44.87 p95   53.97 ms | conferma    105.9 ms | piante: dal fondo 32, intere 0
+prima 1 B2 giro 1 | Sposta 160 linee su 10000                  | pianta sola          | prima (intera) | elementi  10640 | inizio    225.2 ms | fotogramma mediana  120.56 p95  176.43 ms | conferma    195.2 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta 160 linee su 10000                  | pianta sola          | B-2            | elementi  10640 | inizio    264.5 ms | fotogramma mediana   51.24 p95   77.24 ms | conferma    114.9 ms | piante: dal fondo 32, intere 0
+prima 1 B2 giro 1 | Sposta 640 linee su 10000                  | pianta sola          | prima (intera) | elementi  10640 | inizio    231.1 ms | fotogramma mediana  124.62 p95  154.45 ms | conferma    260.0 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta 640 linee su 10000                  | pianta sola          | B-2            | elementi  10640 | inizio    227.7 ms | fotogramma mediana   60.93 p95   64.43 ms | conferma    150.6 ms | piante: dal fondo 32, intere 0
+prima 1 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | prima (intera) | elementi  10640 | inizio    268.2 ms | fotogramma mediana  120.85 p95  148.97 ms | conferma    177.9 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | elementi  10640 | inizio    195.2 ms | fotogramma mediana   45.16 p95   49.03 ms | conferma    140.7 ms | piante: dal fondo 32, intere 0
+prima 1 B2 giro 1 | Sposta 10000 linee su 10000                | pianta sola          | prima (intera) | elementi  10640 | inizio    392.6 ms | fotogramma mediana  164.82 p95  211.93 ms | conferma    242.3 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta 10000 linee su 10000                | pianta sola          | B-2            | elementi  10640 | inizio    281.9 ms | fotogramma mediana  185.11 p95  201.36 ms | conferma    222.0 ms | piante: dal fondo 0, intere 31
+prima 1 B2 giro 1 | Sposta con Ctrl (copie) 1 linea su 10000   | pianta sola          | prima (intera) | elementi  10642 | inizio    423.4 ms | fotogramma mediana  151.87 p95  198.82 ms | conferma    346.7 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta con Ctrl (copie) 1 linea su 10000   | pianta sola          | B-2            | elementi  10642 | inizio    400.7 ms | fotogramma mediana   59.71 p95   62.61 ms | conferma    248.8 ms | piante: dal fondo 34, intere 0
+prima 1 B2 giro 1 | Sposta 1 muro (casa)                       | pianta sola          | prima (intera) | elementi    640 | inizio     45.7 ms | fotogramma mediana   17.64 p95   19.21 ms | conferma    117.2 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta 1 muro (casa)                       | pianta sola          | B-2            | elementi    640 | inizio     50.7 ms | fotogramma mediana   19.83 p95   25.68 ms | conferma     54.9 ms | piante: dal fondo 0, intere 31
+prima 1 B2 giro 1 | Sposta muri con aperture (casa)            | pianta sola          | prima (intera) | elementi    640 | inizio     53.8 ms | fotogramma mediana   18.45 p95   20.92 ms | conferma     82.8 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta muri con aperture (casa)            | pianta sola          | B-2            | elementi    640 | inizio     55.6 ms | fotogramma mediana   21.41 p95   30.16 ms | conferma     75.4 ms | piante: dal fondo 0, intere 31
+prima 1 B2 giro 1 | Sposta 1 muro multistrato                  | pianta sola          | prima (intera) | elementi    109 | inizio     15.9 ms | fotogramma mediana    5.58 p95    6.13 ms | conferma     21.1 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta 1 muro multistrato                  | pianta sola          | B-2            | elementi    109 | inizio     15.9 ms | fotogramma mediana    5.52 p95    6.10 ms | conferma     12.1 ms | piante: dal fondo 0, intere 32
+prima 1 B2 giro 1 | Sposta gruppo misto (casa)                 | pianta sola          | prima (intera) | elementi    640 | inizio     63.8 ms | fotogramma mediana   27.23 p95   28.04 ms | conferma     75.3 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta gruppo misto (casa)                 | pianta sola          | B-2            | elementi    640 | inizio     64.1 ms | fotogramma mediana   26.92 p95   30.73 ms | conferma     57.7 ms | piante: dal fondo 0, intere 32
+prima 1 B2 giro 1 | Sposta 1 linea su 10000                    | con vista 3D accanto | prima (intera) | elementi  10640 | inizio    217.0 ms | fotogramma mediana  118.28 p95  162.94 ms | conferma    184.0 ms | piante: dal fondo 0, intere 0
+prima 1 B2 giro 1 | Sposta 1 linea su 10000                    | con vista 3D accanto | B-2            | elementi  10640 | inizio    205.9 ms | fotogramma mediana   55.46 p95   98.38 ms | conferma    119.8 ms | piante: dal fondo 32, intere 0
+prima 1 B3 giro 1 | BIM 24: Sposta 1 muro                                | B-3            | elementi   3760 | inizio    847.6 ms | fotogramma mediana  290.08 p95 4293.96 ms | conferma    813.4 ms | piante: dal fondo 12, intere 0
+prima 1 B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | prima (B-2)    | elementi   3760 | inizio    803.8 ms | fotogramma mediana 3249.44 p95 6904.04 ms | conferma   4239.7 ms | piante: dal fondo 0, intere 12
+prima 1 B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | B-3            | elementi   3760 | inizio    740.9 ms | fotogramma mediana  245.53 p95 4078.47 ms | conferma    856.8 ms | piante: dal fondo 9, intere 3
+prima 1 B3 giro 1 | BIM 24: Sposta 1 porta                               | prima (B-2)    | elementi   3760 | inizio    595.2 ms | fotogramma mediana   36.32 p95 6201.98 ms | conferma    507.9 ms | piante: dal fondo 0, intere 3
+prima 1 B3 giro 1 | BIM 24: Sposta 1 porta                               | B-3            | elementi   3760 | inizio    730.7 ms | fotogramma mediana   41.30 p95 2994.82 ms | conferma    485.0 ms | piante: dal fondo 3, intere 0
+prima 1 B3 giro 1 | BIM 24: Sposta 1 pilastro                            | prima (B-2)    | elementi   3760 | inizio    584.0 ms | fotogramma mediana 3269.15 p95 5561.44 ms | conferma   3262.7 ms | piante: dal fondo 0, intere 12
+prima 1 B3 giro 1 | BIM 24: Sposta 1 pilastro                            | B-3            | elementi   3760 | inizio    755.0 ms | fotogramma mediana  256.69 p95 3403.76 ms | conferma    913.4 ms | piante: dal fondo 12, intere 0
+prima 1 B3 giro 1 | BIM 24: Sposta i muri di una copia                   | prima (B-2)    | elementi   3760 | inizio    920.5 ms | fotogramma mediana 3482.35 p95 7406.26 ms | conferma   5078.7 ms | piante: dal fondo 0, intere 12
+prima 1 B3 giro 1 | BIM 24: Sposta i muri di una copia                   | B-3            | elementi   3760 | inizio   1040.7 ms | fotogramma mediana  280.83 p95 3772.42 ms | conferma   1249.4 ms | piante: dal fondo 12, intere 0
+prima 1 B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | prima (B-2)    | elementi   3760 | inizio    910.7 ms | fotogramma mediana 3275.10 p95 7227.60 ms | conferma   3885.9 ms | piante: dal fondo 0, intere 12
+prima 1 B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | B-3            | elementi   3760 | inizio    923.1 ms | fotogramma mediana  365.25 p95 3405.85 ms | conferma   1361.5 ms | piante: dal fondo 12, intere 0
+spento 1 BENCH CAD 10000 linee: zoom lento                  |     3.36 p95     5.68 p99    10.90 max    13.35
+spento 1 BENCH CAD 10000 linee: zoom rapido                 |     3.87 p95    10.00 p99    12.98 max    13.67
+spento 1 BENCH CAD 10000 linee: pan lento                   |     2.82 p95     3.92 p99     4.21 max     4.54
+spento 1 BENCH CAD 10000 linee: pan rapido                  |     2.42 p95     3.57 p99     3.68 max     3.79
+spento 1 BENCH CAD 10000 linee: fine del movimento          |     5.65 p95     7.02 p99     7.19 max     7.25
+spento 1 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     4.60 p95     5.81 p99     6.17 max     6.49
+spento 1 BENCH BIM 8 copie: zoom lento                      |     2.61 p95     6.06 p99    14.77 max    17.43
+spento 1 BENCH BIM 8 copie: zoom rapido                     |     4.12 p95    11.70 p99    14.19 max    14.60
+spento 1 BENCH BIM 8 copie: pan lento                       |     2.32 p95     2.59 p99     2.87 max     2.95
+spento 1 BENCH BIM 8 copie: pan rapido                      |     2.63 p95     2.94 p99     3.01 max     3.19
+spento 1 BENCH BIM 8 copie: fine del movimento              |    16.38 p95    19.42 p99    20.24 max    20.28
+spento 1 BENCH BIM 8 copie: mouse che si muove, vista ferma |    11.23 p95    12.51 p99    12.68 max    13.32
+spento 1 BENCH BIM 24 copie: zoom lento                     |     9.87 p95    19.43 p99    47.30 max    61.90
+spento 1 BENCH BIM 24 copie: zoom rapido                    |    13.22 p95    41.70 p99    51.61 max    62.02
+spento 1 BENCH BIM 24 copie: pan lento                      |     4.73 p95     5.10 p99     5.23 max     5.98
+spento 1 BENCH BIM 24 copie: pan rapido                     |     4.49 p95     4.80 p99     4.96 max     5.06
+spento 1 BENCH BIM 24 copie: fine del movimento             |    53.21 p95    55.83 p99    56.56 max    56.69
+spento 1 BENCH BIM 24 copie: mouse che si muove, vista ferma |    32.84 p95    37.95 p99    40.15 max    42.35
+spento 1 B2 giro 1 | Sposta 1 linea su 10000                    | pianta sola          | B-2            | elementi  10640 | inizio    199.0 ms | fotogramma mediana   45.24 p95   57.13 ms | conferma    101.8 ms | piante: dal fondo 32, intere 0
+spento 1 B2 giro 1 | Sposta 160 linee su 10000                  | pianta sola          | prima (intera) | elementi  10640 | inizio    192.9 ms | fotogramma mediana  105.53 p95  150.76 ms | conferma    171.1 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta 160 linee su 10000                  | pianta sola          | B-2            | elementi  10640 | inizio    204.8 ms | fotogramma mediana   66.84 p95   80.13 ms | conferma    167.1 ms | piante: dal fondo 32, intere 0
+spento 1 B2 giro 1 | Sposta 640 linee su 10000                  | pianta sola          | prima (intera) | elementi  10640 | inizio    224.4 ms | fotogramma mediana  120.41 p95  178.17 ms | conferma    270.7 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta 640 linee su 10000                  | pianta sola          | B-2            | elementi  10640 | inizio    244.1 ms | fotogramma mediana   71.71 p95   97.81 ms | conferma    157.7 ms | piante: dal fondo 32, intere 0
+spento 1 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | prima (intera) | elementi  10640 | inizio    284.9 ms | fotogramma mediana  173.37 p95  198.32 ms | conferma    178.3 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | elementi  10640 | inizio    267.9 ms | fotogramma mediana   81.32 p95   90.49 ms | conferma    205.6 ms | piante: dal fondo 32, intere 0
+spento 1 B2 giro 1 | Sposta 10000 linee su 10000                | pianta sola          | prima (intera) | elementi  10640 | inizio    343.6 ms | fotogramma mediana  163.85 p95  194.68 ms | conferma    409.3 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta 10000 linee su 10000                | pianta sola          | B-2            | elementi  10640 | inizio    353.0 ms | fotogramma mediana  208.39 p95  235.80 ms | conferma    272.4 ms | piante: dal fondo 0, intere 31
+spento 1 B2 giro 1 | Sposta con Ctrl (copie) 1 linea su 10000   | pianta sola          | prima (intera) | elementi  10642 | inizio    283.5 ms | fotogramma mediana  122.48 p95  172.97 ms | conferma    260.4 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta con Ctrl (copie) 1 linea su 10000   | pianta sola          | B-2            | elementi  10642 | inizio    409.5 ms | fotogramma mediana   66.67 p95   92.89 ms | conferma    271.7 ms | piante: dal fondo 34, intere 0
+spento 1 B2 giro 1 | Sposta 1 muro (casa)                       | pianta sola          | prima (intera) | elementi    640 | inizio     61.6 ms | fotogramma mediana   17.44 p95   27.69 ms | conferma     77.6 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta 1 muro (casa)                       | pianta sola          | B-2            | elementi    640 | inizio     45.8 ms | fotogramma mediana   23.37 p95   26.07 ms | conferma     69.8 ms | piante: dal fondo 0, intere 31
+spento 1 B2 giro 1 | Sposta muri con aperture (casa)            | pianta sola          | prima (intera) | elementi    640 | inizio     64.7 ms | fotogramma mediana   18.24 p95   26.35 ms | conferma    100.5 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta muri con aperture (casa)            | pianta sola          | B-2            | elementi    640 | inizio     50.2 ms | fotogramma mediana   22.07 p95   34.30 ms | conferma     94.1 ms | piante: dal fondo 0, intere 31
+spento 1 B2 giro 1 | Sposta 1 muro multistrato                  | pianta sola          | prima (intera) | elementi    109 | inizio     19.1 ms | fotogramma mediana    6.72 p95    7.22 ms | conferma     26.6 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta 1 muro multistrato                  | pianta sola          | B-2            | elementi    109 | inizio     19.9 ms | fotogramma mediana    6.95 p95    7.69 ms | conferma     15.5 ms | piante: dal fondo 0, intere 32
+spento 1 B2 giro 1 | Sposta gruppo misto (casa)                 | pianta sola          | prima (intera) | elementi    640 | inizio     84.0 ms | fotogramma mediana   33.80 p95   34.93 ms | conferma     49.5 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta gruppo misto (casa)                 | pianta sola          | B-2            | elementi    640 | inizio     56.3 ms | fotogramma mediana   22.36 p95   27.85 ms | conferma     65.8 ms | piante: dal fondo 0, intere 32
+spento 1 B2 giro 1 | Sposta 1 linea su 10000                    | con vista 3D accanto | prima (intera) | elementi  10640 | inizio    209.4 ms | fotogramma mediana  126.23 p95  189.15 ms | conferma    165.5 ms | piante: dal fondo 0, intere 0
+spento 1 B2 giro 1 | Sposta 1 linea su 10000                    | con vista 3D accanto | B-2            | elementi  10640 | inizio    222.5 ms | fotogramma mediana   57.12 p95   70.77 ms | conferma    107.6 ms | piante: dal fondo 32, intere 0
+spento 1 B3 giro 1 | BIM 24: Sposta 1 muro                                | B-3            | elementi   3760 | inizio    622.1 ms | fotogramma mediana  253.98 p95 2889.78 ms | conferma    934.4 ms | piante: dal fondo 12, intere 0
+spento 1 B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | prima (B-2)    | elementi   3760 | inizio    633.4 ms | fotogramma mediana 3244.38 p95 6129.23 ms | conferma   3657.9 ms | piante: dal fondo 0, intere 12
+spento 1 B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | B-3            | elementi   3760 | inizio    663.7 ms | fotogramma mediana  394.92 p95 4013.17 ms | conferma    848.7 ms | piante: dal fondo 9, intere 3
+spento 1 B3 giro 1 | BIM 24: Sposta 1 porta                               | prima (B-2)    | elementi   3760 | inizio    666.9 ms | fotogramma mediana   35.41 p95 5668.18 ms | conferma    651.5 ms | piante: dal fondo 0, intere 3
+spento 1 B3 giro 1 | BIM 24: Sposta 1 porta                               | B-3            | elementi   3760 | inizio    635.4 ms | fotogramma mediana   35.33 p95 3388.97 ms | conferma    608.6 ms | piante: dal fondo 3, intere 0
+spento 1 B3 giro 1 | BIM 24: Sposta 1 pilastro                            | prima (B-2)    | elementi   3760 | inizio    660.9 ms | fotogramma mediana 3082.22 p95 5771.86 ms | conferma   3167.6 ms | piante: dal fondo 0, intere 12
+spento 1 B3 giro 1 | BIM 24: Sposta 1 pilastro                            | B-3            | elementi   3760 | inizio    761.9 ms | fotogramma mediana  218.37 p95 3006.00 ms | conferma    764.7 ms | piante: dal fondo 12, intere 0
+spento 1 B3 giro 1 | BIM 24: Sposta i muri di una copia                   | prima (B-2)    | elementi   3760 | inizio    773.6 ms | fotogramma mediana 3279.79 p95 6333.00 ms | conferma   3729.5 ms | piante: dal fondo 0, intere 12
+spento 1 B3 giro 1 | BIM 24: Sposta i muri di una copia                   | B-3            | elementi   3760 | inizio    662.1 ms | fotogramma mediana  253.82 p95 2832.81 ms | conferma    789.9 ms | piante: dal fondo 12, intere 0
+spento 1 B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | prima (B-2)    | elementi   3760 | inizio   1019.8 ms | fotogramma mediana 3016.02 p95 5694.07 ms | conferma   3540.8 ms | piante: dal fondo 0, intere 12
+spento 1 B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | B-3            | elementi   3760 | inizio    806.6 ms | fotogramma mediana  358.01 p95 3067.88 ms | conferma    747.1 ms | piante: dal fondo 12, intere 0
+acceso 1 BENCH CAD 10000 linee: zoom lento                  |     1.30 p95     1.92 p99     3.84 max     4.18
+acceso 1 BENCH CAD 10000 linee: zoom rapido                 |     1.43 p95     2.02 p99     3.42 max    13.25
+acceso 1 BENCH CAD 10000 linee: pan lento                   |     0.99 p95     1.15 p99     1.36 max     1.42
+acceso 1 BENCH CAD 10000 linee: pan rapido                  |     1.34 p95     1.54 p99     1.62 max     1.66
+acceso 1 BENCH CAD 10000 linee: fine del movimento          |     1.97 p95     2.49 p99     2.65 max     2.75
+acceso 1 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     2.96 p95     4.27 p99     4.79 max     4.87
+acceso 1 BENCH BIM 8 copie: zoom lento                      |     1.07 p95     1.59 p99     2.41 max     2.58
+acceso 1 BENCH BIM 8 copie: zoom rapido                     |     1.31 p95     1.65 p99     1.78 max     3.12
+acceso 1 BENCH BIM 8 copie: pan lento                       |     1.04 p95     1.61 p99     1.82 max     2.10
+acceso 1 BENCH BIM 8 copie: pan rapido                      |     1.00 p95     1.31 p99     1.45 max     1.49
+acceso 1 BENCH BIM 8 copie: fine del movimento              |     8.49 p95     9.05 p99     9.61 max     9.71
+acceso 1 BENCH BIM 8 copie: mouse che si muove, vista ferma |     9.05 p95    11.34 p99    12.42 max    13.59
+acceso 1 BENCH BIM 24 copie: zoom lento                     |     2.23 p95     3.49 p99     4.90 max     5.61
+acceso 1 BENCH BIM 24 copie: zoom rapido                    |     3.28 p95     4.50 p99     4.99 max     5.72
+acceso 1 BENCH BIM 24 copie: pan lento                      |     2.52 p95     2.79 p99     3.23 max     5.37
+acceso 1 BENCH BIM 24 copie: pan rapido                     |     2.58 p95     2.84 p99     3.16 max     3.51
+acceso 1 BENCH BIM 24 copie: fine del movimento             |    27.81 p95    30.38 p99    31.12 max    31.15
+acceso 1 BENCH BIM 24 copie: mouse che si muove, vista ferma |    23.62 p95    32.80 p99    34.33 max    36.42
+acceso 1 B2 giro 1 | Sposta 1 linea su 10000                    | pianta sola          | B-2            | elementi  10640 | inizio    166.4 ms | fotogramma mediana   36.20 p95   39.05 ms | conferma     89.4 ms | piante: dal fondo 32, intere 0
+acceso 1 B2 giro 1 | Sposta 160 linee su 10000                  | pianta sola          | prima (intera) | elementi  10640 | inizio    248.6 ms | fotogramma mediana  117.40 p95  174.44 ms | conferma    207.4 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta 160 linee su 10000                  | pianta sola          | B-2            | elementi  10640 | inizio    254.7 ms | fotogramma mediana   52.91 p95   72.77 ms | conferma    122.7 ms | piante: dal fondo 32, intere 0
+acceso 1 B2 giro 1 | Sposta 640 linee su 10000                  | pianta sola          | prima (intera) | elementi  10640 | inizio    216.6 ms | fotogramma mediana  110.56 p95  133.36 ms | conferma    188.6 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta 640 linee su 10000                  | pianta sola          | B-2            | elementi  10640 | inizio    203.9 ms | fotogramma mediana   45.67 p95   49.41 ms | conferma    114.8 ms | piante: dal fondo 32, intere 0
+acceso 1 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | prima (intera) | elementi  10640 | inizio    208.5 ms | fotogramma mediana  111.76 p95  120.05 ms | conferma    194.1 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | elementi  10640 | inizio    207.5 ms | fotogramma mediana   53.33 p95   56.06 ms | conferma    124.7 ms | piante: dal fondo 32, intere 0
+acceso 1 B2 giro 1 | Sposta 10000 linee su 10000                | pianta sola          | prima (intera) | elementi  10640 | inizio    328.0 ms | fotogramma mediana  154.56 p95  195.67 ms | conferma    258.3 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta 10000 linee su 10000                | pianta sola          | B-2            | elementi  10640 | inizio    294.2 ms | fotogramma mediana  171.25 p95  244.24 ms | conferma    319.5 ms | piante: dal fondo 0, intere 31
+acceso 1 B2 giro 1 | Sposta con Ctrl (copie) 1 linea su 10000   | pianta sola          | prima (intera) | elementi  10642 | inizio    329.7 ms | fotogramma mediana  104.44 p95  132.30 ms | conferma    231.1 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta con Ctrl (copie) 1 linea su 10000   | pianta sola          | B-2            | elementi  10642 | inizio    291.6 ms | fotogramma mediana   50.06 p95   73.82 ms | conferma    222.4 ms | piante: dal fondo 34, intere 0
+acceso 1 B2 giro 1 | Sposta 1 muro (casa)                       | pianta sola          | prima (intera) | elementi    640 | inizio     60.2 ms | fotogramma mediana   24.92 p95   26.90 ms | conferma    120.0 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta 1 muro (casa)                       | pianta sola          | B-2            | elementi    640 | inizio     44.5 ms | fotogramma mediana   18.60 p95   23.02 ms | conferma     50.0 ms | piante: dal fondo 0, intere 31
+acceso 1 B2 giro 1 | Sposta muri con aperture (casa)            | pianta sola          | prima (intera) | elementi    640 | inizio     57.8 ms | fotogramma mediana   20.74 p95   41.97 ms | conferma     92.8 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta muri con aperture (casa)            | pianta sola          | B-2            | elementi    640 | inizio     53.1 ms | fotogramma mediana   21.69 p95   27.05 ms | conferma     54.4 ms | piante: dal fondo 0, intere 31
+acceso 1 B2 giro 1 | Sposta 1 muro multistrato                  | pianta sola          | prima (intera) | elementi    109 | inizio     14.2 ms | fotogramma mediana    4.16 p95    5.13 ms | conferma     16.4 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta 1 muro multistrato                  | pianta sola          | B-2            | elementi    109 | inizio     11.8 ms | fotogramma mediana    5.29 p95    5.96 ms | conferma      8.7 ms | piante: dal fondo 0, intere 32
+acceso 1 B2 giro 1 | Sposta gruppo misto (casa)                 | pianta sola          | prima (intera) | elementi    640 | inizio     44.6 ms | fotogramma mediana   20.84 p95   27.91 ms | conferma     56.2 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta gruppo misto (casa)                 | pianta sola          | B-2            | elementi    640 | inizio     44.7 ms | fotogramma mediana   20.95 p95   28.26 ms | conferma     49.8 ms | piante: dal fondo 0, intere 32
+acceso 1 B2 giro 1 | Sposta 1 linea su 10000                    | con vista 3D accanto | prima (intera) | elementi  10640 | inizio    191.2 ms | fotogramma mediana  122.75 p95  191.07 ms | conferma    157.0 ms | piante: dal fondo 0, intere 0
+acceso 1 B2 giro 1 | Sposta 1 linea su 10000                    | con vista 3D accanto | B-2            | elementi  10640 | inizio    188.4 ms | fotogramma mediana   46.97 p95   60.33 ms | conferma    112.0 ms | piante: dal fondo 32, intere 0
+acceso 1 B3 giro 1 | BIM 24: Sposta 1 muro                                | B-3            | elementi   3760 | inizio    693.0 ms | fotogramma mediana  212.05 p95 3065.00 ms | conferma    875.7 ms | piante: dal fondo 12, intere 0
+acceso 1 B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | prima (B-2)    | elementi   3760 | inizio    635.9 ms | fotogramma mediana 3149.53 p95 6013.74 ms | conferma   3517.0 ms | piante: dal fondo 0, intere 12
+acceso 1 B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | B-3            | elementi   3760 | inizio    659.8 ms | fotogramma mediana  285.13 p95 3315.63 ms | conferma    762.2 ms | piante: dal fondo 9, intere 3
+acceso 1 B3 giro 1 | BIM 24: Sposta 1 porta                               | prima (B-2)    | elementi   3760 | inizio    647.7 ms | fotogramma mediana   36.69 p95 5604.43 ms | conferma    552.6 ms | piante: dal fondo 0, intere 3
+acceso 1 B3 giro 1 | BIM 24: Sposta 1 porta                               | B-3            | elementi   3760 | inizio    544.7 ms | fotogramma mediana   32.99 p95 2952.52 ms | conferma    503.9 ms | piante: dal fondo 3, intere 0
+acceso 1 B3 giro 1 | BIM 24: Sposta 1 pilastro                            | prima (B-2)    | elementi   3760 | inizio    685.7 ms | fotogramma mediana 3024.96 p95 5926.88 ms | conferma   3490.5 ms | piante: dal fondo 0, intere 12
+acceso 1 B3 giro 1 | BIM 24: Sposta 1 pilastro                            | B-3            | elementi   3760 | inizio    560.2 ms | fotogramma mediana  153.05 p95 2734.19 ms | conferma    729.2 ms | piante: dal fondo 12, intere 0
+acceso 1 B3 giro 1 | BIM 24: Sposta i muri di una copia                   | prima (B-2)    | elementi   3760 | inizio    865.9 ms | fotogramma mediana 3083.53 p95 5934.85 ms | conferma   3773.4 ms | piante: dal fondo 0, intere 12
+acceso 1 B3 giro 1 | BIM 24: Sposta i muri di una copia                   | B-3            | elementi   3760 | inizio    750.1 ms | fotogramma mediana  254.69 p95 3504.25 ms | conferma   1686.8 ms | piante: dal fondo 12, intere 0
+acceso 1 B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | prima (B-2)    | elementi   3760 | inizio    814.0 ms | fotogramma mediana 2899.20 p95 5934.59 ms | conferma   3628.7 ms | piante: dal fondo 0, intere 12
+acceso 1 B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | B-3            | elementi   3760 | inizio    728.4 ms | fotogramma mediana  285.03 p95 3037.65 ms | conferma   1128.3 ms | piante: dal fondo 12, intere 0
+prima 2 BENCH CAD 10000 linee: zoom lento                  |     1.70 p95     7.09 p99     8.19 max    15.89
+prima 2 BENCH CAD 10000 linee: zoom rapido                 |     2.42 p95     6.56 p99     7.54 max     9.51
+prima 2 BENCH CAD 10000 linee: pan lento                   |     1.66 p95     1.84 p99     1.87 max     1.95
+prima 2 BENCH CAD 10000 linee: pan rapido                  |     1.96 p95     5.31 p99     8.80 max    22.81
+prima 2 BENCH CAD 10000 linee: fine del movimento          |     3.85 p95     4.99 p99     6.06 max     9.13
+prima 2 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     4.20 p95     6.74 p99     7.06 max     8.04
+prima 2 BENCH BIM 8 copie: zoom lento                      |     2.64 p95     5.37 p99    12.75 max    15.79
+prima 2 BENCH BIM 8 copie: zoom rapido                     |     5.63 p95    15.42 p99    18.31 max    20.07
+prima 2 BENCH BIM 8 copie: pan lento                       |     2.76 p95     4.24 p99     6.16 max     7.67
+prima 2 BENCH BIM 8 copie: pan rapido                      |     2.70 p95     3.43 p99     3.50 max     4.02
+prima 2 BENCH BIM 8 copie: fine del movimento              |    10.73 p95    14.35 p99    17.27 max    17.29
+prima 2 BENCH BIM 8 copie: mouse che si muove, vista ferma |     8.23 p95     8.86 p99     9.28 max     9.44
+prima 2 BENCH BIM 24 copie: zoom lento                     |     6.15 p95    14.41 p99    34.57 max    38.29
+prima 2 BENCH BIM 24 copie: zoom rapido                    |    12.37 p95    38.24 p99    42.11 max    49.63
+prima 2 BENCH BIM 24 copie: pan lento                      |     5.33 p95     5.86 p99     6.56 max     9.15
+prima 2 BENCH BIM 24 copie: pan rapido                     |     4.77 p95     6.61 p99     7.50 max    11.24
+prima 2 BENCH BIM 24 copie: fine del movimento             |    41.02 p95    44.11 p99    44.25 max    45.25
+prima 2 BENCH BIM 24 copie: mouse che si muove, vista ferma |    30.98 p95    36.38 p99    41.40 max    46.82
+spento 2 BENCH CAD 10000 linee: zoom lento                  |     2.07 p95     2.94 p99     7.78 max    10.01
+spento 2 BENCH CAD 10000 linee: zoom rapido                 |     2.49 p95     7.04 p99     7.32 max     9.23
+spento 2 BENCH CAD 10000 linee: pan lento                   |     1.57 p95     1.72 p99     1.77 max     1.85
+spento 2 BENCH CAD 10000 linee: pan rapido                  |     1.51 p95     1.74 p99     1.95 max     2.59
+spento 2 BENCH CAD 10000 linee: fine del movimento          |     3.85 p95     5.00 p99     5.12 max     6.93
+spento 2 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     3.00 p95     3.30 p99     3.57 max     3.66
+spento 2 BENCH BIM 8 copie: zoom lento                      |     2.76 p95     7.02 p99    13.90 max    16.88
+spento 2 BENCH BIM 8 copie: zoom rapido                     |     5.74 p95    14.84 p99    19.03 max    21.73
+spento 2 BENCH BIM 8 copie: pan lento                       |     2.66 p95     3.78 p99     4.23 max     4.39
+spento 2 BENCH BIM 8 copie: pan rapido                      |     2.49 p95     2.86 p99     3.04 max     3.25
+spento 2 BENCH BIM 8 copie: fine del movimento              |    14.37 p95    19.15 p99    19.37 max    19.78
+spento 2 BENCH BIM 8 copie: mouse che si muove, vista ferma |    10.01 p95    11.80 p99    13.79 max    14.85
+spento 2 BENCH BIM 24 copie: zoom lento                     |     4.81 p95    10.09 p99    29.69 max    31.65
+spento 2 BENCH BIM 24 copie: zoom rapido                    |    14.24 p95    44.91 p99    58.87 max    67.99
+spento 2 BENCH BIM 24 copie: pan lento                      |     6.01 p95     7.81 p99     8.27 max     9.19
+spento 2 BENCH BIM 24 copie: pan rapido                     |     5.48 p95     5.83 p99     6.05 max     6.13
+spento 2 BENCH BIM 24 copie: fine del movimento             |    45.87 p95    54.07 p99    55.28 max    55.54
+spento 2 BENCH BIM 24 copie: mouse che si muove, vista ferma |    29.75 p95    41.41 p99    42.74 max    62.41
+acceso 2 BENCH CAD 10000 linee: zoom lento                  |     1.92 p95     3.62 p99     8.32 max    10.04
+acceso 2 BENCH CAD 10000 linee: zoom rapido                 |     2.01 p95     3.78 p99     6.38 max    18.72
+acceso 2 BENCH CAD 10000 linee: pan lento                   |     1.23 p95     1.47 p99     1.82 max     2.02
+acceso 2 BENCH CAD 10000 linee: pan rapido                  |     1.25 p95     1.52 p99     1.65 max     2.88
+acceso 2 BENCH CAD 10000 linee: fine del movimento          |     2.31 p95     3.12 p99     3.20 max     3.43
+acceso 2 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     4.26 p95     6.11 p99     7.06 max    17.34
+acceso 2 BENCH BIM 8 copie: zoom lento                      |     1.55 p95     1.97 p99     3.04 max     3.08
+acceso 2 BENCH BIM 8 copie: zoom rapido                     |     1.89 p95     2.75 p99     2.92 max     3.46
+acceso 2 BENCH BIM 8 copie: pan lento                       |     1.49 p95     1.99 p99     2.31 max     2.50
+acceso 2 BENCH BIM 8 copie: pan rapido                      |     1.89 p95     2.31 p99     2.62 max     3.08
+acceso 2 BENCH BIM 8 copie: fine del movimento              |    11.35 p95    14.81 p99    15.53 max    15.76
+acceso 2 BENCH BIM 8 copie: mouse che si muove, vista ferma |    10.79 p95    13.09 p99    17.64 max    20.45
+acceso 2 BENCH BIM 24 copie: zoom lento                     |     2.93 p95     3.77 p99     4.42 max     5.12
+acceso 2 BENCH BIM 24 copie: zoom rapido                    |     3.01 p95     3.44 p99     3.59 max     4.67
+acceso 2 BENCH BIM 24 copie: pan lento                      |     2.02 p95     2.32 p99     2.65 max     2.73
+acceso 2 BENCH BIM 24 copie: pan rapido                     |     2.04 p95     2.18 p99     2.21 max     2.23
+acceso 2 BENCH BIM 24 copie: fine del movimento             |    22.10 p95    27.49 p99    28.66 max    28.97
+acceso 2 BENCH BIM 24 copie: mouse che si muove, vista ferma |    23.72 p95    26.27 p99    27.41 max    28.77
+prima 3 BENCH CAD 10000 linee: zoom lento                  |     1.74 p95     2.43 p99     6.57 max     8.29
+prima 3 BENCH CAD 10000 linee: zoom rapido                 |     2.27 p95     6.37 p99     6.61 max     7.98
+prima 3 BENCH CAD 10000 linee: pan lento                   |     1.33 p95     1.40 p99     1.43 max     1.43
+prima 3 BENCH CAD 10000 linee: pan rapido                  |     1.34 p95     1.43 p99     1.47 max     1.55
+prima 3 BENCH CAD 10000 linee: fine del movimento          |     3.52 p95     3.91 p99     3.98 max     5.46
+prima 3 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     2.78 p95     2.94 p99     2.98 max     3.02
+prima 3 BENCH BIM 8 copie: zoom lento                      |     2.02 p95     2.72 p99     9.30 max    10.74
+prima 3 BENCH BIM 8 copie: zoom rapido                     |     3.37 p95     9.93 p99    12.49 max    12.96
+prima 3 BENCH BIM 8 copie: pan lento                       |     1.55 p95     1.61 p99     1.62 max     1.63
+prima 3 BENCH BIM 8 copie: pan rapido                      |     1.56 p95     1.62 p99     1.63 max     1.65
+prima 3 BENCH BIM 8 copie: fine del movimento              |    10.71 p95    11.70 p99    11.83 max    12.78
+prima 3 BENCH BIM 8 copie: mouse che si muove, vista ferma |     8.29 p95     8.91 p99     9.45 max     9.92
+prima 3 BENCH BIM 24 copie: zoom lento                     |     7.37 p95    17.69 p99    35.33 max    39.72
+prima 3 BENCH BIM 24 copie: zoom rapido                    |    11.15 p95    37.42 p99    44.92 max    46.95
+prima 3 BENCH BIM 24 copie: pan lento                      |     5.82 p95     7.60 p99     9.19 max    10.19
+prima 3 BENCH BIM 24 copie: pan rapido                     |     4.62 p95     5.21 p99     6.26 max     6.39
+prima 3 BENCH BIM 24 copie: fine del movimento             |    44.06 p95    49.76 p99    59.59 max    68.51
+prima 3 BENCH BIM 24 copie: mouse che si muove, vista ferma |    26.98 p95    37.42 p99    41.57 max    42.94
+spento 3 BENCH CAD 10000 linee: zoom lento                  |     2.67 p95     3.63 p99     8.61 max    11.37
+spento 3 BENCH CAD 10000 linee: zoom rapido                 |     3.33 p95     8.31 p99     9.82 max    11.02
+spento 3 BENCH CAD 10000 linee: pan lento                   |     2.04 p95     2.89 p99     2.96 max     3.09
+spento 3 BENCH CAD 10000 linee: pan rapido                  |     2.02 p95     2.95 p99     2.99 max     3.01
+spento 3 BENCH CAD 10000 linee: fine del movimento          |     5.58 p95     9.60 p99    12.49 max    15.95
+spento 3 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     4.56 p95     7.20 p99     7.85 max     8.22
+spento 3 BENCH BIM 8 copie: zoom lento                      |     2.49 p95     5.71 p99    12.18 max    18.39
+spento 3 BENCH BIM 8 copie: zoom rapido                     |     2.91 p95     9.39 p99    11.96 max    14.74
+spento 3 BENCH BIM 8 copie: pan lento                       |     1.72 p95     1.79 p99     1.87 max     2.21
+spento 3 BENCH BIM 8 copie: pan rapido                      |     1.69 p95     1.77 p99     1.82 max     1.83
+spento 3 BENCH BIM 8 copie: fine del movimento              |    10.71 p95    11.83 p99    12.09 max    12.43
+spento 3 BENCH BIM 8 copie: mouse che si muove, vista ferma |     8.95 p95    14.58 p99    16.57 max    19.80
+spento 3 BENCH BIM 24 copie: zoom lento                     |     4.51 p95    10.46 p99    30.05 max    32.76
+spento 3 BENCH BIM 24 copie: zoom rapido                    |     9.04 p95    30.53 p99    46.22 max    51.89
+spento 3 BENCH BIM 24 copie: pan lento                      |     6.15 p95     9.29 p99    14.11 max    24.52
+spento 3 BENCH BIM 24 copie: pan rapido                     |     3.35 p95     4.09 p99     4.25 max     4.31
+spento 3 BENCH BIM 24 copie: fine del movimento             |    36.30 p95    43.47 p99    44.31 max    48.63
+spento 3 BENCH BIM 24 copie: mouse che si muove, vista ferma |    29.69 p95    34.32 p99    41.40 max    44.93
+acceso 3 BENCH CAD 10000 linee: zoom lento                  |     1.65 p95     2.21 p99     3.63 max     4.60
+acceso 3 BENCH CAD 10000 linee: zoom rapido                 |     2.00 p95     3.00 p99     4.62 max    14.67
+acceso 3 BENCH CAD 10000 linee: pan lento                   |     1.58 p95     1.77 p99     2.05 max     2.08
+acceso 3 BENCH CAD 10000 linee: pan rapido                  |     1.68 p95     2.60 p99     2.78 max     2.84
+acceso 3 BENCH CAD 10000 linee: fine del movimento          |     3.26 p95     4.24 p99     4.24 max     7.04
+acceso 3 BENCH CAD 10000 linee: mouse che si muove, vista ferma |     4.07 p95     5.83 p99     5.97 max     6.13
+acceso 3 BENCH BIM 8 copie: zoom lento                      |     0.99 p95     1.35 p99     2.13 max     2.35
+acceso 3 BENCH BIM 8 copie: zoom rapido                     |     1.23 p95     1.36 p99     1.50 max     2.78
+acceso 3 BENCH BIM 8 copie: pan lento                       |     0.93 p95     1.00 p99     1.02 max     1.03
+acceso 3 BENCH BIM 8 copie: pan rapido                      |     0.93 p95     1.00 p99     1.02 max     1.05
+acceso 3 BENCH BIM 8 copie: fine del movimento              |     7.81 p95     8.39 p99     8.50 max     9.86
+acceso 3 BENCH BIM 8 copie: mouse che si muove, vista ferma |     7.17 p95     8.46 p99     9.19 max     9.67
+acceso 3 BENCH BIM 24 copie: zoom lento                     |     2.03 p95     2.44 p99     3.24 max     3.40
+acceso 3 BENCH BIM 24 copie: zoom rapido                    |     2.18 p95     2.44 p99     2.55 max     3.57
+acceso 3 BENCH BIM 24 copie: pan lento                      |     2.02 p95     2.12 p99     2.17 max     2.26
+acceso 3 BENCH BIM 24 copie: pan rapido                     |     2.02 p95     2.17 p99     2.24 max     2.29
+acceso 3 BENCH BIM 24 copie: fine del movimento             |    22.26 p95    25.82 p99    26.96 max    27.13
+acceso 3 BENCH BIM 24 copie: mouse che si muove, vista ferma |    22.99 p95    28.14 p99    29.10 max    43.86
+
+## Sposta 1000 linee, giri aggiunti
+prima 2 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | mediana   50.59 p95   56.19 ms | conferma    120.4 
+spento 2 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | mediana   58.92 p95   98.38 ms | conferma    120.9 
+acceso 2 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | mediana   47.97 p95   65.80 ms | conferma    113.6 
+prima 3 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | mediana   45.97 p95   57.41 ms | conferma    113.0 
+spento 3 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | mediana   62.05 p95   90.69 ms | conferma    133.6 
+acceso 3 B2 giro 1 | Sposta 1000 linee su 10000                 | pianta sola          | B-2            | mediana   47.44 p95   54.43 ms | conferma    106.4 
