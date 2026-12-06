@@ -18,7 +18,7 @@ use creabim_geom::recompose::Whole;
 
 /// How each plan of a preview was drawn since last asked: made from the
 /// fondo (`None`), or whole and why.
-fn taken() -> Vec<Option<Whole>> {
+pub(super) fn taken() -> Vec<Option<Whole>> {
     crate::app::RECOMPOSED.with(|r| std::mem::take(&mut *r.borrow_mut()))
 }
 
@@ -26,7 +26,7 @@ fn taken() -> Vec<Option<Whole>> {
 /// checks on. `Bench::new` turns them off for every test running beside
 /// it unless CHECK_ONLY is set (the checks of B-S and of the index read
 /// them), as `equivalenza::scene` does.
-fn checking() {
+pub(super) fn checking() {
     CHECK_ONLY.with(|c| c.set(true));
 }
 
@@ -39,7 +39,7 @@ fn house_and_lines(all: usize, moved: std::ops::Range<usize>) -> (Bench, Vec<Ele
 
 /// The pointer to `p`, then still a frame (the plan follows a frame
 /// late: OS-2), and the drawing shown checked.
-fn hover_checked(b: &mut Bench, p: egui::Pos2, what: &str) -> Vec<PlanItem> {
+pub(super) fn hover_checked(b: &mut Bench, p: egui::Pos2, what: &str) -> Vec<PlanItem> {
     b.hover(p);
     b.frame(vec![]);
     drawn_whole(b, what)
@@ -361,27 +361,27 @@ fn made_from_the_fondo_the_plan_still_follows_a_frame_late() {
 }
 
 /// One run measured by [`bench_p7_b2_turns`].
-struct Run {
+pub(super) struct Run {
     /// From the command given to the first frame with the preview in
     /// place (the fondo drawn there), in ms.
-    start: f64,
+    pub(super) start: f64,
     /// Each frame following the pointer, in ms.
-    frames: Vec<f64>,
+    pub(super) frames: Vec<f64>,
     /// The click that confirms (or leaves a copy, or lets go of the grip)
     /// and the frame after it, in ms.
-    confirm: f64,
-    elements: usize,
+    pub(super) confirm: f64,
+    pub(super) elements: usize,
     /// Plans made from the fondo, and drawn whole.
-    fondo: usize,
-    whole: usize,
+    pub(super) fondo: usize,
+    pub(super) whole: usize,
 }
 
-fn ms(t: Instant) -> f64 {
+pub(super) fn ms(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1000.0
 }
 
 /// The pointer round `at`, frame `k` of a run.
-fn round_about(at: egui::Pos2, k: usize) -> egui::Pos2 {
+pub(super) fn round_about(at: egui::Pos2, k: usize) -> egui::Pos2 {
     let a = k as f32 * 0.37;
     at + egui::vec2(30.0 * a.cos() + (k % 7) as f32, 22.0 * a.sin())
 }
@@ -389,7 +389,7 @@ fn round_about(at: egui::Pos2, k: usize) -> egui::Pos2 {
 /// The frames of a run, the frame times with the 3D view's snaps when
 /// [`WITH_3D`] is set; then (not timed) the drawing shown checked against
 /// the whole plan.
-fn follow(b: &mut Bench, at: egui::Pos2, frames: usize, what: &str) -> Vec<f64> {
+pub(super) fn follow(b: &mut Bench, at: egui::Pos2, frames: usize, what: &str) -> Vec<f64> {
     let f = (0..frames)
         .map(|k| {
             let c = hover_with_3d(b, round_about(at, k));
@@ -401,7 +401,7 @@ fn follow(b: &mut Bench, at: egui::Pos2, frames: usize, what: &str) -> Vec<f64> 
     f
 }
 
-fn done(b: &mut Bench, what: &str, start: f64, frames: Vec<f64>, confirm: f64) -> Run {
+pub(super) fn done(b: &mut Bench, what: &str, start: f64, frames: Vec<f64>, confirm: f64) -> Run {
     drawn_whole(b, &format!("{what}, confirmed"));
     let ways = taken();
     Run {
@@ -416,7 +416,13 @@ fn done(b: &mut Bench, what: &str, start: f64, frames: Vec<f64>, confirm: f64) -
 
 /// `c` on `ids` up to its last point, `frames` frames round it, then the
 /// last click.
-fn run_command(mut b: Bench, ids: &[ElementId], c: Command, frames: usize, what: &str) -> Run {
+pub(super) fn run_command(
+    mut b: Bench,
+    ids: &[ElementId],
+    c: Command,
+    frames: usize,
+    what: &str,
+) -> Run {
     b.app.plan.snap.on = true;
     // Offset starts as the pointer comes into the plan (as in bench_edit)
     let offset = c == Command::Offset;
@@ -481,7 +487,7 @@ fn run_grip(mut b: Bench, id: ElementId, frames: usize, what: &str) -> Run {
 
 /// Move with Ctrl: the frames before a copy is left, the click that
 /// leaves it (and the frame after, the next fondo drawn).
-fn run_ctrl(mut b: Bench, ids: &[ElementId], frames: usize, what: &str) -> Run {
+pub(super) fn run_ctrl(mut b: Bench, ids: &[ElementId], frames: usize, what: &str) -> Run {
     b.app.plan.snap.on = true;
     taken();
     let t = Instant::now();

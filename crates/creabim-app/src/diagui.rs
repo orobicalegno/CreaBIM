@@ -350,6 +350,10 @@ impl CreaBimApp {
                     "Pianta intera durante i comandi".into(),
                     crate::app::whole_plans().to_string(),
                 ),
+                (
+                    "Ricostruzione locale BIM (B-3)".into(),
+                    creabim_geom::recompose::local().to_string(),
+                ),
                 ("Tema".into(), s.theme.clone()),
             ],
             elements: crate::diag::kinds(self.doc.model()),
@@ -488,6 +492,20 @@ impl CreaBimApp {
                     .changed()
                 {
                     crate::app::set_whole_plans(whole);
+                }
+                // P-7 B-3: BIM elements drawn again with what is near them
+                let mut local = creabim_geom::recompose::local();
+                if ui
+                    .checkbox(&mut local, "Ricostruzione locale BIM (B-3)")
+                    .on_hover_text(
+                        "Durante Sposta e gli altri comandi, muri, aperture, stanze, quote e gli \
+                         altri elementi BIM ridisegnati con ciò che sta loro vicino, invece della \
+                         pianta intera. Spento: com'era prima di B-3. Per confronto; vale fino \
+                         alla chiusura del programma.",
+                    )
+                    .changed()
+                {
+                    creabim_geom::recompose::set_local(local);
                 }
                 ui.label("Test project (opens as a new project):");
                 ui.horizontal_wrapped(|ui| {

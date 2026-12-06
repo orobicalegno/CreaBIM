@@ -1805,3 +1805,7 @@ mod bs;
 /// P-7 fase B-2: the plan of a preview made from the fondo.
 #[path = "p7b2_tests.rs"]
 mod b2;
+
+/// P-7 fase B-3: the BIM elements drawn again with what is near them.
+#[path = "p7b3_tests.rs"]
+mod b3;

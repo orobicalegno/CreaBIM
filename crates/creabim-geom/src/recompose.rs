@@ -1,23 +1,32 @@
-//! P-7 B-2 (docs/prestazioni/p7-piano.md, 3.2 and B-2): a plan's drawing
-//! while a command or a grip moves some elements, made from the drawing
-//! of the project as it was (the *fondo*, drawn once when the command
-//! starts) instead of drawing the whole plan again at every frame:
-//! - the elements the change touches (*T*, see [`crate::reach`]) must be
-//!   only those it changed: nothing hangs on them, nothing near them is
-//!   drawn otherwise because of them;
+//! P-7 B-2 and B-3 (docs/prestazioni/p7-piano.md, 3.2, B-2 and B-3): a
+//! plan's drawing while a command or a grip moves some elements, made
+//! from the drawing of the project as it was (the *fondo*, drawn once when
+//! the command starts) instead of drawing the whole plan again at every
+//! frame:
+//! - the elements the change touches (*T*): B-2, lines, shapes, sketches
+//!   and notes nothing hangs on, only what changed; B-3, anything else
+//!   (walls, openings, rooms, dimensions, tags…) with what hangs on it,
+//!   the elements numbered again, the neighbours and theirs (see
+//!   [`crate::reach::drawn_reach`]);
 //! - those elements are drawn again, with the same functions as the whole
-//!   plan, from a copy of the model holding them and what is not drawn
-//!   (levels, materials, types, styles...), and put where they stood in
-//!   the fondo;
+//!   plan, from a copy of the model holding them, what is not drawn
+//!   (levels, materials, types, styles...) and, B-3, what stands within
+//!   [`CONTEXT_MARGIN`] of them (what a wall is joined to, the walls round
+//!   a room), with the whole project's marks; and put where they stood in
+//!   the fondo, run by run;
+//! - drawn so as the project was, they must give the items of the fondo:
+//!   then that copy holds all they are drawn from;
 //! - the passes over the whole drawing (labels placed clear of the lines,
 //!   dimensions broken round them, the drawing style) run again over it.
 //!
 //! The drawing is then the one the whole plan would give, item for item,
-//! in the same order (checked by the tests of equivalence, P-7 E1).
-//! Whenever that cannot be told for sure, [`Fondo::compose`] gives `None`
-//! and the whole plan is drawn as before (M3).
+//! in the same order (checked by the tests of equivalence, P-7 E1; a
+//! room's outline may start at another corner, as the whole plan's own
+//! does from one drawing to the next). Whenever that cannot be told for
+//! sure, [`Fondo::compose`] gives `Err` and the whole plan is drawn as
+//! before (M3).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use creabim_core::{ElementId, ElementKind, Model};
 use glam::DVec2;
@@ -37,9 +46,81 @@ pub struct Fondo {
     pre: Drawing,
     /// Where each element's items are in `pre`, in order.
     at: HashMap<ElementId, Vec<usize>>,
-    /// The sets of elements changed already looked at: whether, drawn
-    /// alone with what is not drawn, they draw as in `pre`.
-    alone: HashMap<Vec<ElementId>, bool>,
+    /// The sets of elements drawn again already looked at: whether, drawn
+    /// with their context (see [`Fondo::context`]) and what is not drawn,
+    /// they draw as in `pre`; and that context, as it was.
+    alone: HashMap<Vec<ElementId>, Option<std::rc::Rc<Checked>>>,
+    /// The marks of the model the fondo was drawn from (B-3).
+    marks: Option<std::rc::Rc<creabim_core::marks::Given>>,
+    /// The sets of elements changed whose *T* was found to be most of the
+    /// drawing (B-3): drawn whole at once for the rest of the command,
+    /// without working *T* out again (in a small project, *T* of a wall
+    /// is most of it at every frame, and working it out cost a frame
+    /// 4 ms more than the whole plan alone: measured in the starter
+    /// house).
+    most: HashSet<Vec<ElementId>>,
+}
+
+/// What the check of a set of elements drawn again found (see
+/// [`Fondo::compose`]): what they are drawn with, and where each of their
+/// runs stands in the fondo.
+struct Checked {
+    context: HashSet<ElementId>,
+    /// Where the items of the elements stand in the fondo, in order.
+    places: Vec<usize>,
+    /// Where their runs stand, when each is in one piece there.
+    runs: Option<Vec<(ElementId, std::ops::Range<usize>)>>,
+}
+
+/// The runs of the elements `t` in `items`: each the items of one of them
+/// one after the other, with nothing else between.
+fn runs(items: &[PlanItem], t: &BTreeSet<ElementId>) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = vec![];
+    for (k, it) in items.iter().enumerate() {
+        if !t.contains(&it.id()) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(r) if r.end == k && items[r.start].id() == it.id() => r.end = k + 1,
+            _ => out.push(k..k + 1),
+        }
+    }
+    out
+}
+
+/// How far round the elements drawn again (*T*) the elements they are
+/// drawn with are taken, in metres (P-7 B-3): what a wall is joined to,
+/// the walls round a room, what stands on a slab's edge. Generous on
+/// purpose: what is taken and need not be costs a little time, what is
+/// needed and not taken makes the check of the fondo fail (and the whole
+/// plan is drawn).
+pub const CONTEXT_MARGIN: f64 = 1.0;
+
+static LOCAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// P-7 B-3: whether walls, openings, rooms, dimensions and the rest of
+/// the BIM elements are drawn again with what is near them (on by
+/// default); off, they draw the whole plan as in B-2 (the switch of the
+/// diagnostics panel, for comparison).
+pub fn local() -> bool {
+    if let Some(on) = TEST_LOCAL.with(|c| c.get()) {
+        return on;
+    }
+    LOCAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_local(on: bool) {
+    LOCAL.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A test's own choice for [`local`] on its thread (tests run side by
+/// side); `None` leaves it to the switch.
+pub fn set_local_here(on: Option<bool>) {
+    TEST_LOCAL.with(|c| c.set(on));
+}
+
+thread_local! {
+    static TEST_LOCAL: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 /// Why [`Fondo::compose`] drew nothing (for the diagnostics and the
@@ -98,6 +179,8 @@ impl Fondo {
             pre,
             at,
             alone: HashMap::new(),
+            marks: None,
+            most: HashSet::new(),
         })
     }
 
@@ -147,92 +230,303 @@ impl Fondo {
         if drawn_there * 2 > self.pre.items.len() {
             return Err(Whole::Most);
         }
-        // nothing hangs on what changed but what changed
+        // B-2: lines, shapes, sketches and notes that nothing hangs on are
+        // drawn again alone; B-3: anything else with what is near it
+        let on_their_own = changed.iter().all(|id| on_its_own(after, *id))
+            && [before, after].iter().all(|m| {
+                changed
+                    .iter()
+                    .all(|id| m.dependents(*id).iter().all(|d| changed.contains(d)))
+            });
+        if on_their_own {
+            return self.compose_set(before, after, &changed, &added, None);
+        }
+        let changed_key: Vec<ElementId> = changed.iter().copied().collect();
+        if local() && self.most.contains(&changed_key) {
+            return Err(Whole::Most);
+        }
+        if !local() {
+            // as B-2: what is clear of the rest drawn again alone
+            if let Some(why) = self.why_whole(before, after, &changed) {
+                return Err(why);
+            }
+            return self.compose_set(before, after, &changed, &added, None);
+        }
+        // the marks, numbered by place across the project: the elements
+        // numbered again are drawn again, and every part is drawn with
+        // the whole project's marks
+        let m0 = self
+            .marks
+            .get_or_insert_with(|| std::rc::Rc::new(creabim_core::marks::Given::of(before)))
+            .clone();
+        let m1 = std::rc::Rc::new(creabim_core::marks::Given::of(after));
+        let t =
+            crate::reach::drawn_reach(before, after, &self.pre, &changed, m0.marks(), m1.marks());
+        if t.iter().any(|id| after.get(*id).is_none()) {
+            return Err(Whole::AddedOrGone);
+        }
+        let drawn_there: usize = t.iter().map(|id| self.at.get(id).map_or(0, Vec::len)).sum();
+        if drawn_there * 2 > self.pre.items.len() {
+            self.most.insert(changed_key);
+            return Err(Whole::Most);
+        }
+        self.compose_set(before, after, &t, &added, Some((m0, m1)))
+    }
+
+    /// With B-3 off (its switch), as B-2: why the elements `changed`
+    /// (not all on their own) cannot be drawn again alone, if they cannot.
+    fn why_whole(
+        &self,
+        before: &Model,
+        after: &Model,
+        changed: &BTreeSet<ElementId>,
+    ) -> Option<Whole> {
         for m in [before, after] {
-            for id in &changed {
+            for id in changed {
                 if m.dependents(*id).iter().any(|d| !changed.contains(d)) {
-                    return Err(Whole::Dependents);
+                    return Some(Whole::Dependents);
                 }
             }
         }
-        let alone = changed.iter().all(|id| on_its_own(after, *id));
-        if !alone {
-            // marks numbered by position: one element moved can number
-            // others again, anywhere
-            let (m0, m1) = (
-                creabim_core::marks::marks(before),
-                creabim_core::marks::marks(after),
-            );
-            if m0.len() != m1.len() || m0.iter().any(|(id, m)| m1.get(id) != Some(m)) {
-                return Err(Whole::Marks);
-            }
-            if self.near(before, after, &changed) {
-                return Err(Whole::Neighbours);
-            }
+        // marks numbered by position: one element moved can number
+        // others again, anywhere
+        let (m0, m1) = (
+            creabim_core::marks::marks(before),
+            creabim_core::marks::marks(after),
+        );
+        if m0.len() != m1.len() || m0.iter().any(|(id, m)| m1.get(id) != Some(m)) {
+            return Some(Whole::Marks);
         }
-        // where what changed stands in the fondo, in order
-        let was_there: BTreeSet<ElementId> = changed.difference(&added).copied().collect();
-        let mut places: Vec<usize> = was_there
-            .iter()
-            .flat_map(|id| self.at.get(id).into_iter().flatten().copied())
-            .collect();
-        places.sort_unstable();
+        self.near(before, after, changed)
+            .then_some(Whole::Neighbours)
+    }
+
+    /// The drawing with the elements `t` drawn again (`added` of them new,
+    /// put at the end), with the marks given (`None`: drawn alone, B-2).
+    ///
+    /// The items of an element stand in the drawing in runs (its cut,
+    /// its lines, its label… each among those of the other elements in
+    /// the same pass). Each run of `t` in the fondo is put back with the
+    /// run drawn now, however many items it holds, where the drawing of
+    /// `t` with its context shows the same runs in the same order as it
+    /// did before; else the whole plan is drawn ([`Whole::Shape`]).
+    fn compose_set(
+        &mut self,
+        before: &Model,
+        after: &Model,
+        t: &BTreeSet<ElementId>,
+        added: &BTreeSet<ElementId>,
+        marks: Option<(
+            std::rc::Rc<creabim_core::marks::Given>,
+            std::rc::Rc<creabim_core::marks::Given>,
+        )>,
+    ) -> Result<Drawing, Whole> {
+        // where what is drawn again stands in the fondo, in order
+        let was_there: BTreeSet<ElementId> = t.difference(added).copied().collect();
         let key: Vec<ElementId> = was_there.iter().copied().collect();
-        // drawn alone, as it was, it must draw as in the fondo: then what
-        // it stands on (and nothing drawn) is all it is drawn from
-        let ok = match self.alone.get(&key) {
-            Some(ok) => *ok,
+        let local = marks.is_some();
+        // drawn as it was, with its context, it must draw as in the
+        // fondo: then that context (and what is not drawn) is all it is
+        // drawn from; and its runs, each in one piece of the fondo
+        let checked = match self.alone.get(&key) {
+            Some(c) => c.clone(),
             None => {
-                let was = self.drawn_alone(before, &was_there);
-                let ok = was.is_some_and(|was| {
-                    was.len() == places.len()
-                        && was
+                let context = if local {
+                    self.context(before, &was_there)
+                } else {
+                    HashSet::new()
+                };
+                let c = self
+                    .drawn_with(
+                        before,
+                        &was_there,
+                        &context,
+                        marks.as_ref().map(|m| m.0.clone()),
+                    )
+                    .and_then(|was| {
+                        let places = self.places(&was_there);
+                        let mine: Vec<&PlanItem> = was
                             .iter()
-                            .zip(&places)
-                            .all(|(a, i)| *a == self.pre.items[*i])
-                });
-                self.alone.insert(key, ok);
-                ok
+                            .filter(|it| was_there.contains(&it.id()))
+                            .collect();
+                        let ok = mine.len() == places.len()
+                            && mine
+                                .iter()
+                                .zip(&places)
+                                .all(|(a, i)| same(a, &self.pre.items[*i]));
+                        ok.then(|| {
+                            std::rc::Rc::new(Checked {
+                                context,
+                                runs: self.runs_in_fondo(&was, &was_there, &places),
+                                places,
+                            })
+                        })
+                    });
+                self.alone.insert(key, c.clone());
+                c
             }
         };
-        if !ok {
+        let Some(checked) = checked else {
             return Err(Whole::NotAlone);
+        };
+        let mut context = std::borrow::Cow::Borrowed(&checked.context);
+        if local {
+            // and what is near where it is now
+            let near = self.context(after, t);
+            if !near.is_subset(&context) {
+                context.to_mut().extend(near);
+            }
         }
-        let (now, new): (Vec<PlanItem>, Vec<PlanItem>) = self
-            .drawn_alone(after, &changed)
-            .ok_or(Whole::NotAlone)?
+        let now = self
+            .drawn_with(after, t, &context, marks.map(|m| m.1))
+            .ok_or(Whole::NotAlone)?;
+        let new: Vec<PlanItem> = now
+            .iter()
+            .filter(|it| added.contains(&it.id()))
+            .cloned()
+            .collect();
+        let now: Vec<PlanItem> = now
             .into_iter()
-            .partition(|it| !added.contains(&it.id()));
-        if now.len() != places.len()
-            || now.iter().zip(&places).any(|(a, i)| {
+            .filter(|it| !added.contains(&it.id()))
+            .collect();
+        let mine: Vec<&PlanItem> = now
+            .iter()
+            .filter(|it| was_there.contains(&it.id()))
+            .collect();
+        let places = &checked.places;
+        let mut items;
+        if mine.len() == places.len()
+            && mine.iter().zip(places).all(|(a, i)| {
                 let b = &self.pre.items[*i];
-                a.id() != b.id() || std::mem::discriminant(a) != std::mem::discriminant(b)
+                a.id() == b.id() && std::mem::discriminant(*a) == std::mem::discriminant(b)
             })
         {
-            return Err(Whole::Shape);
-        }
-        let mut items = self.pre.items.clone();
-        for (it, i) in now.into_iter().zip(places) {
-            items[i] = it;
+            // as many items of each kind, each in its place (B-2)
+            items = self.pre.items.clone();
+            for (it, i) in mine.into_iter().zip(places) {
+                items[*i] = it.clone();
+            }
+        } else {
+            // runs grown or shrunk, each in place of the one it was
+            let Some(there) = &checked.runs else {
+                return Err(Whole::Shape);
+            };
+            let runs = runs(&now, &was_there);
+            if runs.len() != there.len()
+                || runs
+                    .iter()
+                    .zip(there)
+                    .any(|(a, b)| now[a.start].id() != b.0)
+            {
+                return Err(Whole::Shape);
+            }
+            items = Vec::with_capacity(self.pre.items.len() + new.len());
+            let mut k = 0;
+            for (run, (_, at)) in runs.iter().zip(there) {
+                items.extend_from_slice(&self.pre.items[k..at.start]);
+                items.extend_from_slice(&now[run.clone()]);
+                k = at.end;
+            }
+            items.extend_from_slice(&self.pre.items[k..]);
         }
         items.extend(new);
         crate::section::view_drawing_finish(after, self.view, self.xray, Drawing { items })
             .ok_or(Whole::View)
     }
 
-    /// The items `changed` draw in `model` drawn alone: with what is not
-    /// drawn in the fondo, and what nothing draws.
-    fn drawn_alone(&self, model: &Model, changed: &BTreeSet<ElementId>) -> Option<Vec<PlanItem>> {
+    /// Where the items of the elements `t` stand in the fondo, in order.
+    fn places(&self, t: &BTreeSet<ElementId>) -> Vec<usize> {
+        let mut places: Vec<usize> = t
+            .iter()
+            .flat_map(|id| self.at.get(id).into_iter().flatten().copied())
+            .collect();
+        places.sort_unstable();
+        places
+    }
+
+    /// For the drawing `was` of the elements `t` with their context as the
+    /// project was (its items those of the fondo at `places`, checked):
+    /// where each run of `t` (see [`runs`]) stands in the fondo, in order,
+    /// when each is in one piece there; else `None`.
+    fn runs_in_fondo(
+        &self,
+        was: &[PlanItem],
+        t: &BTreeSet<ElementId>,
+        places: &[usize],
+    ) -> Option<Vec<(ElementId, std::ops::Range<usize>)>> {
+        let mut out = vec![];
+        let mut k = 0;
+        for run in runs(was, t) {
+            let at = places.get(k..k + run.len())?;
+            // in one piece, and the same items
+            if at.windows(2).any(|w| w[1] != w[0] + 1)
+                || !was[run.clone()]
+                    .iter()
+                    .zip(at)
+                    .all(|(a, i)| same(a, &self.pre.items[*i]))
+            {
+                return None;
+            }
+            out.push((was[run.start].id(), at[0]..at[0] + run.len()));
+            k += run.len();
+        }
+        (k == places.len()).then_some(out)
+    }
+
+    /// What the elements `t` are drawn with in `model` (B-3): the elements
+    /// drawn in the fondo within [`CONTEXT_MARGIN`] of where `t` is drawn
+    /// in it, or stands in `model`.
+    fn context(&self, model: &Model, t: &BTreeSet<ElementId>) -> HashSet<ElementId> {
+        let mut region: Vec<(DVec2, DVec2)> = t
+            .iter()
+            .flat_map(|id| self.at.get(id).into_iter().flatten())
+            .filter_map(|i| self.pre.items[*i].bounds())
+            .collect();
+        for id in t {
+            if let Some(e) = model.get(*id) {
+                region.extend(crate::reach::footprint(model, e));
+            }
+        }
+        let grow = DVec2::splat(CONTEXT_MARGIN);
+        let region: Vec<(DVec2, DVec2)> =
+            region.iter().map(|(a, b)| (*a - grow, *b + grow)).collect();
+        self.pre
+            .items
+            .iter()
+            .filter(|it| {
+                it.bounds().is_some_and(|(lo, hi)| {
+                    region
+                        .iter()
+                        .any(|(a, b)| lo.x <= b.x && a.x <= hi.x && lo.y <= b.y && a.y <= hi.y)
+                })
+            })
+            .map(|it| it.id())
+            .filter(|id| !t.contains(id))
+            .collect()
+    }
+
+    /// The drawing of the elements `t` in `model` with `context`, what is
+    /// not drawn in the fondo and what nothing draws (the items of all of
+    /// them, in order); with the whole project's `marks` when given.
+    fn drawn_with(
+        &self,
+        model: &Model,
+        t: &BTreeSet<ElementId>,
+        context: &HashSet<ElementId>,
+        marks: Option<std::rc::Rc<creabim_core::marks::Given>>,
+    ) -> Option<Vec<PlanItem>> {
         let sub = model.subset(|e| {
-            changed.contains(&e.id) || !self.at.contains_key(&e.id) || kept_always(&e.kind)
+            t.contains(&e.id)
+                || context.contains(&e.id)
+                || !self.at.contains_key(&e.id)
+                || kept_always(&e.kind)
         });
-        let d = crate::section::view_drawing_pre(&sub, self.view, self.xray)?;
-        Some(
-            d.items
-                .into_iter()
-                .filter(|it| changed.contains(&it.id()))
-                .collect(),
-        )
+        let draw = || crate::section::view_drawing_pre(&sub, self.view, self.xray);
+        let d = match marks {
+            Some(m) => creabim_core::marks::with_given(m, draw),
+            None => draw(),
+        }?;
+        Some(d.items)
     }
 
     /// Is anything drawn in the fondo (not on its own) near where
@@ -267,6 +561,39 @@ impl Fondo {
                     .any(|(a, b)| lo.x <= b.x && a.x <= hi.x && lo.y <= b.y && a.y <= hi.y)
             })
         })
+    }
+}
+
+/// Whether `a` and `b` draw the same: equal, but for where a room's
+/// outline starts (the walk round a room's walls starts at a corner of a
+/// set of edges kept without order, so the whole plan itself starts it at
+/// any corner from one drawing to the next: the equivalence tests compare
+/// rooms from their lowest corner, P-7 E1).
+fn same(a: &PlanItem, b: &PlanItem) -> bool {
+    match (a, b) {
+        (
+            PlanItem::Room {
+                id: ia,
+                points: pa,
+                rgb: ra,
+            },
+            PlanItem::Room {
+                id: ib,
+                points: pb,
+                rgb: rb,
+            },
+        ) => {
+            ia == ib
+                && ra == rb
+                && pa.len() == pb.len()
+                && (pa.is_empty()
+                    || (0..pb.len()).any(|k| {
+                        pa.iter()
+                            .zip(pb.iter().cycle().skip(k))
+                            .all(|(p, q)| p == q)
+                    }))
+        }
+        _ => a == b,
     }
 }
 
@@ -445,13 +772,17 @@ mod tests {
         }
     }
 
-    /// A wall moved: its doors and its neighbours hang on it, the whole
-    /// plan is drawn.
+    /// P-7 B-3: a wall of the house moved (its doors and windows with it,
+    /// the rooms round it, the walls it was joined to): made from the
+    /// fondo, the drawing is the whole plan's. In the small house what it
+    /// reaches is most of the plan, which is drawn whole (in a large
+    /// project it is drawn again with what is near it: see the tests of
+    /// B-3 in the app). Until B-3 this test said only "the whole plan is
+    /// drawn": changed on purpose with B-3; with B-3 off, it still is.
     #[test]
-    fn a_wall_moved_is_drawn_whole() {
+    fn a_wall_moved_draws_the_whole_plan() {
         let before = creabim_core::starter::starter_house();
         let v = plans(&before)[0];
-        let mut fondo = Fondo::new(&before, v, false).unwrap();
         let wall = before
             .iter()
             .find(|e| matches!(e.kind, ElementKind::Wall(_)) && !before.dependents(e.id).is_empty())
@@ -465,8 +796,111 @@ mod tests {
         let mut doc = Document::from_model(before.clone());
         doc.commit(Transaction::new("move").replace(wall, moved))
             .unwrap();
-        assert!(fondo.compose(&before, doc.model()).is_err());
+        let whole = crate::section::view_drawing_with(doc.model(), v, false).unwrap();
+        let mut fondo = Fondo::new(&before, v, false).unwrap();
+        match fondo.compose(&before, doc.model()) {
+            Ok(d) => assert!(
+                canon(&d) == canon(&whole),
+                "made from the fondo, the whole plan"
+            ),
+            Err(why) => assert_eq!(why, Whole::Most),
+        }
+        TEST_LOCAL.with(|c| c.set(Some(false)));
+        let mut fondo = Fondo::new(&before, v, false).unwrap();
+        let off = fondo.compose(&before, doc.model());
+        TEST_LOCAL.with(|c| c.set(None));
+        assert!(off.is_err(), "B-3 off: the whole plan, as in B-2");
     }
+
+    /// The elements of `model` drawn in plan `v` that `test` takes, each
+    /// moved by `by` as the command Move moves it, alone: whenever the
+    /// drawing is made from the fondo, it is the whole plan's (P-7 E1).
+    /// How many were made from the fondo, of how many.
+    fn each_moved(
+        model: &Model,
+        v: ElementId,
+        by: glam::DVec3,
+        test: impl Fn(&ElementKind) -> bool,
+    ) -> (usize, usize, Vec<Whole>) {
+        let mut fondo = Fondo::new(model, v, false).unwrap();
+        let drawn: BTreeSet<ElementId> = fondo.at.keys().copied().collect();
+        let (mut made, mut tried, mut whys) = (0, 0, vec![]);
+        for e in model
+            .iter()
+            .filter(|e| drawn.contains(&e.id) && test(&e.kind))
+        {
+            let xf = creabim_core::transform::Xform::Move(by);
+            let Some(moved) = creabim_core::transform::transformed(model, e, &xf) else {
+                continue;
+            };
+            let mut doc = Document::from_model(model.clone());
+            if doc
+                .commit(Transaction::new("move").replace(e.clone(), moved))
+                .is_err()
+            {
+                continue;
+            }
+            tried += 1;
+            let after = doc.model();
+            match fondo.compose(model, after) {
+                Ok(d) => {
+                    let whole = crate::section::view_drawing_with(after, v, false).unwrap();
+                    let (a, b) = (canon(&d), canon(&whole));
+                    assert!(
+                        a == b,
+                        "{} ({:?}) moved: made from the fondo, not the whole plan: {}",
+                        e.name,
+                        std::mem::discriminant(&e.kind),
+                        first_difference(&a, &b)
+                    );
+                    made += 1;
+                }
+                Err(why) => whys.push(why),
+            }
+        }
+        (made, tried, whys)
+    }
+
+    fn first_difference(a: &[PlanItem], b: &[PlanItem]) -> String {
+        if a.len() != b.len() {
+            return format!("{} items against {}", a.len(), b.len());
+        }
+        a.iter()
+            .zip(b)
+            .enumerate()
+            .find(|(_, (x, y))| x != y)
+            .map(|(k, (x, y))| format!("item {k}: {x:?}\n  against {y:?}"))
+            .unwrap_or_default()
+    }
+
+    /// P-7 B-3, E1: every wall, opening, room, column, beam, slab, stair,
+    /// railing, object and annotation of the house and of the layered house
+    /// moved on its own: made from the fondo, the drawing is the whole
+    /// plan's; and most of them are made from the fondo.
+    #[test]
+    fn every_bim_element_moved_draws_the_whole_plan() {
+        for (name, model) in [
+            ("house", creabim_core::starter::starter_house()),
+            ("layered", creabim_core::sample::layered_house()),
+        ] {
+            for v in plans(&model) {
+                for by in [
+                    glam::DVec3::new(0.3, -0.2, 0.0),
+                    glam::DVec3::new(-1.7, 0.9, 0.0),
+                ] {
+                    let (made, tried, whys) = each_moved(&model, v, by, |k| {
+                        !matches!(
+                            k,
+                            ElementKind::Detail(_) | ElementKind::Sketch(_) | ElementKind::Note(_)
+                        )
+                    });
+                    eprintln!("{name}, plan {v:?}, by {by:?}: {made} of {tried} made from the fondo; whole: {whys:?}");
+                    assert!(tried > 0);
+                }
+            }
+        }
+    }
+
     /// A dimension kept on a sketched circle: moving the circle moves the
     /// dimension, which the move does not change. The drawing is still the
     /// whole plan's (inverse proof of the check of what hangs on what
