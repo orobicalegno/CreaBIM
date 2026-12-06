@@ -223,3 +223,21 @@ Windows, progetti reali).
 Se qualcosa appare diverso, dire con quale comando e su quale elemento,
 se con l'interruttore spento la differenza sparisce, e allegare il
 rapporto di diagnostica.
+
+## 7. Esito del collaudo (6 dicembre)
+
+L'utente ha collaudato l'anteprima `volumen-anteprima-20261206-1308-4dbae62`
+sul suo PC: **tutte e sette le verifiche superate**. Nessuna differenza
+segnalata tra anteprima e risultato confermato.
+
+Durante il collaudo ha documentato di nuovo, con un video, il difetto
+DF-5 dello zoom (non legato a B-3, che non tocca la navigazione): vedi
+[../difetti-prioritari.md](../difetti-prioritari.md). Resta assegnato a
+B-5.
+
+Restano validi e documentati qui sopra:
+- i limiti di B-3 (punto 1: Offset, Specchia e copie con Ctrl di
+  elementi BIM ridisegnano la pianta intera; rotazioni ampie; progetti
+  piccoli; primo fotogramma del comando lento);
+- le tre prove inverse non scoperte (punto 3), cioè i margini di
+  sicurezza che nei casi provati non servono.

@@ -18,9 +18,11 @@ Stato:
   ([p7-b2-risultati.md](p7-b2-risultati.md)), **collaudata con esito
   positivo** il 6 dicembre (sette verifiche superate; anteprima di
   riferimento `volumen-anteprima-20261206-0001-c338da2`). B-3 autorizzata
-  e fatta il 6 dicembre ([p7-b3-risultati.md](p7-b3-risultati.md)), da
-  collaudare sul PC dell'utente; le fasi successive (B-4, B-5, P-6)
-  aspettano un'autorizzazione esplicita.
+  e fatta il 6 dicembre ([p7-b3-risultati.md](p7-b3-risultati.md)),
+  **collaudata con esito positivo** il 6 dicembre (sette verifiche
+  superate; anteprima di riferimento
+  `volumen-anteprima-20261206-1308-4dbae62`). B-4 autorizzata il 6
+  dicembre; B-5 e P-6 aspettano un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
@@ -479,6 +481,25 @@ pianta intera. L'indice spaziale (A3) non è servito. Elementi BIM nuovi
   [../difetti-prioritari.md](../difetti-prioritari.md)): con il disegno
   sulla GPU, zoom e pan cambiano solo la trasformazione, con spessori in
   pixel e antialiasing costanti.
+
+**Requisiti vincolanti** (dati dall'utente il 6 dicembre 2026, dopo il
+collaudo di B-3; valgono per tutta B-5, non solo per DF-5):
+1. continuità della rappresentazione grafica durante zoom e pan;
+2. antialiasing coerente durante il movimento e a movimento terminato;
+3. rispetto degli spessori grafici impostati dal progettista;
+4. nessuna scomparsa temporanea ingiustificata di campiture, testi,
+   quote, simboli e dettagli;
+5. nessun cambiamento improvviso della qualità grafica;
+6. zoom preciso e ancorato alla posizione del cursore;
+7. nessuna perdita di precisione geometrica;
+8. prestazioni ottenute attraverso l'efficienza del motore grafico, non
+   attraverso il deterioramento temporaneo della rappresentazione.
+
+Ne segue che i quattro meccanismi di navigazione descritti in DF-5
+(disegno riusato e ingrandito, antialiasing spento, elementi scartati
+sul disegno riusato, campiture sospese) vanno sostituiti, non attenuati,
+mantenendo la velocità di zoom e pan sui DXF grandi ottenuta il 20
+novembre (misure prima e dopo).
 
 ## 5. Test
 

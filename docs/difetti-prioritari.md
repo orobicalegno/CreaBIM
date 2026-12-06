@@ -20,7 +20,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-3 | Il salvataggio manuale (Ctrl+S, menu) e la copia di recupero alla chiusura, durante un comando, scrivono la posizione provvisoria | **corretto** il 5/12 (autorizzato dall'utente il 5/12), da collaudare |
 | DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | **corretto** il 5/12 nella fase B-S di P-7 (D6, autorizzata dall'utente il 5/12), **collaudato** con esito positivo sul PC dell'utente il 5/12 |
 | OS-1 | Specchia rifiuta il gruppo misto del piano terra della casa d'esempio ("references missing element"), che Sposta, Ruota e Scala accettano | osservazione registrata il 5/12 (B-0), nessun danno al progetto; non analizzata né corretta |
-| DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione | segnalato dall'utente il 6/12 (collaudo B-2); causa individuata (analisi del codice in sola lettura); **non corretto** per decisione dell'utente; correzione assegnata alla fase B-5 |
+| DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione; le campiture scompaiono e ricompaiono | segnalato dall'utente il 6/12 (collaudo B-2), confermato con un secondo video nel collaudo B-3; causa individuata (analisi del codice in sola lettura); **non corretto** per decisione dell'utente; correzione assegnata alla fase B-5, con requisiti vincolanti (p7-piano.md, B-5) |
 | OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta; il 6/12 l'utente l'ha assegnata a **P-6** |
 | OS-3 | Il comando Offset (barra dei comandi di modifica) non accetta le linee di disegno (linee, polilinee, DXF) | registrato il 6/12 tra i comandi CAD da perfezionare in seguito; nessun danno al progetto; non corretto |
 
@@ -617,4 +617,35 @@ disegno a mouse fermo (deve fallire con il codice di oggi); misure di
 zoom e pan prima e dopo sui DXF grandi, per non perdere la velocità
 ottenuta il 20 novembre; prova sul PC dell'utente con la GPU vera.
 
-**Correzione:** nessuna adesso, per decisione dell'utente (6 dicembre).
+**Seconda registrazione (6 dicembre, collaudo di B-3).** L'utente ha
+confermato il difetto con un nuovo video, archiviato in forma compressa
+(senza audio, stessa risoluzione) in
+[prestazioni/video/20261206-142221-collaudo-b3-df5-zoom.mp4](prestazioni/video/20261206-142221-collaudo-b3-df5-zoom.mp4).
+L'originale è di 30 MB, 16 s, 2440 × 1524. Si vede, durante lo zoom:
+- le campiture tratteggiate dei muri tagliati scompaiono, resta solo il
+  fondo grigio, e ricompaiono quando la rotella si ferma;
+- i contorni cambiano spessore e intensità;
+- alcuni dettagli (porte, arredi, testi) mancano per qualche
+  fotogramma.
+
+**Quarto meccanismo**, trovato rileggendo il codice dopo il secondo
+video (in sola lettura): **campiture sospese durante la navigazione.**
+In `planview.rs` (riga 7009, funzione di disegno delle zone tagliate) le
+linee del tratteggio non vengono disegnate mentre la vista si muove
+(`!navigating()`): si vede solo il riempimento grigio, e il tratteggio
+torna 0,35 s dopo l'ultimo scatto di rotella. È voluto, per velocità,
+dal commit 0ffaf85 del 19 novembre. Spiega la scomparsa delle campiture;
+i dettagli che mancano per qualche fotogramma restano spiegati dai punti
+1 e 3 (disegno riusato preparato per una vista diversa, elementi
+scartati fuori dallo schermo o troppo piccoli), non provato con un test.
+
+**Requisiti vincolanti per la correzione**, dati dall'utente il 6
+dicembre: sono riportati nel piano, fase B-5
+([prestazioni/p7-piano.md](prestazioni/p7-piano.md)). In particolare
+nessuna scomparsa temporanea di campiture, testi, quote, simboli e
+dettagli, e prestazioni ottenute dall'efficienza del motore grafico, non
+peggiorando temporaneamente il disegno: i quattro meccanismi qui sopra
+vanno quindi tolti, non attenuati.
+
+**Correzione:** nessuna adesso, per decisione dell'utente (6 dicembre,
+confermata dopo il collaudo di B-3).
