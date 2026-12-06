@@ -1,0 +1,12 @@
+P-7 B-4: misure (Linux, solo CPU, profilo fast, fili di lavoro come nel programma).
+Test: misura_b4_fotogrammi_3d (crates/creabim-app/src/p7b4_tests.rs), 6 dicembre 2026.
+Sposta del muro GF South, 30 fotogrammi a 60 al secondo; B-4 spento = prima.
+
+casa, B-4 spento: vista intera 7.4 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 0.0 ms, massimo 12.6 ms; la vista 3D cambia 11 volte, 7.65 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 87 ms []
+casa, B-4 acceso: vista intera 7.4 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 0.0 ms, massimo 14.3 ms; la vista 3D cambia 13 volte, 7.65 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 32 ms []
+BIM 8, B-4 spento: vista intera 35.9 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 53.3 ms, massimo 78.7 ms; la vista 3D cambia 26 volte, 36.40 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 170 ms []
+BIM 8, B-4 acceso: vista intera 35.9 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 9.5 ms, massimo 12.7 ms; la vista 3D cambia 27 volte, 6.91 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 97 ms []
+BIM 16, B-4 spento: vista intera 64.4 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 89.0 ms, massimo 144.6 ms; la vista 3D cambia 27 volte, 64.91 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 329 ms []
+BIM 16, B-4 acceso: vista intera 64.4 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 12.1 ms, massimo 17.8 ms; la vista 3D cambia 28 volte, 6.95 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 228 ms []
+BIM 24, B-4 spento: vista intera 92.9 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 131.9 ms, massimo 157.0 ms; la vista 3D cambia 29 volte, 93.39 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 476 ms []
+BIM 24, B-4 acceso: vista intera 92.9 MB; 30 fotogrammi a 60 al secondo: filo della finestra mediana 12.9 ms, massimo 24.3 ms; la vista 3D cambia 29 volte, 7.01 MB inviati ogni volta (mediana); fermo il mouse, mostra il modello in 304 ms []

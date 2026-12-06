@@ -21,8 +21,10 @@ Stato:
   e fatta il 6 dicembre ([p7-b3-risultati.md](p7-b3-risultati.md)),
   **collaudata con esito positivo** il 6 dicembre (sette verifiche
   superate; anteprima di riferimento
-  `volumen-anteprima-20261206-1308-4dbae62`). B-4 autorizzata il 6
-  dicembre; B-5 e P-6 aspettano un'autorizzazione esplicita.
+  `volumen-anteprima-20261206-1308-4dbae62`). B-4 autorizzata e fatta
+  il 6 dicembre ([p7-b4-risultati.md](p7-b4-risultati.md)), da
+  collaudare sul PC dell'utente; B-5 e P-6 aspettano un'autorizzazione
+  esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
@@ -469,6 +471,13 @@ pianta intera. L'indice spaziale (A3) non è servito. Elementi BIM nuovi
 - Sezioni e prospetti secondo D3.
 - Prova obbligatoria sul PC dell'utente: qui il 3D gira solo su un
   renderer software.
+
+Fatta il 6 dicembre: [p7-b4-risultati.md](p7-b4-risultati.md). Sulla
+scheda grafica restano i dati del progetto confermato; a ogni movimento
+si ricostruiscono (su un filo di lavoro) solo gli elementi che la
+modifica può toccare, e si mandano solo i loro pezzi. Sezioni e
+prospetti secondari secondo D3 **non** sono stati toccati: restano come
+prima, da decidere a parte.
 
 ### B-5. Disegno 2D su GPU
 
