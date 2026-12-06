@@ -31,6 +31,7 @@ pub mod reach;
 pub mod recompose;
 pub mod rooms;
 pub mod scene;
+pub mod scene_compose;
 pub mod schedule;
 pub mod section;
 pub mod sheet;
