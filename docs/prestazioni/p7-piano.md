@@ -22,9 +22,12 @@ Stato:
   **collaudata con esito positivo** il 6 dicembre (sette verifiche
   superate; anteprima di riferimento
   `volumen-anteprima-20261206-1308-4dbae62`). B-4 autorizzata e fatta
-  il 6 dicembre ([p7-b4-risultati.md](p7-b4-risultati.md)), da
-  collaudare sul PC dell'utente; B-5 e P-6 aspettano un'autorizzazione
-  esplicita.
+  il 6 dicembre ([p7-b4-risultati.md](p7-b4-risultati.md)),
+  **collaudata con esito positivo** il 6 dicembre (otto verifiche
+  superate; anteprima di riferimento
+  `volumen-anteprima-20261206-1810-8929ac4`; un'osservazione grafica
+  indipendente da B-4, CG-1). B-5 autorizzata il 6 dicembre; P-6 aspetta
+  un'autorizzazione esplicita.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:

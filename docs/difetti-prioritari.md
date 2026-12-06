@@ -23,6 +23,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione; le campiture scompaiono e ricompaiono | segnalato dall'utente il 6/12 (collaudo B-2), confermato con un secondo video nel collaudo B-3; causa individuata (analisi del codice in sola lettura); **non corretto** per decisione dell'utente; correzione assegnata alla fase B-5, con requisiti vincolanti (p7-piano.md, B-5) |
 | OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta; il 6/12 l'utente l'ha assegnata a **P-6** |
 | OS-3 | Il comando Offset (barra dei comandi di modifica) non accetta le linee di disegno (linee, polilinee, DXF) | registrato il 6/12 tra i comandi CAD da perfezionare in seguito; nessun danno al progetto; non corretto |
+| CG-1 | In White Model restano segmenti delle linee di giunzione tra superfici apparentemente complanari e dello stesso materiale | criticità grafica segnalata dall'utente il 6/12 (collaudo B-4); presente anche con B-4 spento, quindi non dovuta a B-4; da verificare anche in Maquette; **non analizzata né corretta** per decisione dell'utente |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -649,3 +650,36 @@ vanno quindi tolti, non attenuati.
 
 **Correzione:** nessuna adesso, per decisione dell'utente (6 dicembre,
 confermata dopo il collaudo di B-3).
+
+## CG-1: residui delle linee di giunzione in White Model
+
+**Registro delle criticità grafiche.** Le criticità grafiche sono difetti
+della rappresentazione che non toccano la precisione né l'integrità del
+progetto. Hanno codice CG.
+
+**Segnalato:** il 6 dicembre 2026 dall'utente, durante il collaudo di
+B-4 (anteprima `volumen-anteprima-20261206-1810-8929ac4`), con
+un'immagine. L'immagine **non è arrivata** in questa sessione: va
+archiviata in `docs/prestazioni/video/` (o accanto a questo registro)
+appena l'utente la rimanda.
+
+**Che cosa si osserva:** in White Model restano alcuni segmenti delle
+linee di giunzione tra superfici che sembrano complanari e dello stesso
+materiale. Gli stili "modello" (White Model, Maquette) dovrebbero
+nascondere queste giunzioni (interruttore "giunzioni" spento).
+
+**Che cosa è dimostrato:**
+- con l'interruttore B-4 spento le linee restano (prova dell'utente);
+- i test di B-4 mostrano che il 3D con B-4 acceso è uguale, bit per bit,
+  a quello di prima: il difetto viene da prima di B-4.
+
+**Ipotesi da verificare** (non date per vere): la ricerca delle giunzioni
+(`creabim-geom/src/flush.rs`) riconosce una giunzione solo quando lo
+spigolo coincide con quello di una faccia vicina; segmenti residui
+possono venire da spigoli che coincidono solo in parte (facce divise in
+modo diverso dalle due parti), da piccole differenze numeriche, o da
+superfici quasi ma non esattamente complanari.
+
+**Da fare quando sarà autorizzato:** riprodurre con il progetto
+dell'immagine, verificare anche in Maquette, un test che fallisce con
+il codice di oggi. **Non corretto** per decisione dell'utente.

@@ -268,3 +268,18 @@ Di B-3, ancora validi (vedi [p7-b3-risultati.md](p7-b3-risultati.md)):
   senza intorno): margini di sicurezza che nei casi provati non servono.
 
 DF-5 (zoom in pianta) resta assegnato a B-5, non toccato.
+
+## 8. Esito del collaudo (6 dicembre)
+
+L'utente ha collaudato l'anteprima `volumen-anteprima-20261206-1810-8929ac4`
+sul suo PC, con la sua scheda grafica: **tutte e otto le verifiche
+superate**.
+
+Una sola osservazione grafica: in White Model restano alcuni segmenti
+delle linee di giunzione tra superfici che sembrano complanari e dello
+stesso materiale. Con l'interruttore B-4 spento le linee restano: il
+difetto non dipende dalla trasformazione locale 3D (lo confermano anche i
+test di B-4, che rendono il 3D di B-4 uguale bit per bit a quello di
+prima). Registrato come **CG-1** in
+[../difetti-prioritari.md](../difetti-prioritari.md), da verificare anche
+in Maquette; non corretto per decisione dell'utente.
