@@ -1917,6 +1917,8 @@ pub fn show(
                 &v.drawing
             };
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+            // (a sheet is never on dark paper)
+            plan.dark_paper = false;
             if let Some(e) = planview::show(
                 &mut child, area, doc, v.view, kind, drawing, plan, selection, style,
             ) {

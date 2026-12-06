@@ -1813,3 +1813,8 @@ mod b3;
 /// P-7 fase B-4: the 3D view drawn again only where the change reaches.
 #[path = "p7b4_tests.rs"]
 mod b4;
+
+/// P-7 fase B-5: the plan drawn by the graphics card, the same in motion
+/// as at rest (DF-5).
+#[path = "p7b5_tests.rs"]
+mod b5;

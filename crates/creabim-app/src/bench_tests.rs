@@ -67,6 +67,10 @@ fn screen() -> (f32, f32, f32) {
 thread_local! {
     /// A short run, to check a scenario rather than measure it.
     static CHECK_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// When set, each frame's shapes are kept here (P-7 B-5's tests).
+    static KEPT: std::cell::RefCell<Option<Vec<egui::epaint::ClippedShape>>> = const { std::cell::RefCell::new(None) };
+    /// Frames run on this thread.
+    static FRAMES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn quick() -> bool {
@@ -81,6 +85,11 @@ impl Bench {
         // index's checks (on in tests; the short checking runs keep them)
         if !CHECK_ONLY.with(|c| c.get()) {
             creabim_core::model::set_verify_index(false);
+        }
+        // BENCH_CARD=1: the plan drawn as with a graphics card (P-7 B-5),
+        // which the tests don't have; its own work on the card not counted
+        if std::env::var_os("BENCH_CARD").is_some_and(|v| !v.is_empty()) {
+            crate::plangpu::TEST_ON.with(|t| t.set(Some(true)));
         }
         let mut app = test_app();
         app.load_model(model);
@@ -125,6 +134,7 @@ impl Bench {
     }
 
     fn frame_inner(&mut self, events: Vec<egui::Event>) -> Cost {
+        FRAMES.with(|f| f.set(f.get() + 1));
         self.t += self.dt;
         // a new frame: no snap marker drawn yet, as in the app
         crate::snaps::begin_marks();
@@ -188,6 +198,11 @@ impl Bench {
                 app.diag_doing(),
             );
         }
+        KEPT.with(|k| {
+            if let Some(k) = k.borrow_mut().as_mut() {
+                *k = out.shapes.clone();
+            }
+        });
         let b = Instant::now();
         let prims = self
             .ctx
@@ -1665,6 +1680,219 @@ fn bench_navigate_and_select() {
             &reps,
         );
     }
+}
+
+/// P-7 B-5: the projects of growing size that zoom and pan are measured
+/// on: CAD (lines drawn by hand among the house's) and BIM (the house, the
+/// layered house, the large project of 8, 16 and 24 copies).
+fn b5_projects() -> Vec<(String, Box<dyn Fn() -> Bench>)> {
+    let lines = |n: usize| -> Box<dyn Fn() -> Bench> {
+        Box::new(move || {
+            let mut b = Bench::new(creabim_core::starter::starter_house());
+            add_lines(&mut b.app, n);
+            b
+        })
+    };
+    let mut v: Vec<(String, Box<dyn Fn() -> Bench>)> = vec![
+        ("CAD 1000 linee".into(), lines(1000)),
+        ("CAD 10000 linee".into(), lines(10000)),
+        (
+            "BIM casa".into(),
+            Box::new(|| Bench::new(creabim_core::starter::starter_house())),
+        ),
+        (
+            "BIM multistrato".into(),
+            Box::new(|| Bench::new(creabim_core::sample::layered_house())),
+        ),
+    ];
+    for copies in [8usize, 16, 24] {
+        v.push((
+            format!("BIM {copies} copie"),
+            Box::new(move || Bench::new(big_bim(copies))),
+        ));
+    }
+    v
+}
+
+/// A notch (or `notches`) of the wheel over `at`.
+fn wheel_at(b: &mut Bench, at: egui::Pos2, notches: f32) -> Cost {
+    b.frame(vec![
+        egui::Event::PointerMoved(at),
+        egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, notches),
+            modifiers: Default::default(),
+            phase: egui::TouchPhase::Move,
+        },
+    ])
+}
+
+/// P-7 B-5 zoom and pan, frame by frame, on [`b5_projects`]: a slow zoom
+/// (a notch every fourth frame), a fast one (three notches a frame), a
+/// slow and a fast pan with the middle button, the first frame once the
+/// motion stops, and the pointer moving over the plan at rest. The plan
+/// must really zoom and pan (checked).
+fn b5_navigation(pick: impl Fn(&str) -> bool) {
+    let p0 = egui::Pos2::new(700.0, 450.0);
+    for (name, make) in b5_projects() {
+        if !pick(&name) {
+            continue;
+        }
+        let mut b = make();
+        let view = b.app.active_view.unwrap();
+        b.hover(p0);
+        // measuring, the diagnostics record each frame, for the heaviest
+        // sections of each case (one bench at a time)
+        let record = !CHECK_ONLY.with(|c| c.get());
+        let _one = record.then(|| crate::diag::ONE.lock().unwrap_or_else(|e| e.into_inner()));
+        // what the plan sent to the card (BENCH_CARD): drawings kept
+        // there the first time they are drawn, each frame's own geometry,
+        // and the view's numbers
+        let mut known = std::collections::HashSet::new();
+        crate::plangpu::SEEN.with(|s| s.borrow_mut().clear());
+        let mut from = FRAMES.with(|f| f.get());
+        let mut sent = || {
+            let now = FRAMES.with(|f| f.get());
+            let n = now - from;
+            from = now;
+            let seen = crate::plangpu::SEEN.with(|s| std::mem::take(&mut *s.borrow_mut()));
+            if seen.is_empty() {
+                return;
+            }
+            let mut bytes = 0usize;
+            let mut kept = 0usize;
+            let mut dynamic = std::collections::HashSet::new();
+            for s in &seen {
+                let g = |g: &crate::plangpu::Geometry| {
+                    g.vertices.len() * std::mem::size_of::<crate::plangpu::Vertex>()
+                        + g.indices.len() * 4
+                };
+                if known.insert(s.batch.id) {
+                    kept += g(&s.batch.geometry);
+                }
+                if let Some(d) = &s.dynamic {
+                    if dynamic.insert(std::sync::Arc::as_ptr(d) as usize) {
+                        bytes += g(d);
+                    }
+                }
+                bytes += std::mem::size_of::<crate::plangpu::View>();
+            }
+            println!(
+                "      scheda grafica: disegni tenuti inviati {:.1} kB in tutto; ogni fotogramma in media {:.2} kB ({} disegni del piano)",
+                kept as f64 / 1024.0,
+                bytes as f64 / 1024.0 / n.max(1) as f64,
+                seen.len() / n.max(1)
+            );
+        };
+        let rep = |b: &Bench, what: &str, reps: &[Vec<Cost>]| {
+            let frames = if record {
+                crate::diag::recent(1e9)
+            } else {
+                vec![]
+            };
+            report(
+                Report {
+                    scenario: &format!("{name}: {what}"),
+                    elements: b.elements(),
+                    selected: 0,
+                    snaps: true,
+                    frames: &frames,
+                },
+                reps,
+            );
+            if record {
+                // each section's median over the frames that ran it
+                let mut by: std::collections::BTreeMap<&str, Vec<f64>> = Default::default();
+                for f in &frames {
+                    for (k, ms, _) in &f.sections {
+                        by.entry(k).or_default().push(*ms);
+                    }
+                }
+                let mut s: Vec<(String, f64)> = by
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), quantile(&v, 0.5)))
+                    .collect();
+                s.sort_by(|a, b| b.1.total_cmp(&a.1));
+                s.truncate(6);
+                println!(
+                    "      sezioni (mediana ms): {}",
+                    s.iter()
+                        .map(|(k, v)| format!("{k} {v:.2}"))
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                );
+                crate::diag::set_enabled(false);
+                crate::diag::set_enabled(true);
+            }
+        };
+        if record {
+            crate::diag::set_enabled(true);
+        }
+        let cam = b.app.plan.cameras[&view];
+        let reps = measure(&mut b, 80, |b, i| {
+            let dir = if (i / 40) % 2 == 0 { 1.0 } else { -1.0 };
+            if i % 4 == 0 {
+                wheel_at(b, p0, dir)
+            } else {
+                b.hover(p0)
+            }
+        });
+        assert_ne!(b.app.plan.cameras[&view].1, cam.1, "the plan zoomed");
+        rep(&b, "zoom lento", &reps);
+        sent();
+        let reps = measure(&mut b, 60, |b, i| {
+            let dir = if (i / 6) % 2 == 0 { 3.0 } else { -3.0 };
+            wheel_at(b, p0, dir)
+        });
+        rep(&b, "zoom rapido", &reps);
+        sent();
+        for (what, step) in [("pan lento", 3.0f32), ("pan rapido", 30.0)] {
+            let cam = b.app.plan.cameras[&view];
+            b.hover(p0);
+            b.button(p0, egui::PointerButton::Middle, true);
+            let reps = measure(&mut b, 60, |b, i| {
+                let k = (i % 20) as f32 - 10.0;
+                b.hover(p0 + egui::vec2(k * step, k * step * 0.3))
+            });
+            b.button(p0, egui::PointerButton::Middle, false);
+            assert_ne!(b.app.plan.cameras[&view].0, cam.0, "the plan panned");
+            rep(&b, what, &reps);
+            sent();
+        }
+        // a notch, then the frame drawn once the motion has stopped
+        let reps = measure(&mut b, 20, |b, i| {
+            wheel_at(b, p0, if i % 2 == 0 { 1.0 } else { -1.0 });
+            b.t += 0.5;
+            b.hover(p0)
+        });
+        rep(&b, "fine del movimento", &reps);
+        sent();
+        b.t += 0.5;
+        let reps = measure(&mut b, 60, |b, i| {
+            b.hover(p0 + egui::vec2((i % 30) as f32, (i % 7) as f32))
+        });
+        rep(&b, "mouse che si muove, vista ferma", &reps);
+        sent();
+        if record {
+            crate::diag::set_enabled(false);
+        }
+    }
+}
+
+/// See [`b5_navigation`]: every project, or those whose name holds
+/// `BENCH_B5` ("BIM 24").
+#[test]
+#[ignore = "benchmark: run with --ignored in an optimised build"]
+fn bench_p7_b5_navigation() {
+    let only = std::env::var("BENCH_B5").unwrap_or_default();
+    b5_navigation(|n| n.contains(&only));
+}
+
+/// The B-5 benches zoom and pan what they say (a short run).
+#[test]
+fn b5_navigation_bench_does_what_it_says() {
+    CHECK_ONLY.with(|c| c.set(true));
+    b5_navigation(|n| n == "CAD 1000 linee" || n == "BIM casa");
 }
 
 /// The 3D scene built from the model (on a worker in the app): its CPU

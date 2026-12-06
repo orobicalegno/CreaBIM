@@ -625,6 +625,28 @@ impl CreaBimApp {
             .map(|rs| Viewport3d::new(&rs.device));
         let mut app = Self::blank(viewport);
         crate::actlog::start();
+        // P-7 B-5: the plan's pipeline on the card; refused, the plan is
+        // drawn by egui as before and the activity log says why
+        if let Some(rs) = cc.wgpu_render_state.as_ref() {
+            let scope = rs
+                .device
+                .push_error_scope(egui_wgpu::wgpu::ErrorFilter::Validation);
+            let gpu = crate::plangpu::Gpu::new(&rs.device, rs.target_format);
+            match crate::render3d::block_on(scope.pop()) {
+                None => {
+                    rs.renderer.write().callback_resources.insert(gpu);
+                    crate::plangpu::AVAILABLE.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                Some(e) => {
+                    let why = e.to_string();
+                    eprintln!("plan on the graphics card off, the card refused it: {why}");
+                    crate::actlog::line(format!(
+                        "plan on the graphics card off, the card refused it: {}",
+                        why.lines().take(4).collect::<Vec<_>>().join(" ")
+                    ));
+                }
+            }
+        }
         // the graphics card, for problem reports (MU40)
         if let Some(rs) = cc.wgpu_render_state.as_ref() {
             let i = rs.adapter.get_info();
@@ -8029,6 +8051,10 @@ impl CreaBimApp {
             // its greys turn over; colours (selection, dimensions, the
             // accent) and pictures keep theirs
             let dark = self.dark_paper(ui.ctx());
+            // P-7 B-5: the card's copy is told the drawing and the paper
+            // (held only for it: a drawing held on is freed a frame late)
+            self.plan.shown = crate::plangpu::enabled().then(|| drawing.clone());
+            self.plan.dark_paper = dark;
             let layer = ui.layer_id();
             let from = ui.ctx().graphics(|g| g.get(layer).map(|l| l.next_idx()));
             let _pp = Perf::new("planview::show");
@@ -12783,7 +12809,7 @@ fn darken_shapes(ctx: &egui::Context, layer: egui::LayerId, from: Option<egui::l
 
 /// A colour on light paper, on dark paper: a grey turns over (white paper
 /// to near black, black ink to near white), a colour is kept.
-fn paper_dark(c: Color32) -> Color32 {
+pub(crate) fn paper_dark(c: Color32) -> Color32 {
     let [r, g, b, a] = c.to_srgba_unmultiplied();
     let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
     if hi.saturating_sub(lo) > 28 {
@@ -14171,7 +14197,9 @@ impl CreaBimApp {
         // while a plan is zoomed or panned its lines go out without their
         // soft edges: half the triangles for a big drawing, and they come
         // back the moment it stops
-        let moving = now < self.plan.nav_until;
+        // (P-7 B-5 draws the plan on the card with its soft edges in
+        // motion too: egui keeps them always)
+        let moving = now < self.plan.nav_until && !crate::plangpu::enabled();
         if ctx.tessellation_options(|o| o.feathering) == moving {
             ctx.tessellation_options_mut(|o| o.feathering = !moving);
         }

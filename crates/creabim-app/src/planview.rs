@@ -498,8 +498,16 @@ pub struct PlanState {
     /// Until when the view counts as moving (a wheel turn, a pan): the
     /// hatches wait till then.
     pub nav_until: f64,
-    /// The drawing as last drawn, reused while zooming and panning.
+    /// The drawing as last drawn, reused while zooming and panning
+    /// (before P-7 B-5, and with its switch off).
     pub nav_mesh: Option<NavMesh>,
+    /// P-7 B-5: each view's drawing as kept for the graphics card.
+    pub card: HashMap<ElementId, crate::plangpu::PaneBatch>,
+    /// The drawing the app shows in the pane (shared, so the card's copy
+    /// can tell it unchanged at a glance).
+    pub shown: Option<Arc<Drawing>>,
+    /// The pane is shown on dark paper (its colours turned over after).
+    pub dark_paper: bool,
     /// The UCS plans work in, the ones before it (UCS Previous), and how
     /// far each plan view is turned (PLAN).
     pub ucs: Ucs,
@@ -777,6 +785,9 @@ impl Default for PlanState {
             cmd_preview: None,
             nav_until: 0.0,
             nav_mesh: None,
+            card: HashMap::new(),
+            shown: None,
+            dark_paper: false,
             ucs: Ucs::default(),
             ucs_prev: vec![],
             view_rot: HashMap::new(),
@@ -1440,7 +1451,8 @@ pub fn show(
         state.nav_until = now + 0.35;
     }
     let moving = now < state.nav_until;
-    NAVIGATING.with(|n| n.set(moving));
+    // (P-7 B-5 draws the hatches in motion too)
+    NAVIGATING.with(|n| n.set(moving && !crate::plangpu::enabled()));
     if moving {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(380));
@@ -1672,66 +1684,13 @@ pub fn show(
         (lo - pad, hi + pad)
     };
     let px = 1.0 / xf.scale as f64;
-    // while the view is zoomed or panned, the drawing as last drawn is
-    // moved and scaled on screen rather than drawn again item by item (a
-    // big DXF took a fifth of a second a frame); it is drawn afresh when
-    // it has grown or shrunk twice over, and when the motion stops
-    // the same is done when nothing at all has changed (the pointer moved,
-    // the crosshair with it): the triangles are drawn as they were
-    let moving = ui.input(|i| i.time) < state.nav_until;
-    let nav_key = {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        selection.active.hash(&mut h);
-        selection.len().hash(&mut h);
-        for id in selection.others() {
-            id.hash(&mut h);
-        }
-        state.spotlight.len().hash(&mut h);
-        (xray, ghost).hash(&mut h);
-        (view, doc.model().revision(), plan.items.len(), h.finish())
-    };
-    let reuse = state.nav_mesh.as_ref().is_some_and(|c| {
-        c.key == nav_key
-            && c.rect == rect
-            && c.rot == xf.rot
-            && if moving {
-                (0.5..2.0).contains(&(xf.scale / c.scale))
-            } else {
-                c.scale == xf.scale && c.center == xf.center
-            }
-    });
-    let layer = painter.layer_id();
-    let from = ui
-        .ctx()
-        .graphics(|g| g.get(layer).map(|l| l.next_idx().0))
-        .unwrap_or(0);
-    if reuse {
-        if let Some(c) = &state.nav_mesh {
-            // a point drawn at `p` then is at `a0 + p k` now
-            let old = Xf {
-                rect: c.rect,
-                center: c.center,
-                scale: c.scale,
-                rot: c.rot,
-            };
-            let a0 = xf.to_screen(old.to_world(Pos2::ZERO)).to_vec2();
-            let k = xf.scale / c.scale;
-            let clip = painter.clip_rect();
-            for m in &c.meshes {
-                let mut m = m.clone();
-                for v in &mut m.vertices {
-                    v.pos = (v.pos.to_vec2() * k + a0).to_pos2();
-                }
-                painter.with_clip_rect(clip).add(egui::Shape::mesh(m));
-            }
-        }
-    }
-    for item in plan.items.iter().filter(|_| !reuse) {
+    // an item drawn by egui, as the plan has always drawn it
+    let spotlight: HashSet<ElementId> = state.spotlight.iter().copied().collect();
+    let draw_one = |item: &PlanItem| {
         if !worth_drawing(item, seen, px, mm) {
-            continue;
+            return;
         }
-        let lit = state.spotlight.contains(&item.id());
+        let lit = spotlight.contains(&item.id());
         let selected = selection.contains(item.id()) || lit;
         if ghost && !selected {
             draw_item(&faint, &xf, item, false, mm);
@@ -1746,45 +1705,210 @@ pub fn show(
         } else {
             draw_item(&painter, &xf, item, selected, mm);
         }
-    }
-    if reuse && !moving {
-        // drawn as it was
-    } else if !reuse {
-        // keep what was just drawn, as triangles, for the frames to come;
-        // the shapes give way to those same triangles, so the drawing is
-        // not made into triangles twice
-        let ctx = ui.ctx().clone();
-        let shapes: Vec<egui::epaint::ClippedShape> = ctx.graphics(|g| {
-            g.get(layer)
-                .map(|l| l.all_entries().skip(from).cloned().collect())
-                .unwrap_or_default()
-        });
-        let end = from + shapes.len();
-        let meshes: Vec<egui::Mesh> = ctx
-            .tessellate(shapes, ctx.pixels_per_point())
-            .into_iter()
-            .filter_map(|p| match p.primitive {
-                egui::epaint::Primitive::Mesh(m) => Some(m),
-                _ => None,
-            })
-            .collect();
-        ctx.graphics_mut(|g| {
-            let list = g.entry(layer);
-            for i in from..end {
-                list.reset_shape(egui::layers::ShapeIdx(i));
+    };
+    if crate::plangpu::enabled() {
+        // P-7 B-5: the linework and fills drawn by the graphics card from
+        // the drawing kept in its own coordinates, at every zoom and pan
+        // as at rest; text and the like by egui, in their place
+        state.nav_mesh = None;
+        let ppp = ui.ctx().pixels_per_point();
+        let dark = state.dark_paper;
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            view.hash(&mut h);
+            selection.active.hash(&mut h);
+            selection.len().hash(&mut h);
+            for id in selection.others() {
+                id.hash(&mut h);
             }
-        });
-        for m in &meshes {
-            painter.add(egui::Shape::mesh(m.clone()));
+            state.spotlight.hash(&mut h);
+            (xray, ghost, dark).hash(&mut h);
+            (ppp.to_bits(), mm.to_bits()).hash(&mut h);
+            crate::theme::interaction().hash(&mut h);
+            let mut ov: Vec<(&ElementId, &Ovr)> = overrides.iter().collect();
+            ov.sort_by_key(|(id, _)| **id);
+            for (id, o) in ov {
+                id.hash(&mut h);
+                (o.fade.to_bits(), o.proj.to_bits(), o.cut.to_bits()).hash(&mut h);
+                (o.colour, o.hatch_off, o.dashed).hash(&mut h);
+            }
+            // X-ray asks the model what holds others
+            if xray {
+                doc.model().revision().hash(&mut h);
+            }
+            h.finish()
+        };
+        let model = doc.model();
+        let mut look = |g: &mut crate::plangpu::Geometry, item: &PlanItem| {
+            let lit = spotlight.contains(&item.id());
+            let selected = selection.contains(item.id()) || lit;
+            if ghost && !selected {
+                g.opacity = 0.22;
+                ink_item(g, item, false, mm, &Ovr::default());
+            } else if xray {
+                ink_item_xray(g, item, selected, mm, model);
+            } else if let Some(o) = overrides.get(&item.id()) {
+                if o.fade > 0.0 && !selected {
+                    g.opacity = (1.0 - o.fade).clamp(0.0, 1.0);
+                }
+                ink_item(g, item, selected, mm, o);
+            } else {
+                ink_item(g, item, selected, mm, &Ovr::default());
+            }
+        };
+        // the drawing as shared by the app, when it is this one
+        let source = state.shown.clone().filter(|d| std::ptr::eq(&**d, plan));
+        let _p = crate::app::Perf::new("plan card: steps");
+        let pane = match state.card.entry(view) {
+            std::collections::hash_map::Entry::Occupied(e) if e.get().key == key => e.into_mut(),
+            e => {
+                let _b = crate::app::Perf::new("plan card: keep the drawing");
+                let b = crate::plangpu::PaneBatch::build(
+                    &plan.items,
+                    source.clone(),
+                    key,
+                    ppp,
+                    dark,
+                    &mut look,
+                );
+                match e {
+                    std::collections::hash_map::Entry::Occupied(mut o) => {
+                        o.insert(b);
+                        o.into_mut()
+                    }
+                    std::collections::hash_map::Entry::Vacant(v) => v.insert(b),
+                }
+            }
+        };
+        let (steps, dynamic) = pane.steps(&plan.items, source, ppp, dark, &mut look);
+        let batch = pane.batch.clone();
+        drop(_p);
+        let gpu_view = crate::plangpu::View::new(&xf, Vec2::ZERO, ppp);
+        let mut draws = vec![];
+        let flush = |draws: &mut Vec<crate::plangpu::Draw>| {
+            if !draws.is_empty() {
+                painter.add(egui::Shape::Callback(
+                    eframe::egui_wgpu::Callback::new_paint_callback(
+                        rect,
+                        crate::plangpu::PlanPaint::new(
+                            gpu_view,
+                            batch.clone(),
+                            dynamic.clone(),
+                            std::mem::take(draws),
+                        ),
+                    ),
+                ));
+            }
+        };
+        for step in steps {
+            match step {
+                crate::plangpu::Step::Card(d) => draws.push(d),
+                crate::plangpu::Step::Screen(j) => {
+                    flush(&mut draws);
+                    draw_one(&plan.items[j]);
+                }
+            }
         }
-        state.nav_mesh = Some(NavMesh {
-            key: nav_key,
-            rect,
-            center: xf.center,
-            scale: xf.scale,
-            rot: xf.rot,
-            meshes,
+        flush(&mut draws);
+    } else {
+        // while the view is zoomed or panned, the drawing as last drawn is
+        // moved and scaled on screen rather than drawn again item by item (a
+        // big DXF took a fifth of a second a frame); it is drawn afresh when
+        // it has grown or shrunk twice over, and when the motion stops
+        // the same is done when nothing at all has changed (the pointer moved,
+        // the crosshair with it): the triangles are drawn as they were
+        let moving = ui.input(|i| i.time) < state.nav_until;
+        let nav_key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            selection.active.hash(&mut h);
+            selection.len().hash(&mut h);
+            for id in selection.others() {
+                id.hash(&mut h);
+            }
+            state.spotlight.len().hash(&mut h);
+            (xray, ghost).hash(&mut h);
+            (view, doc.model().revision(), plan.items.len(), h.finish())
+        };
+        let reuse = state.nav_mesh.as_ref().is_some_and(|c| {
+            c.key == nav_key
+                && c.rect == rect
+                && c.rot == xf.rot
+                && if moving {
+                    (0.5..2.0).contains(&(xf.scale / c.scale))
+                } else {
+                    c.scale == xf.scale && c.center == xf.center
+                }
         });
+        let layer = painter.layer_id();
+        let from = ui
+            .ctx()
+            .graphics(|g| g.get(layer).map(|l| l.next_idx().0))
+            .unwrap_or(0);
+        if reuse {
+            if let Some(c) = &state.nav_mesh {
+                // a point drawn at `p` then is at `a0 + p k` now
+                let old = Xf {
+                    rect: c.rect,
+                    center: c.center,
+                    scale: c.scale,
+                    rot: c.rot,
+                };
+                let a0 = xf.to_screen(old.to_world(Pos2::ZERO)).to_vec2();
+                let k = xf.scale / c.scale;
+                let clip = painter.clip_rect();
+                for m in &c.meshes {
+                    let mut m = m.clone();
+                    for v in &mut m.vertices {
+                        v.pos = (v.pos.to_vec2() * k + a0).to_pos2();
+                    }
+                    painter.with_clip_rect(clip).add(egui::Shape::mesh(m));
+                }
+            }
+        }
+        for item in plan.items.iter().filter(|_| !reuse) {
+            draw_one(item);
+        }
+        if reuse && !moving {
+            // drawn as it was
+        } else if !reuse {
+            // keep what was just drawn, as triangles, for the frames to come;
+            // the shapes give way to those same triangles, so the drawing is
+            // not made into triangles twice
+            let ctx = ui.ctx().clone();
+            let shapes: Vec<egui::epaint::ClippedShape> = ctx.graphics(|g| {
+                g.get(layer)
+                    .map(|l| l.all_entries().skip(from).cloned().collect())
+                    .unwrap_or_default()
+            });
+            let end = from + shapes.len();
+            let meshes: Vec<egui::Mesh> = ctx
+                .tessellate(shapes, ctx.pixels_per_point())
+                .into_iter()
+                .filter_map(|p| match p.primitive {
+                    egui::epaint::Primitive::Mesh(m) => Some(m),
+                    _ => None,
+                })
+                .collect();
+            ctx.graphics_mut(|g| {
+                let list = g.entry(layer);
+                for i in from..end {
+                    list.reset_shape(egui::layers::ShapeIdx(i));
+                }
+            });
+            for m in &meshes {
+                painter.add(egui::Shape::mesh(m.clone()));
+            }
+            state.nav_mesh = Some(NavMesh {
+                key: nav_key,
+                rect,
+                center: xf.center,
+                scale: xf.scale,
+                rot: xf.rot,
+                meshes,
+            });
+        }
     }
     // the references drawn over the model, then the outline of each one
     // selected or hovered, which is where it is picked (MU19)
@@ -6661,7 +6785,7 @@ thread_local! {
 }
 
 /// Is the pane being drawn panned or zoomed right now?
-fn navigating() -> bool {
+pub(crate) fn navigating() -> bool {
     NAVIGATING.with(|n| n.get())
 }
 
@@ -6981,188 +7105,48 @@ pub fn draw_item_with(
     } else {
         o.colour.unwrap_or(Color32::BLACK)
     };
-    let grey = |g: u8| o.colour.unwrap_or(Color32::from_gray(g));
-    let hatch = paper::HATCH_SPACING * mm;
     // annotation text is a fixed size on paper, so it scales with zoom
     let text_px = |size: f64| (size * mm * xf.scale as f64) as f32;
+    // linework and fills: as the graphics card would draw them (P-7 B-5)
+    if !matches!(
+        item,
+        PlanItem::Line {
+            pen: Pen::Guide,
+            ..
+        }
+    ) && ink_item(
+        &mut crate::plangpu::ScreenInk {
+            painter: painter.clone(),
+            xf,
+        },
+        item,
+        selected,
+        mm,
+        o,
+    ) {
+        return;
+    }
     match item {
-        PlanItem::Fill {
-            points,
-            hatch: pattern,
-            rgb,
+        PlanItem::Line {
+            pen: Pen::Guide,
+            a,
+            b,
             ..
         } => {
-            let gray = (paper::hatch_fill(*pattern) * 255.0) as u8;
-            let fill = match (selected, rgb) {
-                (true, _) => Color32::from_rgb(250, 205, 160),
-                // Colour and hatch: the material's colour under it (MU32)
-                (false, Some([r, g, b])) => {
-                    Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
-                }
-                (false, None) => Color32::from_gray(gray),
-            };
-            fill_polygon(painter, xf, points, fill);
-            // skip hatching once it would be too dense to read, or when
-            // the view turns it off
-            // while the view is panned or zoomed the hatches wait: the
-            // fills show, the lines come back as it stops
-            if hatch * xf.scale as f64 > 3.0 && !o.hatch_off && !navigating() {
-                let stroke = Stroke::new(0.6, grey(70));
-                for (a, b) in creabim_geom::plan::hatch_lines(*pattern, points, hatch) {
-                    painter.line_segment([xf.to_screen(a), xf.to_screen(b)], stroke);
-                }
-            }
-        }
-        PlanItem::Polygon { pen, points, .. } => {
-            let pts: Vec<Pos2> = points.iter().map(|p| xf.to_screen(*p)).collect();
-            match pen {
-                Pen::Cut => {
-                    let fill = if selected {
-                        Color32::from_rgb(250, 205, 160)
-                    } else {
-                        Color32::from_gray(150)
-                    };
-                    // any outline, a curved wall's too (MU40): filled as a
-                    // mesh, then its edge
-                    if pts.len() > 4 {
-                        fill_polygon(painter, xf, points, fill);
-                        painter.add(egui::Shape::closed_line(pts, Stroke::new(1.6 * o.cut, ink)));
-                    } else {
-                        painter.add(egui::Shape::convex_polygon(
-                            pts,
-                            fill,
-                            Stroke::new(1.6 * o.cut, ink),
-                        ));
-                    }
-                }
-                _ => {
-                    let (w, c) = if selected {
-                        (2.0, highlight)
-                    } else {
-                        (1.0 * o.proj, grey(120))
-                    };
-                    painter.add(egui::Shape::closed_line(pts, Stroke::new(w, c)));
-                }
-            }
-        }
-        PlanItem::Line { pen, a, b, .. } => {
             let (a, b) = (xf.to_screen(*a), xf.to_screen(*b));
-            match pen {
-                Pen::Guide => {
-                    if let Some((a, b)) = clip_to_rect(a, b, painter.clip_rect()) {
-                        let (w, c) = if selected {
-                            (2.0, highlight)
-                        } else {
-                            (1.0, GUIDE_COLOR)
-                        };
-                        painter.extend(egui::Shape::dashed_line(
-                            &[a, b],
-                            Stroke::new(w, c),
-                            6.0,
-                            4.0,
-                        ));
-                    }
-                }
-                Pen::Grid => {
-                    let (w, c) = if selected {
-                        (2.0, highlight)
-                    } else {
-                        (1.0, Color32::from_rgb(120, 140, 170))
-                    };
-                    painter.extend(egui::Shape::dashed_line(
-                        &[a, b],
-                        Stroke::new(w, c),
-                        12.0,
-                        4.0,
-                    ));
-                }
-                Pen::Underlay => {
-                    painter.line_segment([a, b], Stroke::new(1.0, UNDERLAY_COLOR));
-                }
-                Pen::Projection => {
-                    let (w, c) = if selected {
-                        (2.0, highlight)
-                    } else {
-                        (1.0 * o.proj, grey(120))
-                    };
-                    if o.dashed {
-                        painter.extend(egui::Shape::dashed_line(
-                            &[a, b],
-                            Stroke::new(w, c),
-                            6.0,
-                            4.0,
-                        ));
-                    } else {
-                        painter.line_segment([a, b], Stroke::new(w, c));
-                    }
-                }
-                Pen::Cut => {
-                    if o.dashed {
-                        painter.extend(egui::Shape::dashed_line(
-                            &[a, b],
-                            Stroke::new(1.8 * o.cut, ink),
-                            6.0,
-                            4.0,
-                        ));
-                    } else {
-                        painter.line_segment([a, b], Stroke::new(1.8 * o.cut, ink));
-                    }
-                }
-                Pen::Hidden => {
-                    let (w, c) = if selected {
-                        (2.0, highlight)
-                    } else {
-                        (1.0, Color32::from_gray(110))
-                    };
-                    painter.extend(egui::Shape::dashed_line(
-                        &[a, b],
-                        Stroke::new(w, c),
-                        6.0,
-                        4.0,
-                    ));
-                }
-                Pen::Draft { weight, rgb } => {
-                    // linework drawn by hand: its weight, its own colour
-                    use creabim_core::LinePen;
-                    let w = match weight {
-                        LinePen::Heavy => 1.8 * o.cut,
-                        LinePen::Medium => 1.2 * o.proj,
-                        LinePen::Light | LinePen::Dashed => 1.0,
-                        LinePen::Fine => 0.6,
-                    };
-                    let (w, c) = if selected {
-                        (w.max(2.0), highlight)
-                    } else {
-                        (w, rgb.map_or(ink, |c| Color32::from_rgb(c[0], c[1], c[2])))
-                    };
-                    painter.line_segment([a, b], Stroke::new(w, c));
-                }
-                _ => {
-                    painter.line_segment([a, b], Stroke::new(1.0, ink));
-                }
+            if let Some((a, b)) = clip_to_rect(a, b, painter.clip_rect()) {
+                let (w, c) = if selected {
+                    (2.0, highlight)
+                } else {
+                    (1.0, GUIDE_COLOR)
+                };
+                painter.extend(egui::Shape::dashed_line(
+                    &[a, b],
+                    Stroke::new(w, c),
+                    6.0,
+                    4.0,
+                ));
             }
-        }
-        PlanItem::Arc {
-            center,
-            radius,
-            start,
-            end,
-            pen,
-            ..
-        } => {
-            let ink = if *pen == Pen::Underlay {
-                UNDERLAY_COLOR
-            } else {
-                ink
-            };
-            let n = 24;
-            let pts: Vec<Pos2> = (0..=n)
-                .map(|i| {
-                    let t = start + (end - start) * i as f64 / n as f64;
-                    xf.to_screen(*center + DVec2::from_angle(t) * *radius)
-                })
-                .collect();
-            painter.add(egui::Shape::line(pts, Stroke::new(1.0, ink)));
         }
         PlanItem::Label { at, text, .. } => {
             let p = xf.to_screen(*at);
@@ -7302,33 +7286,6 @@ pub fn draw_item_with(
                 look,
             );
         }
-        PlanItem::Tint { points, rgb, .. } => {
-            let c = if selected { [0.98, 0.70, 0.45] } else { *rgb };
-            let a = (paper::TINT_ALPHA * 255.0) as u8;
-            let fill = crate::annotate::color32(c).gamma_multiply_u8(a);
-            fill_polygon(painter, xf, points, fill);
-        }
-        // a room shows only in its view's colours, and when it is selected
-        PlanItem::Room { points, rgb, .. } => {
-            if let Some(rgb) = rgb {
-                let a = (paper::TINT_ALPHA * 255.0) as u8;
-                let fill = crate::annotate::color32(*rgb).gamma_multiply_u8(a);
-                fill_polygon(painter, xf, points, fill);
-            }
-            if selected {
-                let wash = Color32::from_rgb(250, 178, 115).gamma_multiply(0.25);
-                fill_polygon(painter, xf, points, wash);
-                let pts: Vec<Pos2> = points.iter().map(|p| xf.to_screen(*p)).collect();
-                painter.add(egui::Shape::closed_line(
-                    pts,
-                    Stroke::new(1.5, Color32::from_rgb(230, 120, 40)),
-                ));
-            }
-        }
-        PlanItem::Shade { points, rgb, .. } => {
-            let c = if selected { [0.98, 0.85, 0.70] } else { *rgb };
-            fill_polygon(painter, xf, points, crate::annotate::color32(c));
-        }
         PlanItem::Image {
             raster,
             lo,
@@ -7340,7 +7297,242 @@ pub fn draw_item_with(
             let clip = clip.map(|(a, b)| Rect::from_two_pos(xf.to_screen(a), xf.to_screen(b)));
             crate::textures::paint(painter, rect, clip, raster);
         }
+        // drawn by `ink_item` above
+        _ => {}
     }
+}
+
+/// The linework and fills of `item` drawn with `ink` (P-7 B-5: on screen
+/// through egui, or for the graphics card), as [`draw_item_with`] draws
+/// them; false when the item is not one of those (text, dimensions,
+/// annotations, tags, labels, pictures; guides, clipped to the pane).
+pub(crate) fn ink_item(
+    ink: &mut dyn crate::plangpu::Ink,
+    item: &PlanItem,
+    selected: bool,
+    mm: f64,
+    o: &Ovr,
+) -> bool {
+    let highlight = crate::theme::interaction();
+    let ink_colour = if selected {
+        highlight
+    } else {
+        o.colour.unwrap_or(Color32::BLACK)
+    };
+    let grey = |g: u8| o.colour.unwrap_or(Color32::from_gray(g));
+    let hatch = paper::HATCH_SPACING * mm;
+    match item {
+        PlanItem::Fill {
+            points,
+            hatch: pattern,
+            rgb,
+            ..
+        } => {
+            let gray = (paper::hatch_fill(*pattern) * 255.0) as u8;
+            let fill = match (selected, rgb) {
+                (true, _) => Color32::from_rgb(250, 205, 160),
+                // Colour and hatch: the material's colour under it (MU32)
+                (false, Some([r, g, b])) => {
+                    Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
+                }
+                (false, None) => Color32::from_gray(gray),
+            };
+            ink.fill(points, fill);
+            // no hatching once it would be too dense to read (see
+            // `Ink::hatch`), or when the view turns it off
+            if !o.hatch_off {
+                let pattern = *pattern;
+                ink.hatch(hatch, Stroke::new(0.6, grey(70)), &|| {
+                    creabim_geom::plan::hatch_lines(pattern, points, hatch)
+                });
+            }
+        }
+        PlanItem::Polygon { pen, points, .. } => match pen {
+            Pen::Cut => {
+                let fill = if selected {
+                    Color32::from_rgb(250, 205, 160)
+                } else {
+                    Color32::from_gray(150)
+                };
+                // any outline, a curved wall's too (MU40): filled as a
+                // mesh, then its edge
+                if points.len() > 4 {
+                    ink.fill(points, fill);
+                    ink.closed(points, Stroke::new(1.6 * o.cut, ink_colour));
+                } else {
+                    ink.convex(points, fill, Stroke::new(1.6 * o.cut, ink_colour));
+                }
+            }
+            _ => {
+                let (w, c) = if selected {
+                    (2.0, highlight)
+                } else {
+                    (1.0 * o.proj, grey(120))
+                };
+                ink.closed(points, Stroke::new(w, c));
+            }
+        },
+        PlanItem::Line { pen, a, b, .. } => {
+            let (a, b) = (*a, *b);
+            match pen {
+                Pen::Guide => return false,
+                Pen::Grid => {
+                    let (w, c) = if selected {
+                        (2.0, highlight)
+                    } else {
+                        (1.0, Color32::from_rgb(120, 140, 170))
+                    };
+                    ink.dashed(a, b, Stroke::new(w, c), 12.0, 4.0);
+                }
+                Pen::Underlay => {
+                    ink.segment(a, b, Stroke::new(1.0, UNDERLAY_COLOR));
+                }
+                Pen::Projection => {
+                    let (w, c) = if selected {
+                        (2.0, highlight)
+                    } else {
+                        (1.0 * o.proj, grey(120))
+                    };
+                    if o.dashed {
+                        ink.dashed(a, b, Stroke::new(w, c), 6.0, 4.0);
+                    } else {
+                        ink.segment(a, b, Stroke::new(w, c));
+                    }
+                }
+                Pen::Cut => {
+                    if o.dashed {
+                        ink.dashed(a, b, Stroke::new(1.8 * o.cut, ink_colour), 6.0, 4.0);
+                    } else {
+                        ink.segment(a, b, Stroke::new(1.8 * o.cut, ink_colour));
+                    }
+                }
+                Pen::Hidden => {
+                    let (w, c) = if selected {
+                        (2.0, highlight)
+                    } else {
+                        (1.0, Color32::from_gray(110))
+                    };
+                    ink.dashed(a, b, Stroke::new(w, c), 6.0, 4.0);
+                }
+                Pen::Draft { weight, rgb } => {
+                    // linework drawn by hand: its weight, its own colour
+                    use creabim_core::LinePen;
+                    let w = match weight {
+                        LinePen::Heavy => 1.8 * o.cut,
+                        LinePen::Medium => 1.2 * o.proj,
+                        LinePen::Light | LinePen::Dashed => 1.0,
+                        LinePen::Fine => 0.6,
+                    };
+                    let (w, c) = if selected {
+                        (w.max(2.0), highlight)
+                    } else {
+                        (
+                            w,
+                            rgb.map_or(ink_colour, |c| Color32::from_rgb(c[0], c[1], c[2])),
+                        )
+                    };
+                    ink.segment(a, b, Stroke::new(w, c));
+                }
+                _ => {
+                    ink.segment(a, b, Stroke::new(1.0, ink_colour));
+                }
+            }
+        }
+        PlanItem::Arc {
+            center,
+            radius,
+            start,
+            end,
+            pen,
+            ..
+        } => {
+            let c = if *pen == Pen::Underlay {
+                UNDERLAY_COLOR
+            } else {
+                ink_colour
+            };
+            let n = 24;
+            let pts: Vec<DVec2> = (0..=n)
+                .map(|i| {
+                    let t = start + (end - start) * i as f64 / n as f64;
+                    *center + DVec2::from_angle(t) * *radius
+                })
+                .collect();
+            ink.line(&pts, Stroke::new(1.0, c));
+        }
+        PlanItem::Tint { points, rgb, .. } => {
+            let c = if selected { [0.98, 0.70, 0.45] } else { *rgb };
+            let a = (paper::TINT_ALPHA * 255.0) as u8;
+            ink.fill(points, crate::annotate::color32(c).gamma_multiply_u8(a));
+        }
+        // a room shows only in its view's colours, and when it is selected
+        PlanItem::Room { points, rgb, .. } => {
+            if let Some(rgb) = rgb {
+                let a = (paper::TINT_ALPHA * 255.0) as u8;
+                ink.fill(points, crate::annotate::color32(*rgb).gamma_multiply_u8(a));
+            }
+            if selected {
+                let wash = Color32::from_rgb(250, 178, 115).gamma_multiply(0.25);
+                ink.fill(points, wash);
+                ink.closed(points, Stroke::new(1.5, Color32::from_rgb(230, 120, 40)));
+            }
+        }
+        PlanItem::Shade { points, rgb, .. } => {
+            let c = if selected { [0.98, 0.85, 0.70] } else { *rgb };
+            ink.fill(points, crate::annotate::color32(c));
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// [`draw_item_xray`] with `ink`: false when the item is not linework or
+/// fill (see [`ink_item`]).
+pub(crate) fn ink_item_xray(
+    ink: &mut dyn crate::plangpu::Ink,
+    item: &PlanItem,
+    selected: bool,
+    mm: f64,
+    model: &creabim_core::Model,
+) -> bool {
+    let host = || model.get(item.id()).is_some_and(|e| is_xray_host(&e.kind));
+    match item {
+        PlanItem::Fill { points, .. } if !selected && host() => {
+            ink.fill(points, Color32::from_gray(150).gamma_multiply(0.18));
+        }
+        PlanItem::Polygon {
+            pen: Pen::Cut,
+            points,
+            ..
+        } if !selected && host() => {
+            // filled as it is: a curved wall's band is not convex
+            ink.fill(points, Color32::from_gray(150).gamma_multiply(0.18));
+            ink.closed(points, Stroke::new(1.2, Color32::from_gray(90)));
+        }
+        PlanItem::Line {
+            pen: Pen::Cut,
+            a,
+            b,
+            ..
+        } if !selected && host() => {
+            ink.segment(*a, *b, Stroke::new(1.2, Color32::from_gray(90)));
+        }
+        PlanItem::Line {
+            pen: Pen::Hidden,
+            a,
+            b,
+            ..
+        } => {
+            let c = if selected {
+                crate::theme::interaction()
+            } else {
+                Color32::from_gray(25)
+            };
+            ink.segment(*a, *b, Stroke::new(1.5, c));
+        }
+        _ => return ink_item(ink, item, selected, mm, &Ovr::default()),
+    }
+    true
 }
 
 /// An item drawn in X-ray: what holds others (walls, slabs, roofs,
@@ -7354,59 +7546,20 @@ fn draw_item_xray(
     mm: f64,
     model: &creabim_core::Model,
 ) {
-    let host = || model.get(item.id()).is_some_and(|e| is_xray_host(&e.kind));
-    match item {
-        PlanItem::Fill { points, .. } if !selected && host() => {
-            fill_polygon(
-                painter,
-                xf,
-                points,
-                Color32::from_gray(150).gamma_multiply(0.18),
-            );
-        }
-        PlanItem::Polygon {
-            pen: Pen::Cut,
-            points,
-            ..
-        } if !selected && host() => {
-            // filled as it is: a curved wall's band is not convex
-            fill_polygon(
-                painter,
-                xf,
-                points,
-                Color32::from_gray(150).gamma_multiply(0.18),
-            );
-            let pts: Vec<Pos2> = points.iter().map(|p| xf.to_screen(*p)).collect();
-            painter.add(egui::Shape::closed_line(
-                pts,
-                Stroke::new(1.2, Color32::from_gray(90)),
-            ));
-        }
+    let mut ink = crate::plangpu::ScreenInk {
+        painter: painter.clone(),
+        xf,
+    };
+    // guides are drawn on screen only (`ink_item`)
+    let guide = matches!(
+        item,
         PlanItem::Line {
-            pen: Pen::Cut,
-            a,
-            b,
+            pen: Pen::Guide,
             ..
-        } if !selected && host() => {
-            painter.line_segment(
-                [xf.to_screen(*a), xf.to_screen(*b)],
-                Stroke::new(1.2, Color32::from_gray(90)),
-            );
         }
-        PlanItem::Line {
-            pen: Pen::Hidden,
-            a,
-            b,
-            ..
-        } => {
-            let c = if selected {
-                crate::theme::interaction()
-            } else {
-                Color32::from_gray(25)
-            };
-            painter.line_segment([xf.to_screen(*a), xf.to_screen(*b)], Stroke::new(1.5, c));
-        }
-        _ => draw_item(painter, xf, item, selected, mm),
+    );
+    if guide || !ink_item_xray(&mut ink, item, selected, mm, model) {
+        draw_item(painter, xf, item, selected, mm);
     }
 }
 

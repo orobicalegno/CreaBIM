@@ -358,6 +358,14 @@ impl CreaBimApp {
                     "Trasformazione 3D locale (B-4)".into(),
                     creabim_geom::scene_compose::local().to_string(),
                 ),
+                (
+                    "Pianta su scheda grafica (B-5)".into(),
+                    format!(
+                        "{} (disponibile: {})",
+                        crate::plangpu::SWITCH.load(std::sync::atomic::Ordering::Relaxed),
+                        crate::plangpu::AVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
+                    ),
+                ),
                 ("Tema".into(), s.theme.clone()),
             ],
             elements: crate::diag::kinds(self.doc.model()),
@@ -525,6 +533,21 @@ impl CreaBimApp {
                     .changed()
                 {
                     creabim_geom::scene_compose::set_local(local3);
+                }
+                // P-7 B-5: the plan's linework and fills drawn by the card
+                let mut card = crate::plangpu::SWITCH.load(std::sync::atomic::Ordering::Relaxed);
+                if ui
+                    .checkbox(&mut card, "Pianta su scheda grafica (B-5)")
+                    .on_hover_text(
+                        "Linee e campiture delle piante preparate una volta e disegnate dalla \
+                         scheda grafica a ogni zoom e pan con la stessa qualità che da ferme; \
+                         durante i comandi si rifà solo ciò che cambia. Spento: com'era prima \
+                         di B-5 (disegno riusato e stirato durante zoom e pan). Per confronto; \
+                         vale fino alla chiusura del programma.",
+                    )
+                    .changed()
+                {
+                    crate::plangpu::SWITCH.store(card, std::sync::atomic::Ordering::Relaxed);
                 }
                 ui.label("Test project (opens as a new project):");
                 ui.horizontal_wrapped(|ui| {
