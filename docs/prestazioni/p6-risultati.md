@@ -17,8 +17,8 @@ dell'utente** (§8).
 - **Seconda causa corretta: il 3D partiva un fotogramma tardi** quando la
   vista 3D è disegnata prima della pianta. Ora il lavoro del 3D per la
   nuova anteprima comincia alla fine dello stesso fotogramma. Nel banco,
-  BIM 8, a mouse fermo il 3D si allinea in **187–460 ms invece di
-  595–1019 ms**.
+  a mouse fermo il 3D si allinea in **187–460 ms invece di 595–1019 ms**
+  (BIM 8) e in **374–437 ms invece di 4–5,7 s** (BIM 24).
 - **La coda dei fotogrammi era già minima.** Il programma presenta con
   VSync e al massimo **1** fotogramma in coda (non 2, come scritto per
   errore nell'analisi del 3 dicembre: corretto). Non è stata cambiata.
@@ -104,6 +104,10 @@ software, profilo `fast`. Dati grezzi:
 | BIM 8 60, prima | 40/40 → 0/40 | 1019 → 460 ms |
 | BIM 8 165, dopo | 40/40 → 0/40 | 595 → 187 ms |
 | BIM 8 165, prima | 40/40 → 0/40 | 945 → 237 ms |
+| BIM 24 60, dopo | 38/40 → 0/40 | 4605 → 437 ms |
+| BIM 24 60, prima | 38/40 → 0/40 | 4078 → 393 ms |
+| BIM 24 165, dopo | 38/40 → 0/40 | 4358 → 376 ms |
+| BIM 24 165, prima | 38/40 → 0/40 | 5693 → 374 ms |
 
 - **Casa:** il 3D a mouse fermo oscilla molto tra un giro e l'altro.
   Ripetuto altre due volte: 168–439 ms con P-6 spento, 202–389 ms
@@ -117,8 +121,14 @@ software, profilo `fast`. Dati grezzi:
   ~100 ms delle misure di B-3, dove gli spostamenti erano piccoli. Non
   dipende da P-6 (uguale spento e acceso). Il disegno su scheda grafica
   (B-5) non c'entra (provato spegnendolo).
-- **BIM 24:** misurato solo prima di P-6 (pianta indietro 38/40, CPU
-  circa 4 s per fotogramma nello stesso scenario di spostamento ampio).
+- **BIM 8 e BIM 24, perché a mouse fermo il guadagno è così grande:**
+  con P-6 spento, quando il mouse si ferma la pianta è ancora un
+  fotogramma indietro e serve un altro fotogramma intero per allinearla
+  (in BIM 24 circa 4 s, perché in questo scenario la pianta si rifà
+  intera). Con P-6 il fotogramma del movimento è già quello giusto: dopo
+  restano solo fotogrammi leggeri, in attesa del 3D. Il tempo di un
+  singolo fotogramma durante il movimento non cambia (CPU circa 4–5 s in
+  BIM 24 in entrambi i modi, dentro la variabilità).
 
 ## 6. Test e prove inverse
 

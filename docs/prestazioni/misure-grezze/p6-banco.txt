@@ -53,3 +53,13 @@ BENCH-P6 casa 165 Hz, P-6 acceso, 3D prima della pianta: pianta indietro in 0/40
 ## Controlli della causa del tempo CPU di BIM 8 (modifica temporanea del banco, non registrata)
 B-5 spento (scheda grafica): CPU 568-604 ms, come con B-5 acceso
 B-3 spento (ricostruzione locale): CPU 547-608 ms, come con B-3 acceso: la pianta è rifatta intera
+
+## BIM 24, P-6 spento e acceso a turni
+BENCH-P6 BIM 24 60 Hz, P-6 spento, 3D dopo la pianta: pianta indietro in 38/40 fotogrammi; 3D indietro mediana 1 fotogrammi (massimo 1); fermo il mouse, 3D allineato dopo 1 fotogrammi, 4605 ms; CPU per fotogramma mediana 4224.1 ms (interfaccia 4190.3, triangoli 11.4, 3D 15.3)
+BENCH-P6 BIM 24 60 Hz, P-6 acceso, 3D dopo la pianta: pianta indietro in 0/40 fotogrammi; 3D indietro mediana 1 fotogrammi (massimo 3); fermo il mouse, 3D allineato dopo 6 fotogrammi, 437 ms; CPU per fotogramma mediana 4535.0 ms (interfaccia 4484.0, triangoli 9.6, 3D 16.9)
+BENCH-P6 BIM 24 60 Hz, P-6 spento, 3D prima della pianta: pianta indietro in 38/40 fotogrammi; 3D indietro mediana 2 fotogrammi (massimo 2); fermo il mouse, 3D allineato dopo 7 fotogrammi, 4078 ms; CPU per fotogramma mediana 4215.1 ms (interfaccia 4192.4, triangoli 9.3, 3D 15.9)
+BENCH-P6 BIM 24 60 Hz, P-6 acceso, 3D prima della pianta: pianta indietro in 0/40 fotogrammi; 3D indietro mediana 2 fotogrammi (massimo 4); fermo il mouse, 3D allineato dopo 7 fotogrammi, 393 ms; CPU per fotogramma mediana 3986.4 ms (interfaccia 3949.9, triangoli 11.5, 3D 16.5)
+BENCH-P6 BIM 24 165 Hz, P-6 spento, 3D dopo la pianta: pianta indietro in 38/40 fotogrammi; 3D indietro mediana 1 fotogrammi (massimo 1); fermo il mouse, 3D allineato dopo 1 fotogrammi, 4358 ms; CPU per fotogramma mediana 4216.5 ms (interfaccia 4189.5, triangoli 7.8, 3D 14.2)
+BENCH-P6 BIM 24 165 Hz, P-6 acceso, 3D dopo la pianta: pianta indietro in 0/40 fotogrammi; 3D indietro mediana 1 fotogrammi (massimo 3); fermo il mouse, 3D allineato dopo 5 fotogrammi, 376 ms; CPU per fotogramma mediana 4964.8 ms (interfaccia 4939.6, triangoli 9.0, 3D 18.5)
+BENCH-P6 BIM 24 165 Hz, P-6 spento, 3D prima della pianta: pianta indietro in 38/40 fotogrammi; 3D indietro mediana 2 fotogrammi (massimo 2); fermo il mouse, 3D allineato dopo 7 fotogrammi, 5693 ms; CPU per fotogramma mediana 4320.5 ms (interfaccia 4296.7, triangoli 8.6, 3D 14.8)
+BENCH-P6 BIM 24 165 Hz, P-6 acceso, 3D prima della pianta: pianta indietro in 0/40 fotogrammi; 3D indietro mediana 2 fotogrammi (massimo 3); fermo il mouse, 3D allineato dopo 7 fotogrammi, 374 ms; CPU per fotogramma mediana 4326.3 ms (interfaccia 4295.8, triangoli 12.3, 3D 18.4)
