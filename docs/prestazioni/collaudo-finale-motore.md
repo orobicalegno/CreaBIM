@@ -11,6 +11,52 @@ precedenti. Ogni anomalia va annotata con: progetto, vista, comando,
 stile, configurazione grafica, e se possibile un video o un rapporto di
 diagnostica (formato 6).
 
+## 0. Stato per la versione stabile (aggiornato il 7/12 dopo CG-1)
+
+Riassunto per decidere, dopo il collaudo, se pubblicare la versione
+stabile. Dettagli nelle sezioni seguenti e in
+[../difetti-prioritari.md](../difetti-prioritari.md).
+
+**Difetti bloccanti per la versione stabile**
+- Nessun difetto aperto noto.
+- Restano bloccanti **finché non collaudati**, perché corretti ma non
+  ancora provati sul PC dell'utente: **CG-1** (unico intervento
+  autorizzato prima della stabile), **DF-1** (due clic per lo Snap),
+  **DF-3** (salvataggio durante un comando). Se uno di questi non supera
+  il collaudo, è bloccante.
+
+**Difetti non bloccanti** (nessun danno al progetto; annotati)
+- **CG-1, limiti residui:** uno spigolo coperto solo in parte da una
+  faccia uguale di un altro elemento (elementi sovrapposti per un tratto)
+  si disegna intero; nella casa d'esempio solo in punti non visibili. Con
+  le giunzioni accese, e negli altri stili, le cuciture interne di una
+  faccia divisa in pezzi possono restare visibili come linee corte.
+- Punto 11 del collaudo di P-6 (DirectX 12 e OpenGL): non riportato
+  dall'utente; da provare con il §3.
+- OS-1 e OS-3: vedi "questioni dei singoli comandi".
+
+**Limiti di prestazione noti** (funzionano, più lenti; §2)
+- Offset e Specchia di muri, copie con Ctrl di elementi BIM: pianta e 3D
+  interi a ogni movimento.
+- Rotazioni ampie che cambiano le stanze: pianta intera.
+- Primo fotogramma di un comando nei progetti grandi.
+- Sezioni, prospetti secondari e viste 3D software: aggiornati alla
+  conferma, non in tempo reale.
+- Colonna delle proprietà: durante un comando, valori del fotogramma
+  precedente.
+- Vista 3D rifatta intera in White Model e Maquette con le giunzioni
+  spente: la ricerca delle giunzioni costa circa 0,1 s sulla casa
+  d'esempio e 1,2 s su BIM 24 (misura di CG-1, questa macchina,
+  versione ottimizzata); invariata da CG-1. Durante i comandi (B-4)
+  riguarda solo i pezzi vicini.
+
+**Questioni da affrontare perfezionando i singoli comandi**
+- **OS-1:** Specchia rifiuta il gruppo misto del piano terra ("references
+  missing element"), che Sposta, Ruota e Scala accettano.
+- **OS-3:** Offset non accetta linee, polilinee e disegni DXF.
+- Offset, Specchia e copie con Ctrl di elementi BIM senza anteprima
+  locale (oggi rifanno tutto: limite di prestazione sopra).
+
 ## 1. Difetti e osservazioni ancora aperti o da collaudare
 
 | Codice | Che cosa provare | Esito atteso |
@@ -20,7 +66,7 @@ diagnostica (formato 6).
 | **OS-1** (Specchia e gruppo misto) | Specchia sul gruppo misto del piano terra della casa d'esempio | oggi rifiuta ("references missing element"): solo verificare che non danneggi il progetto; la correzione non è autorizzata |
 | **OS-2** (corretta in P-6) | vedi §4 | la pianta segue il cursore nello stesso fotogramma |
 | **OS-3** (Offset e linee di disegno) | Offset su linee, polilinee, DXF | oggi non le accetta: solo annotare; rinviato ai comandi CAD |
-| **CG-1** (giunzioni in White Model) | White Model e **Maquette**, casa d'esempio e BIM grande, superfici complanari dello stesso materiale; con B-4 acceso e spento | annotare dove restano segmenti; serve l'immagine (ancora da archiviare). Non corretto per decisione dell'utente |
+| **CG-1** (giunzioni in White Model, **corretta** il 7/12) | l'elenco in [cg1-risultati.md](cg1-risultati.md), §7: White Model e **Maquette**, giunzioni spente e accese, casa d'esempio e BIM grande, durante i comandi, viste salvate e PDF | nessun tratto della linea di solaio con le giunzioni spente; tutti gli spigoli veri presenti; gli altri stili invariati |
 
 ## 2. Limiti noti delle copie e dei casi BIM
 
