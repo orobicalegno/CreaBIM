@@ -42,7 +42,10 @@ Stato:
   CG-1 corretta il 7 dicembre e **collaudata con esito positivo** lo
   stesso giorno (nove verifiche superate; versione di riferimento
   9ee032f) ([cg1-risultati.md](cg1-risultati.md)). L'utente ha
-  autorizzato soltanto il collaudo finale del motore.
+  autorizzato soltanto il collaudo finale del motore: parte eseguibile
+  nell'ambiente di sviluppo fatta il 7/12, tutto superato, nessun
+  difetto nuovo; resta la checklist sul PC
+  ([collaudo-finale-esito.md](collaudo-finale-esito.md)).
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:

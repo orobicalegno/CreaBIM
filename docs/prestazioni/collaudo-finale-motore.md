@@ -1,7 +1,11 @@
-# Piano di collaudo finale del motore (preparato, non eseguito)
+# Piano di collaudo finale del motore
 
 Preparato il 7 dicembre 2026 alla fine di P-6, su richiesta dell'utente.
-**Non è stato eseguito.** Serve a decidere, dopo P-6, se il motore è
+**Parte eseguibile qui fatta il 7/12** (autorizzata dall'utente dopo il
+collaudo di CG-1), sulla versione 9ee032f: esito, classificazione delle
+criticità e checklist per il PC in
+[collaudo-finale-esito.md](collaudo-finale-esito.md). Resta la checklist
+sul PC dell'utente. Serve a decidere, dopo P-6, se il motore è
 pronto per una versione stabile. Ogni punto dice cosa provare, cosa ci si
 aspetta e dove sono i dettagli.
 
@@ -11,7 +15,7 @@ precedenti. Ogni anomalia va annotata con: progetto, vista, comando,
 stile, configurazione grafica, e se possibile un video o un rapporto di
 diagnostica (formato 6).
 
-## 0. Stato per la versione stabile (aggiornato il 7/12 dopo CG-1)
+## 0. Stato per la versione stabile (aggiornato il 7/12 dopo il collaudo di CG-1)
 
 Riassunto per decidere, dopo il collaudo, se pubblicare la versione
 stabile. Dettagli nelle sezioni seguenti e in
@@ -19,11 +23,11 @@ stabile. Dettagli nelle sezioni seguenti e in
 
 **Difetti bloccanti per la versione stabile**
 - Nessun difetto aperto noto.
-- Restano bloccanti **finché non collaudati**, perché corretti ma non
-  ancora provati sul PC dell'utente: **CG-1** (unico intervento
-  autorizzato prima della stabile), **DF-1** (due clic per lo Snap),
-  **DF-3** (salvataggio durante un comando). Se uno di questi non supera
-  il collaudo, è bloccante.
+- **CG-1** collaudata con esito positivo il 7/12.
+- **DF-1** (due clic per lo Snap) e **DF-3** (salvataggio durante un
+  comando): corretti, provati dai test e in parte dall'utente (P-6 punto
+  4; B-1); manca la prova finale sul PC (checklist, voci 1–3). Se uno di
+  questi non la supera, è bloccante.
 
 **Difetti non bloccanti** (nessun danno al progetto; annotati)
 - **CG-1, limiti residui:** uno spigolo coperto solo in parte da una
@@ -49,6 +53,11 @@ stabile. Dettagli nelle sezioni seguenti e in
   d'esempio e 1,2 s su BIM 24 (misura di CG-1, questa macchina,
   versione ottimizzata); invariata da CG-1. Durante i comandi (B-4)
   riguarda solo i pezzi vicini.
+
+**Verifiche non eseguibili nell'ambiente di sviluppo**
+- Scheda grafica vera, DirectX 12, OpenGL, altre schede grafiche.
+- Scala di Windows diversa, WebView2 vero, schermo a 165 Hz, mouse
+  vero, latenza fisica, progetti reali dell'utente.
 
 **Questioni da affrontare perfezionando i singoli comandi**
 - **OS-1:** Specchia rifiuta il gruppo misto del piano terra ("references
@@ -124,6 +133,7 @@ fase 3:
 
 ## 6. Esito
 
-Da compilare dopo il collaudo: per ogni punto "superato", "non
-superato" (con descrizione) o "non provato". La versione stabile si
+Parte eseguibile nell'ambiente di sviluppo: tutto superato, nessun
+difetto nuovo ([collaudo-finale-esito.md](collaudo-finale-esito.md)).
+Sul PC dell'utente: da compilare dopo la checklist (§11 dell'esito). La versione stabile si
 pubblica solo con l'autorizzazione esplicita dell'utente.
