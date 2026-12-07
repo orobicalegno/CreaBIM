@@ -658,6 +658,21 @@ impl CreaBimApp {
             );
             crate::actlog::line(format!("graphics: {gpu}"));
             reportui::set_gpu(gpu);
+            // P-6: the present mode and the frames queued, as asked
+            let c = rs.surface_config;
+            let mode = match c.present_mode {
+                egui_wgpu::wgpu::PresentMode::AutoVsync
+                | egui_wgpu::wgpu::PresentMode::Fifo
+                | egui_wgpu::wgpu::PresentMode::FifoRelaxed => "VSync",
+                egui_wgpu::wgpu::PresentMode::Mailbox => "VSync senza attesa (Mailbox)",
+                _ => "senza VSync",
+            };
+            crate::diag::set_presentation(
+                &format!("{mode} ({:?})", c.present_mode),
+                c.desired_maximum_frame_latency,
+                &format!("{:?}", i.backend),
+            );
+            crate::actlog::line(format!("presentation: {}", crate::diag::presentation()));
         }
         crate::actlog::line(format!("system: {}", reportui::os_version()));
         app.builds.set_context(cc.egui_ctx.clone());

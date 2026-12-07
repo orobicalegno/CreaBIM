@@ -366,6 +366,12 @@ impl CreaBimApp {
                         crate::plangpu::AVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
                     ),
                 ),
+                (
+                    "Anteprima allineata al cursore (P-6)".into(),
+                    crate::planview::SAME_FRAME
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                        .to_string(),
+                ),
                 ("Tema".into(), s.theme.clone()),
             ],
             elements: crate::diag::kinds(self.doc.model()),
@@ -548,6 +554,22 @@ impl CreaBimApp {
                     .changed()
                 {
                     crate::plangpu::SWITCH.store(card, std::sync::atomic::Ordering::Relaxed);
+                }
+                // P-6: the plan shows the preview of the frame the pointer
+                // moved in, and the 3D pieces start in that frame
+                let mut same = crate::planview::SAME_FRAME.load(std::sync::atomic::Ordering::Relaxed);
+                if ui
+                    .checkbox(&mut same, "Anteprima allineata al cursore (P-6)")
+                    .on_hover_text(
+                        "Durante i comandi e le maniglie, la pianta mostra l'anteprima della \
+                         posizione del cursore letta nello stesso fotogramma, e la vista 3D \
+                         comincia a rifare i pezzi in quel fotogramma. Spento: com'era prima \
+                         di P-6 (la pianta un fotogramma indietro). Per confronto; vale fino \
+                         alla chiusura del programma.",
+                    )
+                    .changed()
+                {
+                    crate::planview::SAME_FRAME.store(same, std::sync::atomic::Ordering::Relaxed);
                 }
                 ui.label("Test project (opens as a new project):");
                 ui.horizontal_wrapped(|ui| {

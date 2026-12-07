@@ -1268,7 +1268,7 @@ pub fn report(ctx: &Context, frames: &[Frame]) -> String {
     line(format!("Scheda grafica, backend e driver: {}", ctx.gpu));
     line(format!("Schermo (da Windows): {}", m.display));
     line(format!("Finestra di Volumen: {}", ctx.window));
-    line("Presentazione: VSync con fino a 2 fotogrammi in coda (configurazione predefinita di egui-wgpu, non cambiata da Volumen; dal codice, non rilevata)".into());
+    line(format!("Presentazione: {}", presentation()));
     line(String::new());
     line("[Impostazioni]".into());
     for (k, v) in &ctx.settings {
@@ -2067,6 +2067,35 @@ fn web_report(frames: &[Frame]) -> Vec<String> {
 /// right column measured as a difference); 1 before. What changed is in
 /// docs/prestazioni/diagnostica-formati.md.
 pub const REPORT_FORMAT: u32 = 6;
+
+static PRESENTATION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// P-6: how the window's frames reach the screen, as the app asked the
+/// graphics card at start. Until P-6 the report said "up to 2 frames
+/// queued", a fixed text that no longer matched eframe's default (1).
+pub fn set_presentation(mode: &str, latency: Option<u32>, backend: &str) {
+    let queued = match latency {
+        Some(1) => "al massimo 1 fotogramma in coda".to_string(),
+        Some(n) => format!("al massimo {n} fotogrammi in coda"),
+        None => "fotogrammi in coda scelti dal motore grafico".to_string(),
+    };
+    let note = match backend {
+        "Vulkan" => "; con Vulkan il driver può tenerne di più (numero minimo di immagini), non rilevabile dal programma",
+        "Gl" => "; con OpenGL il limite non si applica (decide il driver)",
+        _ => "",
+    };
+    let _ = PRESENTATION.set(format!(
+        "{mode}, {queued} (impostazione chiesta alla scheda grafica{note})"
+    ));
+}
+
+/// How the frames reach the screen, for the report.
+pub fn presentation() -> String {
+    PRESENTATION
+        .get()
+        .cloned()
+        .unwrap_or_else(|| "non rilevata (senza scheda grafica)".into())
+}
 
 /// The civil date (year, month, day) of a count of days since 1/1/1970
 /// (Howard Hinnant's algorithm).
