@@ -39,8 +39,10 @@ Stato:
   del motore**; prima della versione stabile ha autorizzato solo la
   correzione di CG-1. Piano di collaudo finale del motore preparato, non
   eseguito ([collaudo-finale-motore.md](collaudo-finale-motore.md)).
-  CG-1 corretta il 7 dicembre, da collaudare
-  ([cg1-risultati.md](cg1-risultati.md)).
+  CG-1 corretta il 7 dicembre e **collaudata con esito positivo** lo
+  stesso giorno (nove verifiche superate; versione di riferimento
+  9ee032f) ([cg1-risultati.md](cg1-risultati.md)). L'utente ha
+  autorizzato soltanto il collaudo finale del motore.
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:

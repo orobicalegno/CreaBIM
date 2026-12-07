@@ -2,8 +2,10 @@
 
 Correzione autorizzata dall'utente il 7 dicembre 2026, dopo il collaudo
 positivo di P-6, come **unico** intervento prima del consolidamento della
-versione stabile. Fatta il 7 dicembre 2026. **Da collaudare** sul PC
-dell'utente (elenco al §7).
+versione stabile. Fatta il 7 dicembre 2026 (commit cb3b192, anteprima
+`volumen-anteprima-20261207-1707-9ee032f`). **Collaudata con esito
+positivo** il 7 dicembre 2026 sul PC dell'utente: tutte le nove
+verifiche del §7 superate, linee di giunzione residue scomparse.
 
 ## 1. Il difetto riprodotto
 

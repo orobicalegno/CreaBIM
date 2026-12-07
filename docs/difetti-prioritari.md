@@ -23,7 +23,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione; le campiture scompaiono e ricompaiono | segnalato dall'utente il 6/12 (collaudo B-2), confermato con un secondo video nel collaudo B-3; causa individuata (quattro meccanismi di navigazione); **corretto in B-5** (6/12): pianta disegnata dalla scheda grafica, scorciatoie tolte, ogni fotogramma in movimento identico a quello a vista ferma (test e prova inversa); **collaudato con esito positivo** il 7/12 sul PC dell'utente, nella configurazione grafica usata ([prestazioni/p7-b5-risultati.md](prestazioni/p7-b5-risultati.md)) |
 | OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; il 6/12 l'utente l'ha assegnata a **P-6**; **corretta in P-6** (7/12): la pianta mostra l'anteprima del fotogramma in cui il cursore si è mosso (test e prova inversa; interruttore nella diagnostica); **collaudata con esito positivo** il 7/12 sul PC dell'utente ([prestazioni/p6-risultati.md](prestazioni/p6-risultati.md)) |
 | OS-3 | Il comando Offset (barra dei comandi di modifica) non accetta le linee di disegno (linee, polilinee, DXF) | registrato il 6/12 tra i comandi CAD da perfezionare in seguito; nessun danno al progetto; non corretto |
-| CG-1 | In White Model restano segmenti delle linee di giunzione tra superfici apparentemente complanari e dello stesso materiale | criticità grafica segnalata dall'utente il 6/12 (collaudo B-4); presente anche con B-4 spento, quindi non dovuta a B-4; confermata nel collaudo B-5 (7/12); **corretta** il 7/12 (autorizzata dall'utente dopo il collaudo di P-6): due cause trovate nella ricerca delle giunzioni (lato della faccia cercato a 10 mm dentro triangoli più sottili; cuciture interne di una faccia), test e prove inverse; **da collaudare** ([prestazioni/cg1-risultati.md](prestazioni/cg1-risultati.md)) |
+| CG-1 | In White Model restano segmenti delle linee di giunzione tra superfici apparentemente complanari e dello stesso materiale | criticità grafica segnalata dall'utente il 6/12 (collaudo B-4); presente anche con B-4 spento, quindi non dovuta a B-4; confermata nel collaudo B-5 (7/12); **corretta** il 7/12 (autorizzata dall'utente dopo il collaudo di P-6): due cause trovate nella ricerca delle giunzioni (lato della faccia cercato a 10 mm dentro triangoli più sottili; cuciture interne di una faccia), test e prove inverse; **collaudata con esito positivo** il 7/12 sul PC dell'utente: nove verifiche superate, linee residue scomparse (anteprima `volumen-anteprima-20261207-1707-9ee032f`) ([prestazioni/cg1-risultati.md](prestazioni/cg1-risultati.md)) |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -722,5 +722,9 @@ interne di una stessa faccia divisa in pezzi che non si incontrano
 vertice con vertice. Corrette solo nel modo di decidere se la linea si
 disegna, senza toccare la geometria né il modello. Test nuovi, prove
 inverse, immagini prima/dopo, misure e limiti in
-[prestazioni/cg1-risultati.md](prestazioni/cg1-risultati.md). **Da
-collaudare** sul PC dell'utente.
+[prestazioni/cg1-risultati.md](prestazioni/cg1-risultati.md).
+
+**Collaudo (7 dicembre 2026):** superato sul PC dell'utente con
+l'anteprima `volumen-anteprima-20261207-1707-9ee032f`: tutte le nove
+verifiche del §7 sono andate bene, le linee di giunzione residue sono
+scomparse.
