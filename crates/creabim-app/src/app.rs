@@ -467,6 +467,8 @@ pub struct CreaBimApp {
     #[allow(clippy::type_complexity)]
     duplicate_marks: Option<((creabim_core::DocId, u64), Vec<(String, Vec<ElementId>)>)>,
     hidden_rev: u64,
+    /// P-6: the frame (egui's pass) the 3D view was last drawn in.
+    pass_3d: Option<u64>,
     /// What the 3D view leaves out (categories, grid groups, elements).
     /// Its categories are kept in the settings, the rest for the session.
     vis3d: creabim_core::ViewHidden,
@@ -776,6 +778,7 @@ impl CreaBimApp {
             overhead: Default::default(),
             duplicate_marks: None,
             hidden_rev: 0,
+            pass_3d: None,
             vis3d: Default::default(),
             clipboard: vec![],
             recent: crate::files::Recent::load(),
@@ -3563,6 +3566,85 @@ impl CreaBimApp {
     /// again with the scene's own functions, put in their place in the
     /// scene shown, and only their pieces sent to the card. `None` when it
     /// cannot be made so: the whole view is made as before.
+    /// P-7 B-4: take in the result of the worker composing the 3D view's
+    /// changed pieces, and start one for the model shown when none runs
+    /// and none is done for it. The caller has checked that the 3D view
+    /// follows the change from its fondo ([`Self::live3d`]).
+    fn compose_3d(&mut self) {
+        let model = self.doc.model();
+        let Some(live) = self.live3d.as_mut() else {
+            return;
+        };
+        if let Some((r, rx)) = &live.job {
+            match rx.try_recv() {
+                Ok(c) => {
+                    live.done = Some((*r, c));
+                    live.job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => live.job = None,
+            }
+        }
+        let now = model.revision();
+        if live.job.is_none() && live.done.as_ref().is_none_or(|(r, _)| *r != now) {
+            let fondo = live.fondo.clone();
+            let before = live.before.clone();
+            let after = self.builds.snapshot(model);
+            let job = move || {
+                let mut f = fondo.lock().unwrap_or_else(|e| e.into_inner());
+                f.compose(&before, &after)
+            };
+            let live = self.live3d.as_mut().expect("checked above");
+            match self.builds.spawn(job.clone()) {
+                Some(rx) => {
+                    crate::diag::count("worker: 3d compose started");
+                    live.job = Some((now, rx));
+                }
+                None => {
+                    let _p = Perf::new("3d patch: compose");
+                    live.done = Some((now, job()));
+                }
+            }
+        }
+    }
+
+    /// P-6: the moment the preview changes (a command or a grip, in any
+    /// pane), the 3D view's pieces start being composed on the worker, at
+    /// the end of that frame: before, they waited for the 3D view's turn
+    /// in the next frame when it is laid out before the plan, a frame more
+    /// behind the pointer. Nothing is shown or sent here.
+    pub(crate) fn kick_3d(&mut self, ctx: &egui::Context) {
+        // with P-6 on, and for a 3D view drawn this frame
+        if !planview::same_frame() || self.pass_3d != Some(ctx.cumulative_pass_nr()) {
+            return;
+        }
+        self.kick_3d_drawn();
+    }
+
+    /// [`Self::kick_3d`] for a 3D view drawn this frame (the benches,
+    /// which draw no 3D view, say so themselves).
+    pub(crate) fn kick_3d_drawn(&mut self) {
+        let Some(live) = self.live3d.as_ref() else {
+            return;
+        };
+        let model = self.doc.model();
+        let confirmed = self.doc.confirmed();
+        if !creabim_geom::scene_compose::local()
+            || self.geometry_key.is_none()
+            || live.broken
+            || live.before.revision() != confirmed.revision()
+            || model.revision() == confirmed.revision()
+            || self.shell.settings.hidden_colour_3d
+            || (self.hidden_rev, self.plan_in_3d, self.active_view)
+                != (live.key.0 .1, live.key.3, live.key.4)
+            || self.geometry_key.as_ref().map(|k| k.0 .0) == Some(model.revision())
+        {
+            return;
+        }
+        crate::diag::count("worker: 3d compose started at the frame's end");
+        self.compose_3d();
+    }
+
     fn patched_geometry_3d(&mut self) -> Option<Upload3d> {
         self.live3d.as_ref()?;
         // what the scene shown leaves out stays as it was
@@ -3610,37 +3692,7 @@ impl CreaBimApp {
             live.done = None;
             Ok(Default::default())
         } else {
-            if let Some((r, rx)) = &live.job {
-                match rx.try_recv() {
-                    Ok(c) => {
-                        live.done = Some((*r, c));
-                        live.job = None;
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => live.job = None,
-                }
-            }
-            let now = model.revision();
-            if live.job.is_none() && live.done.as_ref().is_none_or(|(r, _)| *r != now) {
-                let fondo = live.fondo.clone();
-                let before = live.before.clone();
-                let after = self.builds.snapshot(model);
-                let job = move || {
-                    let mut f = fondo.lock().unwrap_or_else(|e| e.into_inner());
-                    f.compose(&before, &after)
-                };
-                let live = self.live3d.as_mut().expect("checked above");
-                match self.builds.spawn(job.clone()) {
-                    Some(rx) => {
-                        crate::diag::count("worker: 3d compose started");
-                        live.job = Some((now, rx));
-                    }
-                    None => {
-                        let _p = Perf::new("3d patch: compose");
-                        live.done = Some((now, job()));
-                    }
-                }
-            }
+            self.compose_3d();
             let live = self.live3d.as_mut().expect("checked above");
             let shown = self.geometry_key.as_ref().map(|k| k.0 .0);
             match live.done.take() {
@@ -4109,6 +4161,7 @@ impl CreaBimApp {
     fn show_3d(&mut self, ui: &mut egui::Ui, rect: Rect, frame: &eframe::Frame) {
         let _perf = Perf::new("show_3d");
         self.rect_3d = Some(rect);
+        self.pass_3d = Some(ui.ctx().cumulative_pass_nr());
         let response = ui.interact(rect, ui.id().with("3d"), Sense::click_and_drag());
         let Some(rs) = frame.wgpu_render_state() else {
             ui.painter().text(
@@ -14626,6 +14679,8 @@ impl CreaBimApp {
             }
             ui.allocate_rect(full, Sense::hover());
         });
+        // P-6: the 3D view's pieces for the preview this frame made
+        self.kick_3d(&ctx);
 
         if let Some(s) = self.plan.status.take() {
             self.status = s;

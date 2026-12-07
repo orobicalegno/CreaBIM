@@ -4,9 +4,29 @@
 //! one before. Measured in frames, and in time at a given frame rate, while
 //! the pointer moves and once it stops.
 
+use super::equivalenza::up_to_last;
 use super::riferimenti::POINTS;
 use super::*;
 use crate::commands::Command;
+use std::time::{Duration, Instant};
+
+/// The B-4 switch on for this test's thread (as the program ships), put
+/// back when dropped; the 3D view made from the fondo even when the change
+/// reaches most of the scene, as in the small houses.
+struct Local;
+impl Local {
+    fn on() -> Self {
+        creabim_geom::scene_compose::set_local_here(Some(true));
+        crate::app::NEVER_MOST_3D.with(|c| c.set(true));
+        Local
+    }
+}
+impl Drop for Local {
+    fn drop(&mut self) {
+        creabim_geom::scene_compose::set_local_here(None);
+        crate::app::NEVER_MOST_3D.with(|c| c.set(false));
+    }
+}
 
 /// Does the plan in front show, at the end of the last frame, the drawing
 /// of the model shown now (the preview of this frame)?
@@ -19,6 +39,201 @@ pub(super) fn plan_is_current(b: &Bench) -> bool {
         Some((r, d)) if std::sync::Arc::ptr_eq(d, &shown) => *r == rev,
         // not the one kept: compared item by item (never while timing)
         _ => super::equivalenza::drawn(b) == super::equivalenza::whole(b, b.app.doc.model()),
+    }
+}
+
+/// The revision the 3D view shows.
+fn shown_3d(b: &Bench) -> Option<u64> {
+    b.app.geometry_key.as_ref().map(|k| k.0 .0)
+}
+
+/// The 3D view as the window updates it in a frame.
+fn frame_3d(b: &mut Bench) -> f64 {
+    let t = Instant::now();
+    b.app.builds.poll();
+    drop(b.app.geometry_3d());
+    t.elapsed().as_secs_f64() * 1e3
+}
+
+/// The end of the app's frame with a 3D view drawn: with P-6 on, the 3D
+/// view's pieces for the preview of this frame start on the worker.
+fn kick(b: &mut Bench) -> f64 {
+    let t = Instant::now();
+    if crate::planview::same_frame() {
+        b.app.kick_3d_drawn();
+    }
+    t.elapsed().as_secs_f64() * 1e3
+}
+
+struct Run {
+    /// Frames, and of them those whose plan shows an earlier preview.
+    frames: usize,
+    plan_late: usize,
+    /// For each frame, how many frames behind the 3D view is.
+    lag_3d: Vec<usize>,
+    /// The pointer stopped: frames, and ms, until the 3D view shows it.
+    still_frames: usize,
+    still_ms: f64,
+    /// The window's work per frame (CPU), ms: all, and its parts (the
+    /// interface, the triangles, the 3D view).
+    cpu: Vec<f64>,
+    ui: Vec<f64>,
+    tess: Vec<f64>,
+    d3: Vec<f64>,
+}
+
+/// Move `wall` round, `frames` frames paced at `hz`, the 3D view updated
+/// after the plan (`plan_first`) or before it, as the areas are laid out.
+fn run(model: &creabim_core::Model, hz: f64, plan_first: bool, frames: usize, p6: bool) -> Run {
+    let _local = Local::on();
+    crate::planview::TEST_SAME_FRAME.with(|t| t.set(Some(p6)));
+    let mut b = Bench::new(model.clone());
+    b.app.builds.set_context(b.ctx.clone());
+    let wall = b
+        .app
+        .doc
+        .model()
+        .iter()
+        .find(|e| e.name == "GF South")
+        .expect("in the project")
+        .id;
+    let settle = |b: &mut Bench| {
+        let t = Instant::now();
+        while shown_3d(b) != Some(b.app.doc.model().revision()) {
+            frame_3d(b);
+            std::thread::sleep(Duration::from_millis(1));
+            assert!(t.elapsed().as_secs() < 120, "caught up");
+        }
+    };
+    settle(&mut b);
+    up_to_last(&mut b, &[wall], Command::Move, 2, POINTS[1]);
+    settle(&mut b);
+    let period = Duration::from_secs_f64(1.0 / hz);
+    let mut revs: Vec<u64> = vec![];
+    let mut out = Run {
+        frames,
+        plan_late: 0,
+        lag_3d: vec![],
+        still_frames: 0,
+        still_ms: 0.0,
+        cpu: vec![],
+        ui: vec![],
+        tess: vec![],
+        d3: vec![],
+    };
+    let lag = |revs: &[u64], shown: Option<u64>| {
+        let k = revs.len() - 1;
+        shown
+            .and_then(|s| revs.iter().rposition(|r| *r == s))
+            .map_or(k + 1, |i| k - i)
+    };
+    for k in 1..=frames {
+        let start = Instant::now();
+        let mut d3 = 0.0;
+        if !plan_first {
+            d3 += frame_3d(&mut b);
+        }
+        let c = b.hover(POINTS[1] + egui::vec2(k as f32 * 3.0, k as f32 * -1.5));
+        if plan_first {
+            d3 += frame_3d(&mut b);
+        }
+        // the end of the app's frame (P-6): the 3D view's pieces started
+        d3 += kick(&mut b);
+        out.cpu.push(c.ui + c.tess + d3);
+        out.ui.push(c.ui);
+        out.tess.push(c.tess);
+        out.d3.push(d3);
+        revs.push(b.app.doc.model().revision());
+        if !plan_is_current(&b) {
+            out.plan_late += 1;
+        }
+        out.lag_3d.push(lag(&revs, shown_3d(&b)));
+        if let Some(rest) = period.checked_sub(start.elapsed()) {
+            std::thread::sleep(rest);
+        }
+    }
+    // the pointer still: frames as the workers wake the window
+    let t = Instant::now();
+    while shown_3d(&b) != revs.last().copied() {
+        let start = Instant::now();
+        b.frame(vec![]);
+        frame_3d(&mut b);
+        kick(&mut b);
+        out.still_frames += 1;
+        if let Some(rest) = period.checked_sub(start.elapsed()) {
+            std::thread::sleep(rest);
+        }
+        assert!(t.elapsed().as_secs() < 120, "caught up");
+    }
+    out.still_ms = t.elapsed().as_secs_f64() * 1e3;
+    crate::planview::TEST_SAME_FRAME.with(|t| t.set(None));
+    out
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    v[v.len() / 2]
+}
+
+/// P-6, the delay of the drawings behind the pointer: the plan and the 3D
+/// view, the 3D view laid out after the plan and before it, at 60 and 165
+/// frames a second. `BENCH_P6=casa,8` limits the projects.
+#[test]
+#[ignore = "measure"]
+fn misura_p6_ritardi() {
+    let only = std::env::var("BENCH_P6").ok();
+    for n in [0usize, 8, 24] {
+        if only.as_deref().is_some_and(|o| {
+            !o.split(',')
+                .any(|w| w == n.to_string() || (n == 0 && w == "casa"))
+        }) {
+            continue;
+        }
+        let model = if n == 0 {
+            creabim_core::starter::starter_house()
+        } else {
+            big_bim(n)
+        };
+        let name = if n == 0 {
+            "casa".to_string()
+        } else {
+            format!("BIM {n}")
+        };
+        // P-6 off (as before it) and on, in turns
+        for hz in [60.0, 165.0] {
+            for plan_first in [true, false] {
+                for p6 in [false, true] {
+                    let r = run(&model, hz, plan_first, 40, p6);
+                    let lags: Vec<f64> = r.lag_3d.iter().map(|l| *l as f64).collect();
+                    let max = r.lag_3d.iter().copied().max().unwrap_or(0);
+                    eprintln!(
+                    "BENCH-P6 {name} {hz:.0} Hz, P-6 {}, 3D {}: pianta indietro in {}/{} fotogrammi; \
+                     3D indietro mediana {:.0} fotogrammi (massimo {max}); \
+                     fermo il mouse, 3D allineato dopo {} fotogrammi, {:.0} ms; \
+                     CPU per fotogramma mediana {:.1} ms (interfaccia {:.1}, triangoli {:.1}, \
+                     3D {:.1})",
+                    if p6 { "acceso" } else { "spento" },
+                    if plan_first {
+                        "dopo la pianta"
+                    } else {
+                        "prima della pianta"
+                    },
+                    r.plan_late,
+                    r.frames,
+                    median(lags),
+                    r.still_frames,
+                    r.still_ms,
+                    median(r.cpu.clone()),
+                    median(r.ui.clone()),
+                    median(r.tess.clone()),
+                    median(r.d3.clone()),
+                );
+                }
+            }
+        }
     }
 }
 
@@ -237,6 +452,61 @@ fn still_and_in_zoom_and_pan_the_plan_paints_the_same() {
                     a.len()
                 );
             }
+        }
+    }
+}
+
+/// P-6, the 3D view laid out before the plan: the moment a frame moves
+/// the preview, the pieces of that preview start being composed on the
+/// worker, at the end of that frame (before, at the 3D view's turn in the
+/// next frame). Off, they had not started.
+#[test]
+fn the_3d_pieces_start_in_the_frame_the_preview_moves() {
+    use super::equivalenza::{scene, Scene};
+    for on in [false, true] {
+        let _p6 = SameFrame::new(on);
+        let _local = Local::on();
+        let (mut b, ids) = scene(Scene::HouseWall);
+        b.app.builds.set_context(b.ctx.clone());
+        let settle = |b: &mut Bench| {
+            let t = Instant::now();
+            while shown_3d(b) != Some(b.app.doc.model().revision()) {
+                frame_3d(b);
+                std::thread::sleep(Duration::from_millis(1));
+                assert!(t.elapsed().as_secs() < 600, "caught up");
+            }
+        };
+        settle(&mut b);
+        up_to_last(&mut b, &ids, Command::Move, 2, POINTS[1]);
+        settle(&mut b);
+        let mut started = vec![];
+        for k in 1..6 {
+            // the 3D view first, then the plan moves the preview
+            frame_3d(&mut b);
+            b.hover(POINTS[1] + egui::vec2(k as f32 * 5.0, k as f32 * -2.0));
+            kick(&mut b);
+            let now = b.app.doc.model().revision();
+            let live = b
+                .app
+                .live3d
+                .as_ref()
+                .expect("the 3D view follows from its fondo");
+            started.push(
+                live.job.as_ref().map(|j| j.0) == Some(now)
+                    || live.done.as_ref().map(|d| d.0) == Some(now),
+            );
+            settle(&mut b);
+        }
+        if on {
+            assert!(
+                started.iter().all(|s| *s),
+                "started at the frame's end: {started:?}"
+            );
+        } else {
+            assert!(
+                started.iter().all(|s| !s),
+                "off: at the next frame: {started:?}"
+            );
         }
     }
 }
