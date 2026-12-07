@@ -32,7 +32,12 @@ Stato:
   superate; anteprima di riferimento
   `volumen-anteprima-20261206-2353-e0530db`). P-6 autorizzata e fatta
   il 7 dicembre ([p6-risultati.md](p6-risultati.md)): OS-2 corretto,
-  da collaudare. Piano di collaudo finale del motore preparato, non
+  **collaudata con esito positivo** il 7 dicembre (dieci verifiche
+  superate; anteprima di riferimento
+  `volumen-anteprima-20261207-1217-d74397c`). Con questo collaudo
+  l'utente considera **conclusa la roadmap di ottimizzazione generale
+  del motore**; prima della versione stabile ha autorizzato solo la
+  correzione di CG-1. Piano di collaudo finale del motore preparato, non
   eseguito ([collaudo-finale-motore.md](collaudo-finale-motore.md)).
 
 La prima versione del piano (3 dicembre) è nella storia del repository

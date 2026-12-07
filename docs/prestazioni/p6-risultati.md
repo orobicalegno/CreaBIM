@@ -1,8 +1,9 @@
 # P-6: immediatezza tra cursore, comandi e grafica (risultati)
 
 Autorizzata dall'utente il 7 dicembre 2026, come ultima fase di
-ottimizzazione del motore. Fatta il 7 dicembre. **Da collaudare sul PC
-dell'utente** (§8).
+ottimizzazione del motore. Fatta il 7 dicembre. **Collaudata con esito
+positivo** il 7 dicembre sul PC dell'utente (dieci verifiche superate,
+§9; anteprima di riferimento `volumen-anteprima-20261207-1217-d74397c`).
 
 ## 1. In breve
 
@@ -228,3 +229,15 @@ cursore (P-6)"** spento, per confronto (finestra Diagnostica).
     cursore (P-6)" il suo stato.
 11. (Facoltativo) Avvio con `WGPU_BACKEND=dx12` e poi `opengl`: il
     programma parte e disegna; il rapporto lo conferma.
+
+## 9. Esito del collaudo (7 dicembre)
+
+L'utente ha collaudato l'anteprima
+`volumen-anteprima-20261207-1217-d74397c` sul suo PC: **tutte e dieci le
+verifiche (punti 1–10) superate**. Il punto 11 (avvio con DirectX 12 e
+OpenGL), facoltativo, non è stato riportato: resta nel piano di
+collaudo finale ([collaudo-finale-motore.md](collaudo-finale-motore.md)).
+
+Con questo collaudo l'utente considera **conclusa la roadmap di
+ottimizzazione generale del motore**. Prima della versione stabile ha
+autorizzato soltanto la correzione di CG-1.
