@@ -1,0 +1,83 @@
+# Piano di collaudo finale del motore (preparato, non eseguito)
+
+Preparato il 7 dicembre 2026 alla fine di P-6, su richiesta dell'utente.
+**Non è stato eseguito.** Serve a decidere, dopo P-6, se il motore è
+pronto per una versione stabile. Ogni punto dice cosa provare, cosa ci si
+aspetta e dove sono i dettagli.
+
+Si prova con l'anteprima permanente di P-6 (o con quella che l'utente
+indicherà) e, per confronto, con le copie permanenti delle anteprime
+precedenti. Ogni anomalia va annotata con: progetto, vista, comando,
+stile, configurazione grafica, e se possibile un video o un rapporto di
+diagnostica (formato 6).
+
+## 1. Difetti e osservazioni ancora aperti o da collaudare
+
+| Codice | Che cosa provare | Esito atteso |
+|---|---|---|
+| **DF-1** (due clic per lo Snap) | Nel progetto BIM grande, molti clic rapidi su punti Snap durante Sposta, Linea, Muro; anche con il mouse appena mosso | ogni clic prende il punto Snap mostrato, al primo clic. Il diagnostico registra gli eventuali episodi |
+| **DF-3** (salvataggio durante un comando) | Ctrl+S e chiusura del programma con Sposta in corso; riaprire | il progetto riaperto è quello confermato, senza la posizione provvisoria |
+| **OS-1** (Specchia e gruppo misto) | Specchia sul gruppo misto del piano terra della casa d'esempio | oggi rifiuta ("references missing element"): solo verificare che non danneggi il progetto; la correzione non è autorizzata |
+| **OS-2** (corretta in P-6) | vedi §4 | la pianta segue il cursore nello stesso fotogramma |
+| **OS-3** (Offset e linee di disegno) | Offset su linee, polilinee, DXF | oggi non le accetta: solo annotare; rinviato ai comandi CAD |
+| **CG-1** (giunzioni in White Model) | White Model e **Maquette**, casa d'esempio e BIM grande, superfici complanari dello stesso materiale; con B-4 acceso e spento | annotare dove restano segmenti; serve l'immagine (ancora da archiviare). Non corretto per decisione dell'utente |
+
+## 2. Limiti noti delle copie e dei casi BIM
+
+Questi casi funzionano, ma sono **più lenti** perché rifanno tutto, come
+prima di B-3 e B-4. Il collaudo serve a dire se il ritardo è accettabile.
+
+| Caso | Che cosa succede | Che cosa provare |
+|---|---|---|
+| Offset e Specchia di muri, copie con Ctrl di elementi BIM | pianta intera e 3D intero a ogni movimento | BIM 8 e BIM 24: fluidità del cursore e ritardo della pianta e del 3D |
+| Rotazioni ampie (un muro portato lontano, stanze che cambiano) | pianta intera | Ruota di 90° e 180° su un muro che chiude stanze |
+| Progetti piccoli | tutto rifatto (è il caso più rapido) | casa d'esempio: nessun ritardo visibile |
+| Primo fotogramma di un comando | lento nei progetti grandi (prepara il fondo) | BIM 24: tempo tra il primo movimento e la prima anteprima |
+| Sezioni, prospetti secondari, viste 3D software | aggiornati come prima (non seguono il cursore in tempo reale) | che si aggiornino alla conferma e restino corretti |
+| Colonna delle proprietà | durante un comando mostra i valori dell'anteprima del fotogramma precedente (disegnata prima della pianta) | solo verificare che a mouse fermo i valori siano giusti |
+
+## 3. Configurazioni grafiche
+
+La scheda grafica si sceglie all'avvio con la variabile d'ambiente
+`WGPU_BACKEND` (da impostare prima di avviare Volumen, per esempio in un
+file `.bat`: `set WGPU_BACKEND=dx12` e poi `Volumen.exe`). Valori:
+`vulkan`, `dx12`, `opengl`. Senza variabile, il programma sceglie da
+solo (sul PC dell'utente: Vulkan). Il rapporto di diagnostica scrive la
+configurazione realmente usata (riga "Presentazione").
+
+Per ogni configurazione, la stessa breve sequenza: apertura della casa
+d'esempio e di BIM 8; zoom e pan rapidi in pianta; Sposta di un muro;
+maniglia di un muro; orbita 3D; stili Shaded, White Model, Maquette;
+rapporto di diagnostica alla fine.
+
+| Configurazione | Note |
+|---|---|
+| Vulkan (oggi in uso) | riferimento |
+| DirectX 12 | coda di presentazione rispettata esattamente (1 fotogramma) |
+| OpenGL | la coda non si può impostare; il 3D deve funzionare senza errori bloccanti (eventuali errori nel registro attività) |
+| Scala di Windows 100%, 125%, 150%, 200% | spessori, testi, maniglie, Snap allineati al cursore |
+| Schermo a 60 Hz e a 165 Hz | fluidità; sul portatile, con e senza alimentatore |
+| Scheda integrata e scheda dedicata (se disponibile) | stesso aspetto; tempi nel rapporto |
+
+## 4. Verifiche di P-6
+
+Vedi l'elenco di collaudo in [p6-risultati.md](p6-risultati.md), §8.
+Ripeterle, se possibile, in almeno due configurazioni del §3.
+
+## 5. Verifiche trasversali (nessuna regressione)
+
+Come in [menu-regressione-analisi.md](menu-regressione-analisi.md),
+fase 3:
+- menu, sottomenu, menu contestuali, suggerimenti, finestre, pannelli;
+- selezione, Snap, zoom e pan in 2D e 3D, mouse fermo;
+- Annulla e Ripeti, finestre con Salva/Annulla, ripetizione dei comandi
+  (Invio, clic destro breve);
+- import DXF; salvataggio e riapertura del progetto; file di versioni
+  precedenti;
+- progetti piccoli, medi e grandi.
+
+## 6. Esito
+
+Da compilare dopo il collaudo: per ogni punto "superato", "non
+superato" (con descrizione) o "non provato". La versione stabile si
+pubblica solo con l'autorizzazione esplicita dell'utente.
