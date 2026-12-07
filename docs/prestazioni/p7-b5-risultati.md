@@ -353,3 +353,15 @@ diagnostica (che riporta lo stato dell'interruttore).
   in BIM 24) e una copia del disegno tenuta dal programma per
   riconoscere quando non cambia.
 - **CG-1** (giunzioni in White Model) non è toccato: riguarda il 3D.
+
+## 8. Esito del collaudo (7 dicembre)
+
+L'utente ha collaudato l'anteprima `volumen-anteprima-20261206-2353-e0530db`
+sul suo PC, con la sua scheda grafica: **tutte e dieci le verifiche
+superate**. Lo zoom di DF-5 risulta risolto nella configurazione grafica
+usata. L'elenco della sezione 6 aveva una prova in più, facoltativa
+(OpenGL, punto 11): resta da fare nel collaudo finale del motore, con le
+altre configurazioni grafiche.
+
+Resta aperto **CG-1** (segmenti residui delle linee di giunzione tra
+superfici complanari dello stesso materiale), indipendente da B-5.
