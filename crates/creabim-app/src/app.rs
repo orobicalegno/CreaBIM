@@ -1401,6 +1401,33 @@ impl CreaBimApp {
         }
     }
 
+    /// The drawing a plan pane shows: [`Self::drawing_live`] without what
+    /// is hidden, and without guides when they are hidden. Shared, not
+    /// copied: a big drawing (an exploded DXF) cost a copy each frame;
+    /// only one with something left out is copied.
+    fn drawing_shown(&mut self, id: ElementId) -> Option<std::sync::Arc<Drawing>> {
+        let mut drawing = self.drawing_live(id)?;
+        let _pr = Perf::new("show_plan: hidden and guides");
+        if !self.hidden.is_empty() {
+            std::sync::Arc::make_mut(&mut drawing)
+                .items
+                .retain(|it| !self.hidden.contains(&it.id()));
+        }
+        if self.shell.settings.guides_hidden {
+            // kept in the model, left out of every view (and so not snapped to)
+            std::sync::Arc::make_mut(&mut drawing).items.retain(|it| {
+                !matches!(
+                    it,
+                    PlanItem::Line {
+                        pen: Pen::Guide,
+                        ..
+                    }
+                )
+            });
+        }
+        Some(drawing)
+    }
+
     /// A grip is being dragged, in 3D or in a drawing.
     pub(crate) fn dragging(&self) -> bool {
         self.handle_drag.is_some() || self.plan.grip.is_some()
@@ -8013,34 +8040,16 @@ impl CreaBimApp {
                 return;
             };
             let _pp = Perf::new("drawing_live");
-            let Some(mut drawing) = self.drawing_live(view) else {
+            let Some(drawing) = self.drawing_shown(view) else {
                 return;
             };
-            #[cfg(test)]
-            SHOWN_PLAN.with(|s| *s.borrow_mut() = Some((view, drawing.clone())));
-            // shared, not copied: a big drawing (an exploded DXF) cost a
-            // copy each frame; only one with something left out is copied
-            let drawing_ref = &mut drawing;
             drop(_pp);
-            let _pr = Perf::new("show_plan: hidden and guides");
-            if !self.hidden.is_empty() {
-                std::sync::Arc::make_mut(drawing_ref)
-                    .items
-                    .retain(|it| !self.hidden.contains(&it.id()));
-            }
-            if self.shell.settings.guides_hidden {
-                // kept in the model, left out of every view (and so not snapped to)
-                std::sync::Arc::make_mut(drawing_ref).items.retain(|it| {
-                    !matches!(
-                        it,
-                        PlanItem::Line {
-                            pen: Pen::Guide,
-                            ..
-                        }
-                    )
-                });
-            }
-            drop(_pr);
+            // the drawing it was taken for, to tell if the frame changed it
+            let taken_for = (
+                self.doc.model().drawing_revision(),
+                self.plan.xray.contains(&view),
+                self.hidden_rev,
+            );
             let style = PaneStyle {
                 background: Some(background),
                 decorations: true,
@@ -8058,7 +8067,13 @@ impl CreaBimApp {
             let layer = ui.layer_id();
             let from = ui.ctx().graphics(|g| g.get(layer).map(|l| l.next_idx()));
             let _pp = Perf::new("planview::show");
-            let r = planview::show(
+            let same_frame = planview::same_frame();
+            let show = if same_frame {
+                planview::show_then_paint
+            } else {
+                planview::show
+            };
+            let r = show(
                 ui,
                 rect,
                 &mut self.doc,
@@ -8070,6 +8085,36 @@ impl CreaBimApp {
                 style,
             );
             drop(_pp);
+            if same_frame {
+                // P-6 (OS-2): the pane has read the pointer and moved the
+                // command with the drawing of the frame before; the drawing
+                // of the preview as it is now goes in its place, this frame
+                let now = (
+                    self.doc.model().drawing_revision(),
+                    self.plan.xray.contains(&view),
+                    self.hidden_rev,
+                );
+                let drawing = if now == taken_for {
+                    drawing
+                } else {
+                    let _pl = Perf::new("drawing_live: after the pointer");
+                    self.drawing_shown(view).unwrap_or(drawing)
+                };
+                self.plan.shown = crate::plangpu::enabled().then(|| drawing.clone());
+                #[cfg(test)]
+                SHOWN_PLAN.with(|s| *s.borrow_mut() = Some((view, drawing.clone())));
+                let _pp = Perf::new("planview::show: the drawing");
+                planview::paint_model_late(
+                    ui,
+                    &self.doc,
+                    &drawing,
+                    &mut self.plan,
+                    &self.selection,
+                );
+            } else {
+                #[cfg(test)]
+                SHOWN_PLAN.with(|s| *s.borrow_mut() = Some((view, drawing.clone())));
+            }
             if dark {
                 let _pd = Perf::new("show_plan: dark paper");
                 darken_shapes(ui.ctx(), layer, from);

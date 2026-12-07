@@ -1525,8 +1525,11 @@ mod equivalenza {
     /// command follows the pointer in the same frame); a frame later, the
     /// mouse still, it shows the preview of now. Pinned as it is ("attuale"
     /// in docs/regressioni.md terms): B-1 must not change what is drawn.
+    /// P-6 corrects it (OS-2); this stays as the behaviour with P-6's
+    /// switch off (see `p6::the_plan_shows_the_preview_of_the_frame_the_pointer_moved_in`).
     #[test]
     fn the_plan_follows_the_preview_one_frame_late() {
+        crate::planview::TEST_SAME_FRAME.with(|t| t.set(Some(false)));
         let (mut b, wall) = house_and_wall();
         b.select(&[wall]);
         let ctx = b.ctx.clone();
@@ -1551,6 +1554,7 @@ mod equivalenza {
             drawn(&b) == whole(&b, &prev),
             "a frame later, the one of now"
         );
+        crate::planview::TEST_SAME_FRAME.with(|t| t.set(None));
     }
 
     #[test]
@@ -1818,3 +1822,7 @@ mod b4;
 /// as at rest (DF-5).
 #[path = "p7b5_tests.rs"]
 mod b5;
+
+/// P-6: how far behind the pointer the plan and the 3D view are.
+#[path = "p6_tests.rs"]
+mod p6;

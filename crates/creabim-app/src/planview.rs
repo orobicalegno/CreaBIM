@@ -508,6 +508,8 @@ pub struct PlanState {
     pub shown: Option<Arc<Drawing>>,
     /// The pane is shown on dark paper (its colours turned over after).
     pub dark_paper: bool,
+    /// P-6: where the model's drawing is to be painted this frame.
+    pub model_paint: Option<ModelPaint>,
     /// The UCS plans work in, the ones before it (UCS Previous), and how
     /// far each plan view is turned (PLAN).
     pub ucs: Ucs,
@@ -785,6 +787,7 @@ impl Default for PlanState {
             cmd_preview: None,
             nav_until: 0.0,
             nav_mesh: None,
+            model_paint: None,
             card: HashMap::new(),
             shown: None,
             dark_paper: false,
@@ -1204,6 +1207,557 @@ pub fn show(
     selection: &mut Selection,
     style: PaneStyle,
 ) -> Option<String> {
+    show_parts(
+        ui, rect, doc, view, kind, plan, state, selection, style, false,
+    )
+}
+
+/// As [`show`], but the model's drawing is left to [`paint_model_late`]:
+/// the pane reads the pointer, snaps and moves the command first with
+/// `plan` (the drawing of the frame before, the fondo the snaps come
+/// from), then the app takes the drawing of the preview as it is now and
+/// paints it in its place (P-6, OS-2).
+#[allow(clippy::too_many_arguments)]
+pub fn show_then_paint(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    doc: &mut Document,
+    view: ElementId,
+    kind: PaneKind,
+    plan: &Drawing,
+    state: &mut PlanState,
+    selection: &mut Selection,
+    style: PaneStyle,
+) -> Option<String> {
+    show_parts(
+        ui, rect, doc, view, kind, plan, state, selection, style, true,
+    )
+}
+
+/// P-6: where and how [`show_parts`] would have painted the model's
+/// drawing, to paint it there at the end of the frame.
+#[derive(Clone, Copy)]
+pub struct ModelPaint {
+    /// The first shape after the model's drawing in the pane's layer.
+    at: usize,
+    layer: egui::LayerId,
+    rect: Rect,
+    center: DVec2,
+    scale: f32,
+    rot: f64,
+    view: ElementId,
+    kind: PaneKind,
+    tool: Tool,
+    mm: f64,
+    decorations: bool,
+    hovered: Option<ElementId>,
+    hovered_slab: Option<ElementId>,
+}
+
+/// Is P-6 on: the plan shows the preview of the frame in which the
+/// pointer moved (off: of the frame before, as until P-6)? A switch in
+/// the diagnostics, on by default.
+pub fn same_frame() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_SAME_FRAME.with(|t| t.get()) {
+        return on;
+    }
+    SAME_FRAME.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub static SAME_FRAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+#[cfg(test)]
+thread_local! {
+    /// In a test, P-6 on or off for this thread only.
+    pub static TEST_SAME_FRAME: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// P-6: paint the model's drawing `plan` where [`show_then_paint`] left
+/// room for it this frame. What the pane painted after that place is
+/// taken out and put back after it, so the order is the one [`show`]
+/// paints in.
+pub fn paint_model_late(
+    ui: &egui::Ui,
+    doc: &Document,
+    plan: &Drawing,
+    state: &mut PlanState,
+    selection: &Selection,
+) {
+    let Some(job) = state.model_paint.take() else {
+        return;
+    };
+    let ctx = ui.ctx().clone();
+    let after: Vec<egui::epaint::ClippedShape> = ctx.graphics(|g| {
+        g.get(job.layer)
+            .map(|l| l.all_entries().skip(job.at).cloned().collect())
+            .unwrap_or_default()
+    });
+    ctx.graphics_mut(|g| {
+        let list = g.entry(job.layer);
+        for i in job.at..job.at + after.len() {
+            list.reset_shape(egui::layers::ShapeIdx(i));
+        }
+    });
+    paint_model(ui, doc, plan, state, selection, &job);
+    ctx.graphics_mut(|g| {
+        let list = g.entry(job.layer);
+        for s in after {
+            list.add(s.clip_rect, s.shape);
+        }
+    });
+}
+
+/// The model's drawing, painted as [`show`] paints it: the references
+/// under it, the slabs, the drawing (by the graphics card with B-5), the
+/// references over it, padlocks, footings, crop boxes, marks, the hover,
+/// the grips.
+fn paint_model(
+    ui: &egui::Ui,
+    doc: &Document,
+    plan: &Drawing,
+    state: &mut PlanState,
+    selection: &Selection,
+    job: &ModelPaint,
+) {
+    let ModelPaint {
+        rect,
+        view,
+        kind,
+        tool,
+        mm,
+        decorations,
+        hovered,
+        hovered_slab,
+        ..
+    } = *job;
+    let xf = Xf {
+        rect,
+        center: job.center,
+        scale: job.scale,
+        rot: job.rot,
+    };
+    let painter = ui.painter_at(rect);
+    // the references shown in this view, under the drawing (MU19)
+    if decorations {
+        crate::trace::draw_view(
+            &painter,
+            doc.model(),
+            &mut state.ref_cache,
+            view,
+            false,
+            &|p| xf.to_screen(p),
+        );
+    }
+    let slabs = match kind {
+        PaneKind::Plan { level } => level_slabs(doc.model(), level, plan),
+        _ => vec![],
+    };
+    // a white model plan keeps its floors white: only the one pointed at
+    // or picked is washed
+    let white = matches!(
+        doc.model().get(view).map(|e| &e.kind),
+        Some(ElementKind::View(v)) if v.style.is_model()
+    );
+    for (id, points) in &slabs {
+        let fill = if selection.contains(*id) {
+            SLAB_SELECTED
+        } else if hovered_slab == Some(*id) {
+            SLAB_HOVER
+        } else if white {
+            continue;
+        } else {
+            SLAB_FILL
+        };
+        fill_polygon(&painter, &xf, points, fill);
+    }
+    let xray = state.xray.contains(&view);
+    // a type's instances shown in the model: drawn as selected, the rest
+    // faint when asked
+    let ghost = state.spotlight_ghost && !state.spotlight.is_empty();
+    let mut faint = painter.clone();
+    faint.set_opacity(0.22);
+    // the view's graphic overrides, as on its sheets (MU27)
+    let overrides = view_overrides(doc.model(), view);
+    // what the pane shows of the world, a little wider: items wholly
+    // outside it aren't drawn, nor lines and text too small to see (a big
+    // exploded DXF is tens of thousands of them, AutoCAD skips them too)
+    let seen = {
+        let c = [
+            xf.to_world(rect.left_top()),
+            xf.to_world(rect.right_top()),
+            xf.to_world(rect.left_bottom()),
+            xf.to_world(rect.right_bottom()),
+        ];
+        let lo = c.iter().fold(c[0], |a, p| a.min(*p));
+        let hi = c.iter().fold(c[0], |a, p| a.max(*p));
+        let pad = DVec2::splat(8.0 / xf.scale as f64);
+        (lo - pad, hi + pad)
+    };
+    let px = 1.0 / xf.scale as f64;
+    // an item drawn by egui, as the plan has always drawn it
+    let spotlight: HashSet<ElementId> = state.spotlight.iter().copied().collect();
+    let draw_one = |item: &PlanItem| {
+        if !worth_drawing(item, seen, px, mm) {
+            return;
+        }
+        let lit = spotlight.contains(&item.id());
+        let selected = selection.contains(item.id()) || lit;
+        if ghost && !selected {
+            draw_item(&faint, &xf, item, false, mm);
+        } else if xray {
+            draw_item_xray(&painter, &xf, item, selected, mm, doc.model());
+        } else if let Some(o) = overrides.get(&item.id()) {
+            let mut p = painter.clone();
+            if o.fade > 0.0 && !selected {
+                p.set_opacity(1.0 - o.fade);
+            }
+            draw_item_with(&p, &xf, item, selected, mm, o);
+        } else {
+            draw_item(&painter, &xf, item, selected, mm);
+        }
+    };
+    if crate::plangpu::enabled() {
+        // P-7 B-5: the linework and fills drawn by the graphics card from
+        // the drawing kept in its own coordinates, at every zoom and pan
+        // as at rest; text and the like by egui, in their place
+        state.nav_mesh = None;
+        let ppp = ui.ctx().pixels_per_point();
+        let dark = state.dark_paper;
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            view.hash(&mut h);
+            selection.active.hash(&mut h);
+            selection.len().hash(&mut h);
+            for id in selection.others() {
+                id.hash(&mut h);
+            }
+            state.spotlight.hash(&mut h);
+            (xray, ghost, dark).hash(&mut h);
+            (ppp.to_bits(), mm.to_bits()).hash(&mut h);
+            crate::theme::interaction().hash(&mut h);
+            let mut ov: Vec<(&ElementId, &Ovr)> = overrides.iter().collect();
+            ov.sort_by_key(|(id, _)| **id);
+            for (id, o) in ov {
+                id.hash(&mut h);
+                (o.fade.to_bits(), o.proj.to_bits(), o.cut.to_bits()).hash(&mut h);
+                (o.colour, o.hatch_off, o.dashed).hash(&mut h);
+            }
+            // X-ray asks the model what holds others
+            if xray {
+                doc.model().revision().hash(&mut h);
+            }
+            h.finish()
+        };
+        let model = doc.model();
+        let mut look = |g: &mut crate::plangpu::Geometry, item: &PlanItem| {
+            let lit = spotlight.contains(&item.id());
+            let selected = selection.contains(item.id()) || lit;
+            if ghost && !selected {
+                g.opacity = 0.22;
+                ink_item(g, item, false, mm, &Ovr::default());
+            } else if xray {
+                ink_item_xray(g, item, selected, mm, model);
+            } else if let Some(o) = overrides.get(&item.id()) {
+                if o.fade > 0.0 && !selected {
+                    g.opacity = (1.0 - o.fade).clamp(0.0, 1.0);
+                }
+                ink_item(g, item, selected, mm, o);
+            } else {
+                ink_item(g, item, selected, mm, &Ovr::default());
+            }
+        };
+        // the drawing as shared by the app, when it is this one
+        let source = state.shown.clone().filter(|d| std::ptr::eq(&**d, plan));
+        let _p = crate::app::Perf::new("plan card: steps");
+        let pane = match state.card.entry(view) {
+            std::collections::hash_map::Entry::Occupied(e) if e.get().key == key => e.into_mut(),
+            e => {
+                let _b = crate::app::Perf::new("plan card: keep the drawing");
+                let b = crate::plangpu::PaneBatch::build(
+                    &plan.items,
+                    source.clone(),
+                    key,
+                    ppp,
+                    dark,
+                    &mut look,
+                );
+                match e {
+                    std::collections::hash_map::Entry::Occupied(mut o) => {
+                        o.insert(b);
+                        o.into_mut()
+                    }
+                    std::collections::hash_map::Entry::Vacant(v) => v.insert(b),
+                }
+            }
+        };
+        let (steps, dynamic) = pane.steps(&plan.items, source, ppp, dark, &mut look);
+        let batch = pane.batch.clone();
+        drop(_p);
+        let gpu_view = crate::plangpu::View::new(&xf, Vec2::ZERO, ppp);
+        let mut draws = vec![];
+        let flush = |draws: &mut Vec<crate::plangpu::Draw>| {
+            if !draws.is_empty() {
+                painter.add(egui::Shape::Callback(
+                    eframe::egui_wgpu::Callback::new_paint_callback(
+                        rect,
+                        crate::plangpu::PlanPaint::new(
+                            gpu_view,
+                            batch.clone(),
+                            dynamic.clone(),
+                            std::mem::take(draws),
+                        ),
+                    ),
+                ));
+            }
+        };
+        for step in steps {
+            match step {
+                crate::plangpu::Step::Card(d) => draws.push(d),
+                crate::plangpu::Step::Screen(j) => {
+                    flush(&mut draws);
+                    draw_one(&plan.items[j]);
+                }
+            }
+        }
+        flush(&mut draws);
+    } else {
+        // while the view is zoomed or panned, the drawing as last drawn is
+        // moved and scaled on screen rather than drawn again item by item (a
+        // big DXF took a fifth of a second a frame); it is drawn afresh when
+        // it has grown or shrunk twice over, and when the motion stops
+        // the same is done when nothing at all has changed (the pointer moved,
+        // the crosshair with it): the triangles are drawn as they were
+        let moving = ui.input(|i| i.time) < state.nav_until;
+        let nav_key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            selection.active.hash(&mut h);
+            selection.len().hash(&mut h);
+            for id in selection.others() {
+                id.hash(&mut h);
+            }
+            state.spotlight.len().hash(&mut h);
+            (xray, ghost).hash(&mut h);
+            (view, doc.model().revision(), plan.items.len(), h.finish())
+        };
+        let reuse = state.nav_mesh.as_ref().is_some_and(|c| {
+            c.key == nav_key
+                && c.rect == rect
+                && c.rot == xf.rot
+                && if moving {
+                    (0.5..2.0).contains(&(xf.scale / c.scale))
+                } else {
+                    c.scale == xf.scale && c.center == xf.center
+                }
+        });
+        let layer = painter.layer_id();
+        let from = ui
+            .ctx()
+            .graphics(|g| g.get(layer).map(|l| l.next_idx().0))
+            .unwrap_or(0);
+        if reuse {
+            if let Some(c) = &state.nav_mesh {
+                // a point drawn at `p` then is at `a0 + p k` now
+                let old = Xf {
+                    rect: c.rect,
+                    center: c.center,
+                    scale: c.scale,
+                    rot: c.rot,
+                };
+                let a0 = xf.to_screen(old.to_world(Pos2::ZERO)).to_vec2();
+                let k = xf.scale / c.scale;
+                let clip = painter.clip_rect();
+                for m in &c.meshes {
+                    let mut m = m.clone();
+                    for v in &mut m.vertices {
+                        v.pos = (v.pos.to_vec2() * k + a0).to_pos2();
+                    }
+                    painter.with_clip_rect(clip).add(egui::Shape::mesh(m));
+                }
+            }
+        }
+        for item in plan.items.iter().filter(|_| !reuse) {
+            draw_one(item);
+        }
+        if reuse && !moving {
+            // drawn as it was
+        } else if !reuse {
+            // keep what was just drawn, as triangles, for the frames to come;
+            // the shapes give way to those same triangles, so the drawing is
+            // not made into triangles twice
+            let ctx = ui.ctx().clone();
+            let shapes: Vec<egui::epaint::ClippedShape> = ctx.graphics(|g| {
+                g.get(layer)
+                    .map(|l| l.all_entries().skip(from).cloned().collect())
+                    .unwrap_or_default()
+            });
+            let end = from + shapes.len();
+            let meshes: Vec<egui::Mesh> = ctx
+                .tessellate(shapes, ctx.pixels_per_point())
+                .into_iter()
+                .filter_map(|p| match p.primitive {
+                    egui::epaint::Primitive::Mesh(m) => Some(m),
+                    _ => None,
+                })
+                .collect();
+            ctx.graphics_mut(|g| {
+                let list = g.entry(layer);
+                for i in from..end {
+                    list.reset_shape(egui::layers::ShapeIdx(i));
+                }
+            });
+            for m in &meshes {
+                painter.add(egui::Shape::mesh(m.clone()));
+            }
+            state.nav_mesh = Some(NavMesh {
+                key: nav_key,
+                rect,
+                center: xf.center,
+                scale: xf.scale,
+                rot: xf.rot,
+                meshes,
+            });
+        }
+    }
+    // the references drawn over the model, then the outline of each one
+    // selected or hovered, which is where it is picked (MU19)
+    if decorations {
+        crate::trace::draw_view(
+            &painter,
+            doc.model(),
+            &mut state.ref_cache,
+            view,
+            true,
+            &|p| xf.to_screen(p),
+        );
+        for (id, r) in creabim_core::reference::in_view(doc.model(), view) {
+            let lit = selection.contains(id);
+            if !(lit || hovered == Some(id)) {
+                continue;
+            }
+            if let Some(c) = r.outline() {
+                let mut pts: Vec<Pos2> = c.iter().map(|p| xf.to_screen(*p)).collect();
+                pts.push(pts[0]);
+                let ink = if lit {
+                    accent_selected()
+                } else {
+                    accent_selected().gamma_multiply(0.6)
+                };
+                painter.extend(egui::Shape::dashed_line(
+                    &pts,
+                    Stroke::new(1.5, ink),
+                    6.0,
+                    4.0,
+                ));
+            }
+        }
+    }
+    // a dimension that holds its spacing shows a small closed padlock by
+    // its value, on screen only: paper prints it as any dimension. Left
+    // alone it is a faint ghost; selected, or with an end selected, it
+    // shows strongly
+    for item in &plan.items {
+        if let PlanItem::Dimension {
+            id,
+            a,
+            b,
+            offset,
+            witness,
+            text,
+            look,
+            ..
+        } = item
+        {
+            let current = match doc.model().get(*id).map(|e| &e.kind) {
+                Some(ElementKind::Dimension(d)) if d.held.is_some() => Some(
+                    selection.contains(*id)
+                        || [d.a.host, d.b.host]
+                            .into_iter()
+                            .flatten()
+                            .any(|h| selection.contains(h)),
+                ),
+                _ => None,
+            };
+            if let Some(current) = current {
+                let g = dimension_geometry(*a, *b, *offset, *witness, look, mm);
+                let px = crate::annotate::text_px(look, mm, &xf);
+                let half = paper::text_width(text, look.size) * mm * xf.scale as f64 / 2.0;
+                let along = DVec2::from_angle(g.angle);
+                let at = xf.to_screen(g.text_at);
+                let dir = Vec2::new(along.x as f32, -along.y as f32);
+                let spot = at + dir * (half as f32 + px * 0.9);
+                crate::tempdims::held_mark(&painter, spot, px.clamp(9.0, 16.0), current);
+            }
+        }
+    }
+    // footings: an ordinary plan doesn't show them, but while the Footing
+    // tool is on it shows its level's, and a selected one always shows
+    // (A3-1)
+    if let PaneKind::Plan { level } = kind {
+        draw_footings(
+            &painter,
+            &xf,
+            doc.model(),
+            level,
+            tool == Tool::Footing,
+            selection,
+        );
+    }
+    // 3D crop boxes in plans and sections (A4-5): the selected one, and
+    // every one whose frame is shown, dashed in the crop colour
+    if decorations {
+        for (id, lo, hi) in crop_rects(doc.model(), view) {
+            let selected = selection.contains(id);
+            let shown = matches!(
+                doc.model().get(id).map(|e| &e.kind),
+                Some(ElementKind::CropBox(c)) if !c.frame_hidden
+            );
+            if !(selected || shown) {
+                continue;
+            }
+            let c = Color32::from_rgb(217, 115, 64);
+            let w = if selected { 1.8 } else { 1.0 };
+            let corners = [lo, DVec2::new(hi.x, lo.y), hi, DVec2::new(lo.x, hi.y), lo];
+            let pts: Vec<Pos2> = corners.iter().map(|p| xf.to_screen(*p)).collect();
+            for seg in pts.windows(2) {
+                painter.extend(egui::Shape::dashed_line(seg, Stroke::new(w, c), 6.0, 4.0));
+            }
+        }
+    }
+    // a selected mark is traced in the accent, as a hover traces it
+    for item in plan.items.iter().filter(|it| is_mark(it)) {
+        if selection.contains(item.id()) && !ghost {
+            trace(&painter, &xf, item, accent_selected(), mm);
+        }
+    }
+    if let Some(id) = hovered {
+        draw_hover(&painter, &xf, &plan.items, id, mm);
+    }
+    if let Some((_, points)) = slabs.iter().find(|(id, _)| Some(*id) == hovered_slab) {
+        // its edge over the walls that sit on it
+        let pts: Vec<Pos2> = points.iter().map(|p| xf.to_screen(*p)).collect();
+        painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0, SLAB_EDGE)));
+    }
+    crate::annotate::draw_grips(&painter, &xf, doc.model(), &plan.items, selection, mm);
+    crate::sketch::draw_marks_in_pane(&painter, doc.model(), selection.active, kind, &xf);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_parts(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    doc: &mut Document,
+    view: ElementId,
+    kind: PaneKind,
+    plan: &Drawing,
+    state: &mut PlanState,
+    selection: &mut Selection,
+    style: PaneStyle,
+    defer: bool,
+) -> Option<String> {
     // while a point is asked for, a click gives it and selects nothing
     let picking = state.point_pick && matches!(kind, PaneKind::Plan { .. });
     let sense = if picking {
@@ -1596,17 +2150,6 @@ pub fn show(
             state.point_pick = false;
         }
     }
-    // the references shown in this view, under the drawing (MU19)
-    if style.decorations {
-        crate::trace::draw_view(
-            &painter,
-            doc.model(),
-            &mut state.ref_cache,
-            view,
-            false,
-            &|p| xf.to_screen(p),
-        );
-    }
     // the slabs of a plan's level: a light fill under the rest, stronger
     // where the pointer is, so they can be seen and clicked
     let slabs = match kind {
@@ -1642,388 +2185,6 @@ pub fn show(
     let hovered = hoverpick::highlighted(&state.hover)
         .filter(|id| !selection.contains(*id) && !response.dragged());
     let hovered_slab = hovered.filter(|id| slabs.iter().any(|(s, _)| s == id));
-    // a white model plan keeps its floors white: only the one pointed at
-    // or picked is washed
-    let white = matches!(
-        doc.model().get(view).map(|e| &e.kind),
-        Some(ElementKind::View(v)) if v.style.is_model()
-    );
-    for (id, points) in &slabs {
-        let fill = if selection.contains(*id) {
-            SLAB_SELECTED
-        } else if hovered_slab == Some(*id) {
-            SLAB_HOVER
-        } else if white {
-            continue;
-        } else {
-            SLAB_FILL
-        };
-        fill_polygon(&painter, &xf, points, fill);
-    }
-    let xray = state.xray.contains(&view);
-    // a type's instances shown in the model: drawn as selected, the rest
-    // faint when asked
-    let ghost = state.spotlight_ghost && !state.spotlight.is_empty();
-    let mut faint = painter.clone();
-    faint.set_opacity(0.22);
-    // the view's graphic overrides, as on its sheets (MU27)
-    let overrides = view_overrides(doc.model(), view);
-    // what the pane shows of the world, a little wider: items wholly
-    // outside it aren't drawn, nor lines and text too small to see (a big
-    // exploded DXF is tens of thousands of them, AutoCAD skips them too)
-    let seen = {
-        let c = [
-            xf.to_world(rect.left_top()),
-            xf.to_world(rect.right_top()),
-            xf.to_world(rect.left_bottom()),
-            xf.to_world(rect.right_bottom()),
-        ];
-        let lo = c.iter().fold(c[0], |a, p| a.min(*p));
-        let hi = c.iter().fold(c[0], |a, p| a.max(*p));
-        let pad = DVec2::splat(8.0 / xf.scale as f64);
-        (lo - pad, hi + pad)
-    };
-    let px = 1.0 / xf.scale as f64;
-    // an item drawn by egui, as the plan has always drawn it
-    let spotlight: HashSet<ElementId> = state.spotlight.iter().copied().collect();
-    let draw_one = |item: &PlanItem| {
-        if !worth_drawing(item, seen, px, mm) {
-            return;
-        }
-        let lit = spotlight.contains(&item.id());
-        let selected = selection.contains(item.id()) || lit;
-        if ghost && !selected {
-            draw_item(&faint, &xf, item, false, mm);
-        } else if xray {
-            draw_item_xray(&painter, &xf, item, selected, mm, doc.model());
-        } else if let Some(o) = overrides.get(&item.id()) {
-            let mut p = painter.clone();
-            if o.fade > 0.0 && !selected {
-                p.set_opacity(1.0 - o.fade);
-            }
-            draw_item_with(&p, &xf, item, selected, mm, o);
-        } else {
-            draw_item(&painter, &xf, item, selected, mm);
-        }
-    };
-    if crate::plangpu::enabled() {
-        // P-7 B-5: the linework and fills drawn by the graphics card from
-        // the drawing kept in its own coordinates, at every zoom and pan
-        // as at rest; text and the like by egui, in their place
-        state.nav_mesh = None;
-        let ppp = ui.ctx().pixels_per_point();
-        let dark = state.dark_paper;
-        let key = {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            view.hash(&mut h);
-            selection.active.hash(&mut h);
-            selection.len().hash(&mut h);
-            for id in selection.others() {
-                id.hash(&mut h);
-            }
-            state.spotlight.hash(&mut h);
-            (xray, ghost, dark).hash(&mut h);
-            (ppp.to_bits(), mm.to_bits()).hash(&mut h);
-            crate::theme::interaction().hash(&mut h);
-            let mut ov: Vec<(&ElementId, &Ovr)> = overrides.iter().collect();
-            ov.sort_by_key(|(id, _)| **id);
-            for (id, o) in ov {
-                id.hash(&mut h);
-                (o.fade.to_bits(), o.proj.to_bits(), o.cut.to_bits()).hash(&mut h);
-                (o.colour, o.hatch_off, o.dashed).hash(&mut h);
-            }
-            // X-ray asks the model what holds others
-            if xray {
-                doc.model().revision().hash(&mut h);
-            }
-            h.finish()
-        };
-        let model = doc.model();
-        let mut look = |g: &mut crate::plangpu::Geometry, item: &PlanItem| {
-            let lit = spotlight.contains(&item.id());
-            let selected = selection.contains(item.id()) || lit;
-            if ghost && !selected {
-                g.opacity = 0.22;
-                ink_item(g, item, false, mm, &Ovr::default());
-            } else if xray {
-                ink_item_xray(g, item, selected, mm, model);
-            } else if let Some(o) = overrides.get(&item.id()) {
-                if o.fade > 0.0 && !selected {
-                    g.opacity = (1.0 - o.fade).clamp(0.0, 1.0);
-                }
-                ink_item(g, item, selected, mm, o);
-            } else {
-                ink_item(g, item, selected, mm, &Ovr::default());
-            }
-        };
-        // the drawing as shared by the app, when it is this one
-        let source = state.shown.clone().filter(|d| std::ptr::eq(&**d, plan));
-        let _p = crate::app::Perf::new("plan card: steps");
-        let pane = match state.card.entry(view) {
-            std::collections::hash_map::Entry::Occupied(e) if e.get().key == key => e.into_mut(),
-            e => {
-                let _b = crate::app::Perf::new("plan card: keep the drawing");
-                let b = crate::plangpu::PaneBatch::build(
-                    &plan.items,
-                    source.clone(),
-                    key,
-                    ppp,
-                    dark,
-                    &mut look,
-                );
-                match e {
-                    std::collections::hash_map::Entry::Occupied(mut o) => {
-                        o.insert(b);
-                        o.into_mut()
-                    }
-                    std::collections::hash_map::Entry::Vacant(v) => v.insert(b),
-                }
-            }
-        };
-        let (steps, dynamic) = pane.steps(&plan.items, source, ppp, dark, &mut look);
-        let batch = pane.batch.clone();
-        drop(_p);
-        let gpu_view = crate::plangpu::View::new(&xf, Vec2::ZERO, ppp);
-        let mut draws = vec![];
-        let flush = |draws: &mut Vec<crate::plangpu::Draw>| {
-            if !draws.is_empty() {
-                painter.add(egui::Shape::Callback(
-                    eframe::egui_wgpu::Callback::new_paint_callback(
-                        rect,
-                        crate::plangpu::PlanPaint::new(
-                            gpu_view,
-                            batch.clone(),
-                            dynamic.clone(),
-                            std::mem::take(draws),
-                        ),
-                    ),
-                ));
-            }
-        };
-        for step in steps {
-            match step {
-                crate::plangpu::Step::Card(d) => draws.push(d),
-                crate::plangpu::Step::Screen(j) => {
-                    flush(&mut draws);
-                    draw_one(&plan.items[j]);
-                }
-            }
-        }
-        flush(&mut draws);
-    } else {
-        // while the view is zoomed or panned, the drawing as last drawn is
-        // moved and scaled on screen rather than drawn again item by item (a
-        // big DXF took a fifth of a second a frame); it is drawn afresh when
-        // it has grown or shrunk twice over, and when the motion stops
-        // the same is done when nothing at all has changed (the pointer moved,
-        // the crosshair with it): the triangles are drawn as they were
-        let moving = ui.input(|i| i.time) < state.nav_until;
-        let nav_key = {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            selection.active.hash(&mut h);
-            selection.len().hash(&mut h);
-            for id in selection.others() {
-                id.hash(&mut h);
-            }
-            state.spotlight.len().hash(&mut h);
-            (xray, ghost).hash(&mut h);
-            (view, doc.model().revision(), plan.items.len(), h.finish())
-        };
-        let reuse = state.nav_mesh.as_ref().is_some_and(|c| {
-            c.key == nav_key
-                && c.rect == rect
-                && c.rot == xf.rot
-                && if moving {
-                    (0.5..2.0).contains(&(xf.scale / c.scale))
-                } else {
-                    c.scale == xf.scale && c.center == xf.center
-                }
-        });
-        let layer = painter.layer_id();
-        let from = ui
-            .ctx()
-            .graphics(|g| g.get(layer).map(|l| l.next_idx().0))
-            .unwrap_or(0);
-        if reuse {
-            if let Some(c) = &state.nav_mesh {
-                // a point drawn at `p` then is at `a0 + p k` now
-                let old = Xf {
-                    rect: c.rect,
-                    center: c.center,
-                    scale: c.scale,
-                    rot: c.rot,
-                };
-                let a0 = xf.to_screen(old.to_world(Pos2::ZERO)).to_vec2();
-                let k = xf.scale / c.scale;
-                let clip = painter.clip_rect();
-                for m in &c.meshes {
-                    let mut m = m.clone();
-                    for v in &mut m.vertices {
-                        v.pos = (v.pos.to_vec2() * k + a0).to_pos2();
-                    }
-                    painter.with_clip_rect(clip).add(egui::Shape::mesh(m));
-                }
-            }
-        }
-        for item in plan.items.iter().filter(|_| !reuse) {
-            draw_one(item);
-        }
-        if reuse && !moving {
-            // drawn as it was
-        } else if !reuse {
-            // keep what was just drawn, as triangles, for the frames to come;
-            // the shapes give way to those same triangles, so the drawing is
-            // not made into triangles twice
-            let ctx = ui.ctx().clone();
-            let shapes: Vec<egui::epaint::ClippedShape> = ctx.graphics(|g| {
-                g.get(layer)
-                    .map(|l| l.all_entries().skip(from).cloned().collect())
-                    .unwrap_or_default()
-            });
-            let end = from + shapes.len();
-            let meshes: Vec<egui::Mesh> = ctx
-                .tessellate(shapes, ctx.pixels_per_point())
-                .into_iter()
-                .filter_map(|p| match p.primitive {
-                    egui::epaint::Primitive::Mesh(m) => Some(m),
-                    _ => None,
-                })
-                .collect();
-            ctx.graphics_mut(|g| {
-                let list = g.entry(layer);
-                for i in from..end {
-                    list.reset_shape(egui::layers::ShapeIdx(i));
-                }
-            });
-            for m in &meshes {
-                painter.add(egui::Shape::mesh(m.clone()));
-            }
-            state.nav_mesh = Some(NavMesh {
-                key: nav_key,
-                rect,
-                center: xf.center,
-                scale: xf.scale,
-                rot: xf.rot,
-                meshes,
-            });
-        }
-    }
-    // the references drawn over the model, then the outline of each one
-    // selected or hovered, which is where it is picked (MU19)
-    if style.decorations {
-        crate::trace::draw_view(
-            &painter,
-            doc.model(),
-            &mut state.ref_cache,
-            view,
-            true,
-            &|p| xf.to_screen(p),
-        );
-        for (id, r) in creabim_core::reference::in_view(doc.model(), view) {
-            let lit = selection.contains(id);
-            if !(lit || hovered == Some(id)) {
-                continue;
-            }
-            if let Some(c) = r.outline() {
-                let mut pts: Vec<Pos2> = c.iter().map(|p| xf.to_screen(*p)).collect();
-                pts.push(pts[0]);
-                let ink = if lit {
-                    accent_selected()
-                } else {
-                    accent_selected().gamma_multiply(0.6)
-                };
-                painter.extend(egui::Shape::dashed_line(
-                    &pts,
-                    Stroke::new(1.5, ink),
-                    6.0,
-                    4.0,
-                ));
-            }
-        }
-    }
-    // a dimension that holds its spacing shows a small closed padlock by
-    // its value, on screen only: paper prints it as any dimension. Left
-    // alone it is a faint ghost; selected, or with an end selected, it
-    // shows strongly
-    for item in &plan.items {
-        if let PlanItem::Dimension {
-            id,
-            a,
-            b,
-            offset,
-            witness,
-            text,
-            look,
-            ..
-        } = item
-        {
-            let current = match doc.model().get(*id).map(|e| &e.kind) {
-                Some(ElementKind::Dimension(d)) if d.held.is_some() => Some(
-                    selection.contains(*id)
-                        || [d.a.host, d.b.host]
-                            .into_iter()
-                            .flatten()
-                            .any(|h| selection.contains(h)),
-                ),
-                _ => None,
-            };
-            if let Some(current) = current {
-                let g = dimension_geometry(*a, *b, *offset, *witness, look, mm);
-                let px = crate::annotate::text_px(look, mm, &xf);
-                let half = paper::text_width(text, look.size) * mm * xf.scale as f64 / 2.0;
-                let along = DVec2::from_angle(g.angle);
-                let at = xf.to_screen(g.text_at);
-                let dir = Vec2::new(along.x as f32, -along.y as f32);
-                let spot = at + dir * (half as f32 + px * 0.9);
-                crate::tempdims::held_mark(&painter, spot, px.clamp(9.0, 16.0), current);
-            }
-        }
-    }
-    // footings: an ordinary plan doesn't show them, but while the Footing
-    // tool is on it shows its level's, and a selected one always shows
-    // (A3-1)
-    if let PaneKind::Plan { level } = kind {
-        draw_footings(
-            &painter,
-            &xf,
-            doc.model(),
-            level,
-            tool == Tool::Footing,
-            selection,
-        );
-    }
-    // 3D crop boxes in plans and sections (A4-5): the selected one, and
-    // every one whose frame is shown, dashed in the crop colour
-    if style.decorations {
-        for (id, lo, hi) in crop_rects(doc.model(), view) {
-            let selected = selection.contains(id);
-            let shown = matches!(
-                doc.model().get(id).map(|e| &e.kind),
-                Some(ElementKind::CropBox(c)) if !c.frame_hidden
-            );
-            if !(selected || shown) {
-                continue;
-            }
-            let c = Color32::from_rgb(217, 115, 64);
-            let w = if selected { 1.8 } else { 1.0 };
-            let corners = [lo, DVec2::new(hi.x, lo.y), hi, DVec2::new(lo.x, hi.y), lo];
-            let pts: Vec<Pos2> = corners.iter().map(|p| xf.to_screen(*p)).collect();
-            for seg in pts.windows(2) {
-                painter.extend(egui::Shape::dashed_line(seg, Stroke::new(w, c), 6.0, 4.0));
-            }
-        }
-    }
-    // a selected mark is traced in the accent, as a hover traces it
-    for item in plan.items.iter().filter(|it| is_mark(it)) {
-        if selection.contains(item.id()) && !ghost {
-            trace(&painter, &xf, item, accent_selected(), mm);
-        }
-    }
-    if let Some(id) = hovered {
-        draw_hover(&painter, &xf, &plan.items, id, mm);
-    }
     if let Some(id) = hoverpick::badge(ui.ctx(), &mut state.hover, pane, doc.model()) {
         if ui.input(|i| i.modifiers.shift) {
             selection.toggle(id);
@@ -2035,13 +2196,34 @@ pub fn show(
             hoverpick::describe(doc.model(), id)
         ));
     }
-    if let Some((_, points)) = slabs.iter().find(|(id, _)| Some(*id) == hovered_slab) {
-        // its edge over the walls that sit on it
-        let pts: Vec<Pos2> = points.iter().map(|p| xf.to_screen(*p)).collect();
-        painter.add(egui::Shape::closed_line(pts, Stroke::new(2.0, SLAB_EDGE)));
+    // P-6: the model's drawing is painted here in the order of the pane,
+    // but (in the app's plan) only once the pointer has moved the command
+    // and the drawing of this frame's preview is taken: see
+    // [`paint_model_late`] (OS-2: it showed the preview of the frame before)
+    let job = ModelPaint {
+        at: ui
+            .ctx()
+            .graphics(|g| g.get(painter.layer_id()).map(|l| l.next_idx().0))
+            .unwrap_or(0),
+        layer: painter.layer_id(),
+        rect,
+        center: xf.center,
+        scale: xf.scale,
+        rot: xf.rot,
+        view,
+        kind,
+        tool,
+        mm,
+        decorations: style.decorations,
+        hovered,
+        hovered_slab,
+    };
+    if defer {
+        state.model_paint = Some(job);
+    } else {
+        state.model_paint = None;
+        paint_model(ui, doc, plan, state, selection, &job);
     }
-    crate::annotate::draw_grips(&painter, &xf, doc.model(), &plan.items, selection, mm);
-    crate::sketch::draw_marks_in_pane(&painter, doc.model(), selection.active, kind, &xf);
     // the centre lines the Align tool can take here
     let centre_lines = match (tool, kind) {
         (Tool::Align, PaneKind::Plan { .. } | PaneKind::Section { .. }) => {

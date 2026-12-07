@@ -322,9 +322,11 @@ fn the_switch_draws_the_whole_plan_as_before() {
 /// pointer moves (the drawing is taken before the command follows the
 /// pointer in the same frame), and the one of now a frame later, as
 /// `the_plan_follows_the_preview_one_frame_late` pins it for a wall drawn
-/// whole. B-2 does not change it: it makes the frame shorter.
+/// whole. B-2 does not change it: it makes the frame shorter. P-6
+/// corrects it (OS-2); this stays as the behaviour with P-6's switch off.
 #[test]
 fn made_from_the_fondo_the_plan_still_follows_a_frame_late() {
+    crate::planview::TEST_SAME_FRAME.with(|t| t.set(Some(false)));
     checking();
     let (mut b, ids) = house_and_lines(3, 1..2);
     b.select(&ids);
@@ -358,6 +360,7 @@ fn made_from_the_fondo_the_plan_still_follows_a_frame_late() {
         "made from the fondo: {ways:?}"
     );
     esc_until_over(&mut b);
+    crate::planview::TEST_SAME_FRAME.with(|t| t.set(None));
 }
 
 /// One run measured by [`bench_p7_b2_turns`].
