@@ -1,0 +1,36 @@
+== MUTAZIONE: disegno vecchio anche con P-6
+test app::bench_tests::p7b0::p6::the_plan_shows_the_preview_of_the_frame_the_pointer_moved_in ... FAILED
+test app::bench_tests::p7b0::p6::off_the_plan_shows_the_preview_of_the_frame_before ... ok
+test app::bench_tests::p7b0::p6::the_3d_pieces_start_in_the_frame_the_preview_moves ... ok
+test app::bench_tests::p7b0::p6::still_and_in_zoom_and_pan_the_plan_paints_the_same ... ok
+test result: FAILED. 3 passed; 1 failed; 1 ignored; 0 measured; 544 filtered out; finished in 50.85s
+error: test failed, to rerun pass `-p creabim-app --bin creabim-app`
+
+== MUTAZIONE: niente avvio del 3D a fine fotogramma
+test app::bench_tests::p7b0::p6::off_the_plan_shows_the_preview_of_the_frame_before ... ok
+test app::bench_tests::p7b0::p6::the_3d_pieces_start_in_the_frame_the_preview_moves ... FAILED
+test app::bench_tests::p7b0::p6::the_plan_shows_the_preview_of_the_frame_the_pointer_moved_in ... ok
+test app::bench_tests::p7b0::p6::still_and_in_zoom_and_pan_the_plan_paints_the_same ... ok
+test result: FAILED. 3 passed; 1 failed; 1 ignored; 0 measured; 544 filtered out; finished in 58.29s
+error: test failed, to rerun pass `-p creabim-app --bin creabim-app`
+
+== MUTAZIONE: forme dopo il modello perse
+test app::bench_tests::p7b0::p6::off_the_plan_shows_the_preview_of_the_frame_before ... ok
+test app::bench_tests::p7b0::p6::the_3d_pieces_start_in_the_frame_the_preview_moves ... ok
+test app::bench_tests::p7b0::p6::still_and_in_zoom_and_pan_the_plan_paints_the_same ... FAILED
+test app::bench_tests::p7b0::p6::the_plan_shows_the_preview_of_the_frame_the_pointer_moved_in ... ok
+test result: FAILED. 3 passed; 1 failed; 1 ignored; 0 measured; 544 filtered out; finished in 29.18s
+error: test failed, to rerun pass `-p creabim-app --bin creabim-app`
+
+== MUTAZIONE: ordine rotto: modello sopra il resto
+test app::bench_tests::p7b0::p6::off_the_plan_shows_the_preview_of_the_frame_before ... ok
+test app::bench_tests::p7b0::p6::the_3d_pieces_start_in_the_frame_the_preview_moves ... ok
+test app::bench_tests::p7b0::p6::still_and_in_zoom_and_pan_the_plan_paints_the_same ... FAILED
+test app::bench_tests::p7b0::p6::the_plan_shows_the_preview_of_the_frame_the_pointer_moved_in ... ok
+test result: FAILED. 3 passed; 1 failed; 1 ignored; 0 measured; 544 filtered out; finished in 28.87s
+error: test failed, to rerun pass `-p creabim-app --bin creabim-app`
+
+ 2 files changed, 1113 insertions(+), 816 deletions(-)
+restored
+
+[exited with code 0]

@@ -21,7 +21,7 @@ correzione avrà un test che fallisce senza di essa.
 | DF-4 | Durante Sposta, i muri collegati che si allungano offrono uno Snap nella posizione iniziale (obsoleta) e nessuno in quella attuale | **corretto** il 5/12 nella fase B-S di P-7 (D6, autorizzata dall'utente il 5/12), **collaudato** con esito positivo sul PC dell'utente il 5/12 |
 | OS-1 | Specchia rifiuta il gruppo misto del piano terra della casa d'esempio ("references missing element"), che Sposta, Ruota e Scala accettano | osservazione registrata il 5/12 (B-0), nessun danno al progetto; non analizzata né corretta |
 | DF-5 | Durante lo zoom in pianta il disegno cambia visibilmente spessore, consistenza e definizione; le campiture scompaiono e ricompaiono | segnalato dall'utente il 6/12 (collaudo B-2), confermato con un secondo video nel collaudo B-3; causa individuata (quattro meccanismi di navigazione); **corretto in B-5** (6/12): pianta disegnata dalla scheda grafica, scorciatoie tolte, ogni fotogramma in movimento identico a quello a vista ferma (test e prova inversa); **collaudato con esito positivo** il 7/12 sul PC dell'utente, nella configurazione grafica usata ([prestazioni/p7-b5-risultati.md](prestazioni/p7-b5-risultati.md)) |
-| OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; non corretta; il 6/12 l'utente l'ha assegnata a **P-6** |
+| OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; il 6/12 l'utente l'ha assegnata a **P-6**; **corretta in P-6** (7/12): la pianta mostra l'anteprima del fotogramma in cui il cursore si è mosso (test e prova inversa; interruttore nella diagnostica); da collaudare ([prestazioni/p6-risultati.md](prestazioni/p6-risultati.md)) |
 | OS-3 | Il comando Offset (barra dei comandi di modifica) non accetta le linee di disegno (linee, polilinee, DXF) | registrato il 6/12 tra i comandi CAD da perfezionare in seguito; nessun danno al progetto; non corretto |
 | CG-1 | In White Model restano segmenti delle linee di giunzione tra superfici apparentemente complanari e dello stesso materiale | criticità grafica segnalata dall'utente il 6/12 (collaudo B-4); presente anche con B-4 spento, quindi non dovuta a B-4; da verificare anche in Maquette; confermata dall'utente nel collaudo B-5 (7/12) come difetto residuo; **non analizzata né corretta** per decisione dell'utente |
 
@@ -505,6 +505,18 @@ dopo B-1, con l'autorizzazione dell'utente.
 **Decisione del 6 dicembre:** l'utente ha assegnato OS-2 alla fase
 **P-6**. Fino ad allora resta com'è; B-2 non l'ha cambiato (test
 `made_from_the_fondo_the_plan_still_follows_a_frame_late`).
+
+**Corretta in P-6 (7 dicembre):** la pianta prepara prima tutto ciò che
+dipende dal cursore (comando, maniglie, Snap, clic) e disegna il
+modello alla fine del suo lavoro, con l'anteprima di quel fotogramma.
+Test `the_plan_shows_the_preview_of_the_frame_the_pointer_moved_in`
+(fallisce con P-6 spento: prova inversa). I due test che fissavano il
+ritardo ora lo provano con P-6 spento (cambiati apposta). Resta un
+fotogramma indietro la colonna delle proprietà (per esempio le
+coordinate del muro che si sposta), perché è disegnata prima della
+pianta: non è stata toccata. Dettagli in
+[prestazioni/p6-risultati.md](prestazioni/p6-risultati.md). Da
+collaudare sul PC dell'utente.
 
 ## OS-3: Offset non accetta le linee di disegno
 

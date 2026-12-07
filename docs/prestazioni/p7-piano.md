@@ -30,8 +30,10 @@ Stato:
   ([p7-b5-risultati.md](p7-b5-risultati.md)), con la correzione di DF-5,
   **collaudata con esito positivo** il 7 dicembre (dieci verifiche
   superate; anteprima di riferimento
-  `volumen-anteprima-20261206-2353-e0530db`). P-6 autorizzata il 7
-  dicembre.
+  `volumen-anteprima-20261206-2353-e0530db`). P-6 autorizzata e fatta
+  il 7 dicembre ([p6-risultati.md](p6-risultati.md)): OS-2 corretto,
+  da collaudare. Piano di collaudo finale del motore preparato, non
+  eseguito ([collaudo-finale-motore.md](collaudo-finale-motore.md)).
 
 La prima versione del piano (3 dicembre) è nella storia del repository
 (commit 158c340). Questa versione:
@@ -616,7 +618,9 @@ Per provare che i test sopra intercettano davvero i guasti:
 - **A3** (indice spaziale per livello): serve a B-3. Conviene
   autorizzarlo prima o insieme a B-3.
 - **P-6** (pianta ricostruita solo per gli elementi cambiati, anche alla
-  conferma): non autorizzato e non avviato. B-3 ne costruisce il
+  conferma): non autorizzato e non avviato in questa forma; il 7 dicembre
+  l'utente ha autorizzato una P-6 diversa, sull'immediatezza tra cursore
+  e grafica ([p6-risultati.md](p6-risultati.md)). B-3 ne costruisce il
   meccanismo (ricostruzione locale), ma P-6 resta un intervento a parte.
   Il 6 dicembre l'utente ha assegnato a P-6 anche **OS-2** (la pianta
   mostra l'anteprima con un fotogramma di ritardo).

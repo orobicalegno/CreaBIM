@@ -23,6 +23,8 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 | [p7-b3-risultati.md](p7-b3-risultati.md) | P-7 fase B-3 (6/12, **collaudata**): muri, aperture, stanze, quote ridisegnati con ciò che sta loro vicino durante comandi e maniglie, uguale alla pianta intera; prove inverse; misure prima e dopo su BIM 8/16/24 |
 | [p7-b4-risultati.md](p7-b4-risultati.md) | P-7 fase B-4 (6/12, **collaudata**): vista 3D durante comandi e maniglie con i soli pezzi di ciò che la modifica tocca, calcolati in sottofondo, uguale alla scena intera bit per bit; prove inverse; misure CPU e dati alla GPU su BIM 8/16/24 |
 | [p7-b5-risultati.md](p7-b5-risultati.md) | P-7 fase B-5 (6/12, **collaudata** il 7/12): linee, campiture e retini della pianta tenuti sulla scheda grafica, zoom e pan senza rifare nulla; correzione di DF-5 (ogni fotogramma in movimento uguale a quello a vista ferma); equivalenza con egui triangolo per triangolo, shader provato su scheda software; misure a turni prima/spento/acceso |
+| [p6-risultati.md](p6-risultati.md) | P-6 (7/12): la pianta mostra l'anteprima del fotogramma in cui il cursore si muove (OS-2 corretto), il 3D parte nello stesso fotogramma; coda dei fotogrammi verificata (1, non 2: analisi corretta); misure CPU, interfaccia, geometria e latenza tenute distinte; test, prove inverse, elenco di collaudo |
+| [collaudo-finale-motore.md](collaudo-finale-motore.md) | Piano di collaudo finale del motore (7/12, preparato e **non eseguito**): difetti residui, CG-1, limiti delle copie BIM, configurazioni grafiche |
 | [p7a-risultati.md](p7a-risultati.md) | P-7 fase A, interventi A1 (contorni dei controsoffitti) e A2 (pacchetto stili Standard): costo confermato, prima e dopo su tutti i banchi, test |
 | [p5-risultati.md](p5-risultati.md) | P-5, OSNAP spento (conclusa): elaborazioni degli snap rimaste e misurate, snap 3D non raccolti, test, prima e dopo, collaudo dell'utente del 5/12 |
 | [../difetti-prioritari.md](../difetti-prioritari.md) | Difetti funzionali prioritari: DF-1, a volte due clic per acquisire un punto Snap (diagnosi B-0); DF-2, salvataggio automatico durante un comando (corretto); DF-3, salvataggio manuale durante un comando; DF-4, Snap obsoleto dei muri che seguono |
@@ -64,8 +66,9 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 
 ### Dal codice, da misurare sul PC dell'utente
 
-- Presentazione con VSync e fino a 2 fotogrammi in coda (predefinito di
-  egui-wgpu).
+- Presentazione con VSync e al massimo 1 fotogramma in coda
+  (`LOW_LATENCY`, predefinito di eframe; corretto il 7/12 in P-6: prima
+  qui c'era scritto "fino a 2").
 - Vista 3D ridisegnata a ogni fotogramma (4K, multicampionamento 4×,
   ombre, cielo).
 - Vertici 3D ricaricati per intero a ogni scena nuova.

@@ -66,10 +66,13 @@ Fase 1 (analisi) e misure del 28/11/2026, sulla versione 6f6f94f.
    (comportamento voluto per non bloccare l'interfaccia, `app.rs`
    `rebuild_geometry`).
 7. Disegno a schermo: egui triangola le forme (0,3–1,4 ms) e le passa a wgpu.
-   Configurazione di presentazione: quella predefinita di egui-wgpu,
-   `HIGH_THROUGHPUT` = VSync con **fino a 2 fotogrammi in coda**
-   (`desired_maximum_frame_latency: Some(2)`); Volumen non la cambia
-   (verificato in `main.rs` e nel sorgente di egui-wgpu 0.36).
+   Configurazione di presentazione: quella predefinita di eframe 0.36,
+   **VSync con al massimo 1 fotogramma in coda** (`LOW_LATENCY`,
+   `desired_maximum_frame_latency: Some(1)`); Volumen non la cambia.
+   *Correzione del 7/12 (P-6): la prima versione di questa analisi diceva
+   `HIGH_THROUGHPUT`, fino a 2 fotogrammi in coda; era sbagliata: è il
+   predefinito di egui-wgpu, ma eframe lo sostituisce con `LOW_LATENCY`.
+   Vedi [p6-risultati.md](p6-risultati.md).*
 
 ## 2. Colli di bottiglia confermati (misurati)
 
@@ -109,7 +112,9 @@ Fase 1 (analisi) e misure del 28/11/2026, sulla versione 6f6f94f.
 ## 3. Colli di bottiglia sospettati (da misurare sul PC dell'utente)
 
 - **S-1:** la coda di presentazione a 2 fotogrammi (`HIGH_THROUGHPUT`)
-  aggiunge fino a 33 ms a 60 Hz. Dal codice, non misurato.
+  aggiunge fino a 33 ms a 60 Hz. Dal codice, non misurato. *Escluso il
+  7/12 (P-6): la coda è di 1 fotogramma (`LOW_LATENCY`); sul PC
+  dell'utente l'attesa del VSync misurata è circa 1 ms.*
 - **S-2:** in 3D, la ricostruzione completa della scena (26–75 ms qui) più
   la ricostruzione e il ricaricamento di tutti i vertici a ogni nuova scena.
   Il "3d rebuild" esiste come contatore `Perf` ma qui non si può misurare
@@ -325,6 +330,9 @@ macchina, è nettamente più reattivo.
 - Un intervallo di aggiornamento dura 33,4 ms.
 - Volumen presenta in VSync (FIFO) con **fino a 2 fotogrammi in coda**
   (`HIGH_THROUGHPUT`, predefinito di egui-wgpu, non cambiato).
+  *Corretto il 7/12 (P-6): la coda è di 1 fotogramma (`LOW_LATENCY`,
+  predefinito di eframe); il ragionamento che segue sovrastima il
+  ritardo.*
 - Durante Sposta il programma produce fotogrammi di continuo (C-2) più in
   fretta dello schermo (16–20 ms contro 33,4): **la coda si riempie e resta
   piena**. Ogni immagine mostrata è quindi vecchia di circa 2–3 intervalli:
