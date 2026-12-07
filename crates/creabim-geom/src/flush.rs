@@ -106,9 +106,11 @@ impl FlushIndex {
         Self { items, grid, big }
     }
 
-    /// Is the edge `a`–`b` of item `item` a joint: along it, a face of the
-    /// item carries on, in its plane, into a face of another item of the
-    /// same material?
+    /// Is the edge `a`–`b` of item `item` no line of the whole: along it,
+    /// a face of the item carries on, in its plane, into a face of
+    /// another item of the same material (a joint), or into another face
+    /// of the item itself with nothing else meeting it there (a seam where
+    /// the face was cut in pieces)?
     pub fn is_joint(&self, item: usize, a: DVec3, b: DVec3) -> bool {
         let Some((own, key)) = self.items.get(item) else {
             return false;
@@ -125,19 +127,30 @@ impl FlushIndex {
             .collect();
         let step = 0.01;
         faces.iter().any(|f| {
+            // away from the face: the side its third corner is not on (a
+            // test point inside it would miss a face thinner than `step`)
             let mut across = f.n.cross(along).normalize_or_zero();
-            if !f.holds(m - across * step) {
+            let inside = (f.p[0] + f.p[1] + f.p[2]) / 3.0;
+            if (inside - a).dot(across) > 0.0 {
                 across = -across;
             }
             // all along the edge, the plane carries on into a like face
             [0.2, 0.5, 0.8].iter().all(|t| {
-                let q = a + along * *t + across * step;
-                // not the item's own face carrying on (no edge there)
-                if own
+                let p = a + along * *t;
+                let q = p + across * step;
+                // the item's own face carrying on
+                let own_on = own
                     .iter()
-                    .any(|o| o.n.dot(f.n) > 0.999 && o.on_plane(q, 2e-3) && o.holds(q))
-                {
-                    return false;
+                    .any(|o| o.n.dot(f.n) > 0.999 && o.on_plane(q, 2e-3) && o.holds(q));
+                if own_on {
+                    // a seam, unless another face of the item meets the
+                    // plane here (then the edge is that corner)
+                    return !own.iter().any(|o| {
+                        o.n.dot(f.n) < 0.999
+                            && o.on_plane(a, 1e-4)
+                            && o.on_plane(b, 1e-4)
+                            && o.holds(p)
+                    });
                 }
                 self.near(q).any(|(k, ti)| {
                     let (tris, other) = &self.items[k as usize];
@@ -251,5 +264,82 @@ mod tests {
         // the wall's own corner is no joint
         let alone = FlushIndex::new(&[low]);
         assert!(!alone.is_joint(0, DVec3::ZERO, DVec3::new(0.0, 0.0, 3.0)));
+    }
+    /// `item` with its front face (y = lo.y) made of `points` and
+    /// `triangles` instead of two halves.
+    fn front(mut item: SceneItem, points: &[DVec3], triangles: &[[usize; 3]]) -> SceneItem {
+        // the front is the first quad `block` adds
+        item.mesh.indices.drain(0..6);
+        item.mesh.add_polygon(points, triangles, -DVec3::Y);
+        item
+    }
+
+    #[test]
+    fn a_joint_along_a_face_thinner_than_the_probe_is_found() {
+        // CG-1: the lower wall's front ends at the top in a sliver (15 mm
+        // at one end, nothing at the other) along the joint; the side of
+        // the face was looked for 10 mm in, outside it, and the joint drawn
+        let white = [0.9, 0.9, 0.9];
+        let c = DVec3::new;
+        let low = front(
+            block([0.0, 0.0, 0.0], [5.0, 0.3, 3.0], white),
+            &[
+                c(0.0, 0.0, 0.0),
+                c(5.0, 0.0, 0.0),
+                c(5.0, 0.0, 2.985),
+                c(0.0, 0.0, 2.985),
+                c(0.0, 0.0, 3.0),
+                c(5.0, 0.0, 3.0),
+            ],
+            &[[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4]],
+        );
+        let high = block([0.0, 0.0, 3.0], [5.0, 0.3, 6.0], white);
+        let other = block([0.0, 0.0, 3.0], [5.0, 0.3, 6.0], [0.5, 0.3, 0.2]);
+        let (a, b) = (c(0.0, 0.0, 3.0), c(5.0, 0.0, 3.0));
+        assert!(FlushIndex::new(&[low.clone(), high]).is_joint(0, a, b));
+        assert!(!FlushIndex::new(&[low.clone(), other]).is_joint(0, a, b));
+        assert!(!FlushIndex::new(&[low]).is_joint(0, a, b));
+    }
+
+    #[test]
+    fn a_seam_inside_one_face_is_no_line_but_a_corner_on_it_is() {
+        // CG-1: the front cut in pieces that do not meet corner to corner
+        // (the lower piece's top edge runs past the upper pieces' corner)
+        let white = [0.9, 0.9, 0.9];
+        let c = DVec3::new;
+        let points = [
+            c(0.0, 0.0, 0.0),
+            c(5.0, 0.0, 0.0),
+            c(5.0, 0.0, 2.7),
+            c(0.0, 0.0, 2.7),
+            c(2.5, 0.0, 2.7),
+            c(2.5, 0.0, 3.0),
+            c(0.0, 0.0, 3.0),
+            c(5.0, 0.0, 3.0),
+        ];
+        let wall = front(
+            block([0.0, 0.0, 0.0], [5.0, 0.3, 3.0], white),
+            &points,
+            &[
+                [0, 1, 2],
+                [0, 2, 3],
+                [3, 4, 5],
+                [3, 5, 6],
+                [4, 2, 7],
+                [4, 7, 5],
+            ],
+        );
+        let (a, b) = (c(0.0, 0.0, 2.7), c(5.0, 0.0, 2.7));
+        assert!(FlushIndex::new(std::slice::from_ref(&wall)).is_joint(0, a, b));
+        // the same seam with a ledge of the wall meeting the face along it
+        let mut ledged = wall.clone();
+        let ledge = block([1.0, -0.2, 2.5], [4.0, 0.0, 2.7], white);
+        ledged.mesh.append(&ledge.mesh);
+        let (a, b) = (c(1.0, 0.0, 2.7), c(4.0, 0.0, 2.7));
+        assert!(!FlushIndex::new(&[ledged]).is_joint(0, a, b));
+        // the wall's own outline stays
+        let index = FlushIndex::new(&[wall]);
+        assert!(!index.is_joint(0, c(0.0, 0.0, 3.0), c(5.0, 0.0, 3.0)));
+        assert!(!index.is_joint(0, c(0.0, 0.0, 0.0), c(0.0, 0.0, 3.0)));
     }
 }
