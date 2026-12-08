@@ -15,7 +15,7 @@ l'approvazione esplicita dell'utente (CLAUDE.md, regola 7).
 | Commit successivi | solo documenti (registrazione dei collaudi, questo piano, riepiloghi): nessuna riga di codice cambiata dopo 9ee032f |
 | Anteprima permanente | `volumen-anteprima-20261207-1707-9ee032f` (pre-release, mai sostituita né cancellata) |
 
-## 2. Pacchetto Windows verificato
+## 2. Pacchetti verificati
 
 Dalla copia permanente `volumen-anteprima-20261207-1707-9ee032f`,
 scaricata e controllata qui il 7/12:
@@ -28,8 +28,11 @@ scaricata e controllata qui il 7/12:
 | `Volumen-linux-x64.tar.gz` | — | `93dc6d9d6bf6d8ef35c1ba76aa23648f29533651f1f779b25b11a21a60b7cef5` |
 | `Volumen-1.1.2_20261207-x86_64.rpm` | — | `093ae09ad8428267b172bc0ee39f9da9ee04125a501e0e58d87cdacb153ed166` |
 
-- L'impronta dello zip coincide con quella pubblicata in `SHA256SUMS.txt`
-  e con quella dell'anteprima corrente `volumen-anteprima`.
+- L'impronta dello zip coincide con quella pubblicata in `SHA256SUMS.txt`.
+  Fino al 7/12 sera coincideva anche con l'anteprima corrente
+  `volumen-anteprima`; dal commit dei documenti 6b8b67d l'anteprima
+  corrente è una **nuova compilazione** (stesso codice, file diversi):
+  il riferimento è solo la copia permanente.
 - I due eseguibili sono programmi Windows a 64 bit (PE32+) e contengono
   il commit 21f0157.
 - **È il pacchetto che l'utente ha collaudato** per CG-1 (stesso commit,
@@ -40,6 +43,41 @@ Sul PC, per controllare l'impronta (PowerShell):
 
 ```
 Get-FileHash .\Volumen-windows-x64.zip -Algorithm SHA256
+```
+
+### Pacchetto Fedora (controllato qui l'8/12, non collaudato su Fedora)
+
+Lo stesso giro della CI produce `Volumen-1.1.2_20261207-x86_64.rpm`
+(26.832.972 byte, impronta nella tabella sopra, uguale a `SHA256SUMS.txt`).
+Controlli fatti qui, senza installarlo (ambiente Ubuntu 24.04, non
+Fedora):
+- contenuto: `/usr/bin/volumen` (programma, contiene il commit 21f0157,
+  la stessa compilazione dello zip), `/usr/bin/volumen-cli`, voce del
+  menu delle applicazioni, icona, README e licenza (GPL-3.0-or-later);
+  nessuno script di installazione;
+- dipendenze dichiarate: glibc 2.35 o più recente, gtk3, webkit2gtk4.1,
+  libsoup 3, libxkbcommon-x11 (presenti nelle Fedora recenti);
+- `volumen-cli` del pacchetto sui cinque progetti d'esempio del 26/11:
+  descrizione del modello, elenco delle viste, fogli A101, A201, A301,
+  A601 e PDF **identici** a quelli del programma compilato qui; un file
+  salvato dal pacchetto è uguale a uno salvato qui;
+- `volumen` (l'interfaccia) avviato con uno schermo virtuale: si apre,
+  mostra pianta, 3D, menu e pannelli della casa d'esempio, resta aperto
+  senza errori del programma (solo 6 avvisi `Gdk-CRITICAL` della
+  libreria grafica GTK: gli stessi 6 compaiono con il programma compilato
+  qui, quindi non vengono dal pacchetto; non bloccano nulla). Immagine: [prove/finale/avvio-rpm-xvfb.png](prove/finale/avvio-rpm-xvfb.png).
+
+**Non provato:** installazione con `dnf` su un Fedora vero, scheda
+grafica vera, menu nella webview di Fedora. Voce facoltativa 12 della
+checklist ([collaudo-finale-esito.md](collaudo-finale-esito.md), §11).
+Se l'utente vuole la stabile anche per Fedora, il pacchetto da
+pubblicare è **questo stesso file**.
+
+Su Fedora, per controllare l'impronta e installare:
+
+```
+sha256sum Volumen-1.1.2_20261207-x86_64.rpm
+sudo dnf install ./Volumen-1.1.2_20261207-x86_64.rpm
 ```
 
 ## 3. Risultati dei test (versione 9ee032f)

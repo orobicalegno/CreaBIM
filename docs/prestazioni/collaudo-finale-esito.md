@@ -283,7 +283,7 @@ Quelle del §9, raccolte nella checklist del §11.
 Con l'anteprima permanente `volumen-anteprima-20261207-1707-9ee032f`
 (quella già usata per CG-1). **Non** serve ripetere ciò che è già stato
 collaudato (B-1, B-S, B-2, B-3, B-4, B-5, P-6, CG-1, menu). Sono undici
-voci brevi; le ultime tre sono facoltative.
+voci brevi; le ultime quattro sono facoltative.
 
 1. **DF-1.** Progetto BIM grande (Diagnostica → progetti di prova, BIM
    8), Sposta di un muro: venti clic rapidi su punti Snap (punto base e
@@ -320,8 +320,16 @@ voci brevi; le ultime tre sono facoltative.
     usata): testi, maniglie e Snap allineati al cursore; menu leggibili.
 11. (Facoltativo) **Portatile senza alimentatore:** fluidità di Sposta e
     zoom nel progetto grande.
+12. (Facoltativo, solo se la stabile deve uscire anche per Fedora)
+    **Pacchetto Fedora** della stessa copia permanente: controllare
+    l'impronta (`sha256sum`, deve essere `093ae09a…d153ed166`),
+    installarlo con `sudo dnf install ./Volumen-1.1.2_20261207-x86_64.rpm`,
+    avviare Volumen dal menu delle applicazioni, aprire la casa
+    d'esempio: pianta, 3D, menu, Sposta di un muro, salvataggio e
+    riapertura. Qui il pacchetto è stato aperto e provato senza
+    installarlo ([piano-consolidamento-stabile.md](piano-consolidamento-stabile.md), §2).
 
 Se una voce non va, annotare progetto, vista, comando, stile e
 configurazione grafica, con un rapporto di diagnostica. Le voci 1–7
 decidono la versione stabile; la 8 è consigliata (conferma le
-prestazioni con un numero); 9–11 servono a completare i limiti noti.
+prestazioni con un numero); 9–12 servono a completare i limiti noti.
