@@ -67,11 +67,16 @@ Fedora):
   libreria grafica GTK: gli stessi 6 compaiono con il programma compilato
   qui, quindi non vengono dal pacchetto; non bloccano nulla). Immagine: [prove/finale/avvio-rpm-xvfb.png](prove/finale/avvio-rpm-xvfb.png).
 
-**Non provato:** installazione con `dnf` su un Fedora vero, scheda
-grafica vera, menu nella webview di Fedora. Voce facoltativa 12 della
-checklist ([collaudo-finale-esito.md](collaudo-finale-esito.md), §11).
-Se l'utente vuole la stabile anche per Fedora, il pacchetto da
-pubblicare è **questo stesso file**.
+**Prova dell'utente (8/12):** installato con `dnf` su Fedora, il
+programma parte, ma i menu si aprono con zone nere: difetto **LX-1**
+([../difetti-prioritari.md](../difetti-prioritari.md)), solo Linux, non
+corretto. Finché LX-1 è aperto, il piano propone la stabile **solo per
+Windows**; il pacchetto Fedora resterebbe un'anteprima.
+
+Voce facoltativa 12 della checklist
+([collaudo-finale-esito.md](collaudo-finale-esito.md), §11). Se, corretto
+LX-1, l'utente vorrà la stabile anche per Fedora, servirà un nuovo
+pacchetto collaudato (questo contiene il difetto).
 
 Su Fedora, per controllare l'impronta e installare:
 

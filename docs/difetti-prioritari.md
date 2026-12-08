@@ -24,6 +24,7 @@ correzione avrà un test che fallisce senza di essa.
 | OS-2 | Mentre il cursore si muove, la pianta mostra l'anteprima del fotogramma precedente | osservazione registrata il 5/12 (B-0), fissata da un test; il 6/12 l'utente l'ha assegnata a **P-6**; **corretta in P-6** (7/12): la pianta mostra l'anteprima del fotogramma in cui il cursore si è mosso (test e prova inversa; interruttore nella diagnostica); **collaudata con esito positivo** il 7/12 sul PC dell'utente ([prestazioni/p6-risultati.md](prestazioni/p6-risultati.md)) |
 | OS-3 | Il comando Offset (barra dei comandi di modifica) non accetta le linee di disegno (linee, polilinee, DXF) | registrato il 6/12 tra i comandi CAD da perfezionare in seguito; nessun danno al progetto; non corretto |
 | CG-1 | In White Model restano segmenti delle linee di giunzione tra superfici apparentemente complanari e dello stesso materiale | criticità grafica segnalata dall'utente il 6/12 (collaudo B-4); presente anche con B-4 spento, quindi non dovuta a B-4; confermata nel collaudo B-5 (7/12); **corretta** il 7/12 (autorizzata dall'utente dopo il collaudo di P-6): due cause trovate nella ricerca delle giunzioni (lato della faccia cercato a 10 mm dentro triangoli più sottili; cuciture interne di una faccia), test e prove inverse; **collaudata con esito positivo** il 7/12 sul PC dell'utente: nove verifiche superate, linee residue scomparse (anteprima `volumen-anteprima-20261207-1707-9ee032f`) ([prestazioni/cg1-risultati.md](prestazioni/cg1-risultati.md)) |
+| LX-1 | Su Fedora (pacchetto `.rpm`) i menu si aprono con zone nere attorno, i sottomenu su un rettangolo nero e a volte metà menu sparisce | segnalato dall'utente l'8/12 con un video (collaudo del pacchetto Fedora, voce 12); causa probabile individuata (trasparenza della finestrella dei menu non supportata su Linux); solo Linux, non Windows; c'era già prima della roadmap; **non corretto**, in attesa di decisione |
 
 ## DF-1: nei progetti complessi a volte servono due clic per acquisire un punto Snap
 
@@ -728,3 +729,82 @@ inverse, immagini prima/dopo, misure e limiti in
 l'anteprima `volumen-anteprima-20261207-1707-9ee032f`: tutte le nove
 verifiche del §7 sono andate bene, le linee di giunzione residue sono
 scomparse.
+
+## LX-1: menu con zone nere su Fedora
+
+**Segnalato dall'utente l'8 dicembre 2026**, provando il pacchetto Fedora
+della versione di riferimento (`Volumen-1.1.2_20261207-x86_64.rpm`,
+commit 21f0157, voce facoltativa 12 della checklist del collaudo
+finale). Video di 50 secondi:
+[prestazioni/video/20261208-161539-fedora-menu-neri.mp4](prestazioni/video/20261208-161539-fedora-menu-neri.mp4)
+(ricompresso; l'originale `.webm` è nella chat), fotogrammi principali in
+[prestazioni/prove/finale/fedora-menu-neri-fotogrammi.jpg](prestazioni/prove/finale/fedora-menu-neri-fotogrammi.jpg).
+PC dell'utente: Fedora con GNOME, schermo ad alta risoluzione (la
+registrazione è 2682 × 1794).
+
+**Che cosa si vede nel video**
+- Menu View: aprendo un sottomenu (3D view visibility, Underlay,
+  Workspace) per un attimo il menu principale sparisce e al suo posto c'è
+  un **grande rettangolo nero**; il sottomenu compare dentro il nero
+  (1–7 s).
+- Menu Strumenti › Zoom: il sottomenu è giusto, ma sopra di esso resta un
+  **rettangolo nero** grande quanto lo spazio vuoto sopra il sottomenu
+  (21–37 s).
+- Menu Strumenti, passando su Layer: la **parte alta del menu diventa
+  nera** e restano visibili solo le ultime tre voci (41–48 s).
+- Menu Window: bordi neri a destra e sotto (49 s).
+- Le voci, quando si vedono, sono giuste e rispondono; nessuna chiusura
+  improvvisa del programma.
+- Nello stesso video GNOME avvisa che **Firefox è stato chiuso perché la
+  memoria era quasi piena**. Non è dimostrato che dipenda da Volumen; da
+  annotare (vedi sotto).
+
+**Causa probabile (dal codice; non dimostrata sul PC dell'utente)**
+- I menu sono una pagina web in una piccola finestra sopra il programma.
+  Quella finestra è un rettangolo che contiene il menu e lo spazio per i
+  sottomenu; le parti senza menu sono **trasparenti**, così si vede il
+  programma sotto (`webui.rs`: `with_transparent(pane == Pane::Popup)`,
+  introdotto il 12/11/2026 con la finestra "Save the changes", commit
+  0844b14, quindi **prima della roadmap**).
+- Su Windows la trasparenza funziona (WebView2). Su Linux la finestrella
+  è una finestra figlia GTK/X11 (il programma gira in XWayland:
+  `main.rs`, `GDK_BACKEND=x11`) e le finestre figlie **non possono essere
+  trasparenti** sopra quella del programma: le parti trasparenti escono
+  **nere**.
+- Prova qui, con il pacchetto e uno schermo virtuale (senza scheda
+  grafica né compositore): i menu si aprono bene ma i **quattro angoli
+  arrotondati** di ogni menu sono neri, cioè lo stesso fenomeno in
+  piccolo ([prestazioni/prove/finale/fedora-menu-xvfb-angoli.png](prestazioni/prove/finale/fedora-menu-xvfb-angoli.png)).
+  I grandi rettangoli neri del video e la metà di menu che sparisce non
+  si sono riprodotti qui: dipendono probabilmente da come WebKitGTK
+  ridisegna con la scheda grafica vera e lo schermo ad alta risoluzione
+  (ridisegna solo la parte cambiata e il resto resta "vuoto", cioè nero).
+
+**Che cosa non è dimostrato**
+- Che la trasparenza sia l'unica causa (la metà di menu che sparisce può
+  avere una seconda causa nel ridisegno di WebKitGTK).
+- Che il difetto ci fosse già nelle anteprime precedenti **sul PC
+  dell'utente** (il codice lo fa pensare: per verificarlo basta provare
+  l'archivio Linux del 26/11, `volumen-anteprima-20261126-1110-6f6f94f`).
+- Il legame con la memoria piena.
+
+**Classificazione**
+- Per la versione stabile **Windows**: **non riguarda** Windows (il
+  codice è diverso e il collaudo su Windows è superato).
+- Per una versione stabile **anche Fedora**: sarebbe **bloccante**, perché
+  i menu sono il modo principale di usare il programma.
+
+**Strade possibili (da decidere con l'utente; nessuna fatta)**
+1. Su Linux, finestrella dei menu non trasparente e grande esattamente
+   quanto il menu aperto (niente spazio vuoto); un sottomenu in una
+   seconda finestrella. Tocca il codice dei menu: va provato con i test
+   dei menu e su Windows non deve cambiare nulla.
+2. Su Linux, angoli dei menu non arrotondati e sfondo uguale al menu
+   (rimedio parziale: toglie gli angoli neri, non i grandi rettangoli).
+3. Per ora pubblicare la stabile **solo per Windows** e registrare LX-1
+   come limite noto della versione Linux.
+
+**Dati utili da chiedere all'utente (facoltativi):** versione di Fedora
+e se la sessione è Wayland; memoria del PC; le righe del Terminale
+avviando con `volumen`; la stessa prova con l'archivio del 26/11.
+

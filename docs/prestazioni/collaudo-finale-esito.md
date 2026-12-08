@@ -253,6 +253,12 @@ non cambiato.
   altri stili, le cuciture interne di una faccia divisa in pezzi possono
   restare come linee corte.
 
+- **LX-1 (8/12, solo Linux):** sul pacchetto Fedora i menu si aprono con
+  zone nere (trasparenza della finestrella dei menu non supportata su
+  Linux, codice del 12/11, prima della roadmap). Non riguarda Windows;
+  sarebbe bloccante per una stabile anche Fedora. Non corretto, in attesa
+  di decisione ([../difetti-prioritari.md](../difetti-prioritari.md), LX-1).
+
 ### 10.3 Limiti prestazionali noti (funzionano, più lenti)
 - Offset e Specchia di muri, copie con Ctrl di elementi BIM: pianta e 3D
   interi a ogni movimento (casa: circa 20 ms qui; nei progetti grandi
