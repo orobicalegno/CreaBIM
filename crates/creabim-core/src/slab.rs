@@ -157,6 +157,12 @@ pub(crate) fn room_in_lines(segs: &[(DVec2, DVec2)], p: DVec2) -> Option<Vec<DVe
     let (nodes, edges) = split(segs);
     // loose ends bound nothing
     let edges = prune(nodes.len(), edges);
+    // walked in one order, so the same lines give the same outline from
+    // the same corner every time: a set's own order changes from one set
+    // to the next, and a room's outline (and a ceiling's mesh over it)
+    // started at another corner each time it was worked out (P-7 B-4)
+    let mut edges: Vec<(usize, usize)> = edges.into_iter().collect();
+    edges.sort_unstable();
     let mut around: Vec<Vec<usize>> = vec![vec![]; nodes.len()];
     for &(u, v) in &edges {
         around[u].push(v);
@@ -689,6 +695,35 @@ pub fn cut_by_shaft(model: &Model, shaft: &Shaft) -> Vec<ElementId> {
         .filter(|e| holes_of(model, e).iter().any(|h| h == &shaft.boundary))
         .map(|e| e.id)
         .collect()
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// The same lines give the same outline, from the same corner, every
+    /// time it is worked out (P-7 B-4: a ceiling over a room was meshed
+    /// from another corner at every change of the model, whatever moved).
+    #[test]
+    fn the_same_lines_give_the_same_outline_every_time() {
+        let p = |x: f64, y: f64| DVec2::new(x, y);
+        // two rooms side by side, a partition between them, and a wall
+        // running on past a corner
+        let segs = [
+            (p(0.0, 0.0), p(8.0, 0.0)),
+            (p(8.0, 0.0), p(8.0, 5.0)),
+            (p(8.0, 5.0), p(0.0, 5.0)),
+            (p(0.0, 5.0), p(0.0, 0.0)),
+            (p(3.0, 0.0), p(3.0, 5.0)),
+            (p(8.0, 5.0), p(10.0, 5.0)),
+            (p(5.0, 0.0), p(5.0, 2.0)),
+            (p(5.0, 2.0), p(8.0, 2.0)),
+        ];
+        let first = room_in_lines(&segs, p(6.0, 3.5)).expect("a room there");
+        for _ in 0..40 {
+            assert_eq!(room_in_lines(&segs, p(6.0, 3.5)).as_ref(), Some(&first));
+        }
+    }
 }
 
 #[cfg(test)]

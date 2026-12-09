@@ -13,3 +13,8 @@ serde_json.workspace = true
 uuid.workspace = true
 indexmap.workspace = true
 thiserror.workspace = true
+
+[features]
+# Check the reference index against a search of the whole model after every
+# change and on every lookup (slow): the tests of every crate turn it on.
+verify-index = []

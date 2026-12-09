@@ -440,7 +440,84 @@ pub struct DepthCues {
     /// up to this much at the far end of the view (0..1).
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub fade: f32,
+    /// How much corners, recesses and the ground at a wall's foot are
+    /// shaded (0..1), in shaded and white model views; none takes the
+    /// style's own (the white model's 0.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occlusion: Option<f32>,
+    /// Draw the line where two faces of one material carry on in one plane
+    /// (a wall on a wall); none takes the style's own (the model styles
+    /// leave them out).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joints: Option<bool>,
 }
+
+impl DepthCues {
+    /// The shadows a view in `style` draws: its own, else the white
+    /// model's sun (for plans `plan` true, shorter). A strength of 0 turns
+    /// them off.
+    pub fn shadows_for(&self, style: crate::ViewStyle, plan: bool) -> Option<Shadows> {
+        self.shadows
+            .or(own_sun(style, plan))
+            .filter(|s| s.opacity > 0.0)
+    }
+
+    /// How much a view in `style` shades its corners.
+    pub fn occlusion_for(&self, style: crate::ViewStyle) -> f32 {
+        let own = match style {
+            crate::ViewStyle::White => 0.6,
+            crate::ViewStyle::Maquette => 0.5,
+            _ => 0.0,
+        };
+        self.occlusion.unwrap_or(own).clamp(0.0, 1.0)
+    }
+
+    /// Whether a view in `style` draws the joints between like faces.
+    pub fn joints_for(&self, style: crate::ViewStyle) -> bool {
+        self.joints.unwrap_or(!style.is_model())
+    }
+}
+
+/// The sun a view in `style` takes when its look sets none (`plan` for a
+/// plan's shorter one): the model styles' own.
+pub fn own_sun(style: crate::ViewStyle, plan: bool) -> Option<Shadows> {
+    match (style, plan) {
+        (crate::ViewStyle::White, false) => Some(WHITE_SUN),
+        (crate::ViewStyle::White, true) => Some(WHITE_PLAN_SUN),
+        (crate::ViewStyle::Maquette, false) => Some(MAQUETTE_SUN),
+        (crate::ViewStyle::Maquette, true) => Some(MAQUETTE_PLAN_SUN),
+        _ => None,
+    }
+}
+
+/// The maquette's sun: strong, its shadows light and soft.
+pub const MAQUETTE_SUN: Shadows = Shadows {
+    direction: 50.0,
+    length: 1.0,
+    opacity: 0.42,
+};
+
+/// The maquette's sun on a plan.
+pub const MAQUETTE_PLAN_SUN: Shadows = Shadows {
+    direction: -45.0,
+    length: 0.35,
+    opacity: 0.32,
+};
+
+/// The sun a white model section, elevation or 3D view takes when its look
+/// sets none: from the south-west, shadows falling north-east.
+pub const WHITE_SUN: Shadows = Shadows {
+    direction: 50.0,
+    length: 0.9,
+    opacity: 0.55,
+};
+
+/// The sun a white model plan takes: short, crisp shadows.
+pub const WHITE_PLAN_SUN: Shadows = Shadows {
+    direction: -45.0,
+    length: 0.3,
+    opacity: 0.45,
+};
 
 fn is_zero_f32(v: &f32) -> bool {
     *v == 0.0
@@ -846,6 +923,8 @@ impl StylePack {
     }
 
     pub fn from_json(text: &str) -> Result<Self, String> {
+        #[cfg(test)]
+        tests::READ.with(|n| n.set(n.get() + 1));
         let p: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
         p.validate()?;
         Ok(p)
@@ -985,9 +1064,19 @@ pub fn active_pack(model: &Model) -> Cow<'_, StylePack> {
         .find(|(_, p)| p.default)
         .or(all.first())
         .map_or_else(
-            || Cow::Owned(StylePack::standard()),
+            || Cow::Borrowed(standard_pack()),
             |(_, p)| Cow::Borrowed(*p),
         )
+}
+
+/// The *Standard* pack read once for the whole run (P-7, A2): a project
+/// without a pack of its own asked for it at every line, label and tag a
+/// drawing styles, and each time its text was read and checked again. It
+/// is built into the program, so it cannot change while the program runs;
+/// [`StylePack::standard`] still gives a copy of one's own to change.
+fn standard_pack() -> &'static StylePack {
+    static STANDARD: std::sync::OnceLock<StylePack> = std::sync::OnceLock::new();
+    STANDARD.get_or_init(StylePack::standard)
 }
 
 /// Load `pack` into the project and make it the default: a pack of the
@@ -1203,6 +1292,58 @@ pub fn set_template(model: &Model, views: &[ElementId], name: Option<&str>) -> T
 mod tests {
     use super::*;
     use crate::Document;
+
+    thread_local! {
+        /// How many packs were read from their text, on this thread.
+        pub(super) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn a_project_without_a_pack_draws_with_the_standard_read_once() {
+        let mut doc = Document::new();
+        // read once for the whole run, at the latest on the first call
+        let _ = active_pack(doc.model());
+        let standard = StylePack::standard();
+        let before = READ.with(|n| n.get());
+        for _ in 0..50 {
+            let p = active_pack(doc.model());
+            assert!(matches!(p, Cow::Borrowed(_)), "not a copy of its own");
+            assert_eq!(*p, standard);
+        }
+        assert_eq!(READ.with(|n| n.get()), before, "not read again");
+        // a pack applied: the project draws with it; undone, with the
+        // Standard again; redone, with it again
+        let mut light = StylePack::shipped().remove(1);
+        assert_ne!(light, StylePack::standard());
+        doc.commit(apply_pack(doc.model(), &light)).unwrap();
+        light.default = true;
+        assert_eq!(*active_pack(doc.model()), light);
+        assert!(doc.undo());
+        assert_eq!(*active_pack(doc.model()), StylePack::standard());
+        assert!(doc.redo());
+        assert_eq!(*active_pack(doc.model()), light);
+        // the project's pack changed: drawn with the change
+        let id = packs(doc.model())[0].0;
+        doc.edit(id, "Pens", |e| {
+            if let ElementKind::StylePack(p) = &mut e.kind {
+                p.pens.clear();
+            }
+        })
+        .unwrap();
+        assert!(active_pack(doc.model()).pens.is_empty());
+        // saved and opened again: the same pack
+        let reopened = Model::from_json(&doc.model().to_json()).unwrap();
+        assert_eq!(*active_pack(&reopened), *active_pack(doc.model()));
+        // the pack taken out: the Standard again, untouched by the change
+        let tx = Transaction::new("Remove pack").remove_cascade(doc.model(), id);
+        doc.commit(tx).unwrap();
+        assert_eq!(*active_pack(doc.model()), StylePack::standard());
+        assert!(!active_pack(doc.model()).pens.is_empty());
+        // a copy of the Standard changed by its owner leaves it as it is
+        let mut own = active_pack(doc.model()).into_owned();
+        own.pens.clear();
+        assert_eq!(*active_pack(doc.model()), StylePack::standard());
+    }
 
     #[test]
     fn own_marker_styles_travel_with_the_pack() {

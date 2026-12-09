@@ -1,0 +1,243 @@
+# P-7 B-3: misure grezze (bench_p7_b3_turns), 6/12/2026
+# Linux, solo CPU, profilo fast; 10 fotogrammi per caso; due giri, prima (B-2, interruttore B-3 spento) e B-3 a turno.
+# Comando: B3_DETTAGLI=1 B3_GIRI=2 cargo test -p creabim-app --profile fast bench_p7_b3_turns -- --ignored --nocapture --test-threads 1
+B3 fotogrammi: 27 17 17 17 17 16 16 3 17 17
+B3 giro 1 | Casa: Sposta 1 muro                                  | prima (B-2)    | elementi    640 | inizio     42.2 ms | fotogramma mediana   16.88 p95   27.36 ms | conferma     79.5 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 31 19 22 20 18 18 17 3 19 18
+B3 giro 1 | Casa: Sposta 1 muro                                  | B-3            | elementi    640 | inizio     55.4 ms | fotogramma mediana   18.66 p95   31.24 ms | conferma     50.3 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 33 4 24 26 29 23 23 22 22 22
+B3 giro 1 | Casa: Offset 1 muro                                  | prima (B-2)    | elementi    646 | inizio     32.8 ms | fotogramma mediana   22.82 p95   33.44 ms | conferma     84.3 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 32 3 23 22 22 22 22 22 24 22
+B3 giro 1 | Casa: Offset 1 muro                                  | B-3            | elementi    646 | inizio     31.7 ms | fotogramma mediana   22.45 p95   32.50 ms | conferma     54.9 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 7 5 5 4 5 6 5 5 5 5
+B3 giro 1 | Casa multistrato: Sposta 1 muro                      | prima (B-2)    | elementi    109 | inizio     15.8 ms | fotogramma mediana    5.13 p95    7.34 ms | conferma     20.6 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 6 4 4 4 4 4 4 4 4 4
+B3 giro 1 | Casa multistrato: Sposta 1 muro                      | B-3            | elementi    109 | inizio     12.6 ms | fotogramma mediana    3.97 p95    6.20 ms | conferma      9.2 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 815 432 422 427 436 425 434 421 431 420
+B3 giro 1 | BIM 8: Sposta 1 muro                                 | prima (B-2)    | elementi   1680 | inizio    242.6 ms | fotogramma mediana  431.36 p95  815.29 ms | conferma    609.0 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 488 89 82 108 122 113 117 97 83 81
+B3 giro 1 | BIM 8: Sposta 1 muro                                 | B-3            | elementi   1680 | inizio    218.2 ms | fotogramma mediana  107.63 p95  488.15 ms | conferma    287.1 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 932 466 501 501 433 469 521 440 433 442
+B3 giro 1 | BIM 8: Ruota 1 muro                                  | prima (B-2)    | elementi   1680 | inizio    288.7 ms | fotogramma mediana  469.26 p95  931.63 ms | conferma    654.8 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 711 642 605 600 130 135 112 118 290 491
+B3 giro 1 | BIM 8: Ruota 1 muro                                  | B-3            | elementi   1680 | inizio    460.3 ms | fotogramma mediana  491.06 p95  710.58 ms | conferma    530.2 ms | piante: dal fondo 9, intere 3
+B3 fotogrammi: 870 525 431 428 439 479 435 428 427 450
+B3 giro 1 | BIM 8: Offset 1 muro                                 | prima (B-2)    | elementi   1686 | inizio    160.4 ms | fotogramma mediana  439.04 p95  870.14 ms | conferma    637.5 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1332 618 702 685 545 502 462 532 665 433
+B3 giro 1 | BIM 8: Offset 1 muro                                 | B-3            | elementi   1686 | inizio    148.6 ms | fotogramma mediana  618.45 p95 1331.67 ms | conferma    648.4 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 792 413 458 439 448 472 440 423 430 426
+B3 giro 1 | BIM 8: Sposta 1 muro della casa (stanze, quote)      | prima (B-2)    | elementi   1680 | inizio    237.9 ms | fotogramma mediana  439.58 p95  791.67 ms | conferma    675.7 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 619 512 80 82 83 104 106 81 82 83
+B3 giro 1 | BIM 8: Sposta 1 muro della casa (stanze, quote)      | B-3            | elementi   1680 | inizio    286.1 ms | fotogramma mediana   83.42 p95  619.28 ms | conferma    273.7 ms | piante: dal fondo 11, intere 1
+B3 fotogrammi: 910 16 14 14 13 16 15 19 446 476
+B3 giro 1 | BIM 8: Sposta 1 porta                                | prima (B-2)    | elementi   1680 | inizio    246.3 ms | fotogramma mediana   15.78 p95  910.18 ms | conferma    723.2 ms | piante: dal fondo 0, intere 5
+B3 fotogrammi: 482 16 17 15 16 16 15 19 87 99
+B3 giro 1 | BIM 8: Sposta 1 porta                                | B-3            | elementi   1680 | inizio    256.4 ms | fotogramma mediana   16.97 p95  482.39 ms | conferma    279.8 ms | piante: dal fondo 5, intere 0
+B3 fotogrammi: 816 405 408 419 409 417 425 434 408 412
+B3 giro 1 | BIM 8: Sposta 1 pilastro                             | prima (B-2)    | elementi   1680 | inizio    231.9 ms | fotogramma mediana  416.88 p95  816.05 ms | conferma    642.1 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 475 75 76 73 72 72 72 73 76 76
+B3 giro 1 | BIM 8: Sposta 1 pilastro                             | B-3            | elementi   1680 | inizio    253.0 ms | fotogramma mediana   75.07 p95  474.74 ms | conferma    270.3 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 805 430 415 418 417 419 413 413 412 413
+B3 giro 1 | BIM 8: Sposta i muri di una copia                    | prima (B-2)    | elementi   1680 | inizio    272.9 ms | fotogramma mediana  417.48 p95  805.47 ms | conferma    908.3 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 485 88 90 89 85 86 88 87 89 91
+B3 giro 1 | BIM 8: Sposta i muri di una copia                    | B-3            | elementi   1680 | inizio    266.7 ms | fotogramma mediana   89.13 p95  484.67 ms | conferma    285.3 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 784 415 414 415 415 417 421 488 421 425
+B3 giro 1 | BIM 8: Sposta gruppo misto di una copia              | prima (B-2)    | elementi   1680 | inizio    254.5 ms | fotogramma mediana  420.63 p95  783.73 ms | conferma    617.4 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 500 101 96 95 94 96 99 101 101 100
+B3 giro 1 | BIM 8: Sposta gruppo misto di una copia              | B-3            | elementi   1680 | inizio    267.5 ms | fotogramma mediana   99.75 p95  500.20 ms | conferma    290.8 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 822 424 13 18 428 483 456 468 504 452
+B3 giro 1 | BIM 8: Maniglia 1 muro                               | prima (B-2)    | elementi   1680 | inizio     36.6 ms | fotogramma mediana  456.27 p95  821.63 ms | conferma    156.6 ms | piante: dal fondo 0, intere 9
+B3 fotogrammi: 544 112 14 19 84 84 83 84 82 83
+B3 giro 1 | BIM 8: Maniglia 1 muro                               | B-3            | elementi   1680 | inizio     41.0 ms | fotogramma mediana   83.89 p95  544.20 ms | conferma    160.3 ms | piante: dal fondo 9, intere 0
+B3 fotogrammi: 2585 1358 1401 1449 1508 1419 1399 1336 1350 1326
+B3 giro 1 | BIM 16: Sposta 1 muro                                | prima (B-2)    | elementi   2720 | inizio    470.7 ms | fotogramma mediana 1400.62 p95 2585.08 ms | conferma   1851.4 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1449 189 145 129 132 135 140 141 141 138
+B3 giro 1 | BIM 16: Sposta 1 muro                                | B-3            | elementi   2720 | inizio    447.4 ms | fotogramma mediana  141.12 p95 1448.55 ms | conferma    474.6 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 3431 1897 1549 1347 1345 1348 1395 1374 1374 1395
+B3 giro 1 | BIM 16: Ruota 1 muro                                 | prima (B-2)    | elementi   2720 | inizio    548.7 ms | fotogramma mediana 1394.60 p95 3430.86 ms | conferma   1924.8 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1874 171 168 200 177 158 293 354 238 249
+B3 giro 1 | BIM 16: Ruota 1 muro                                 | B-3            | elementi   2720 | inizio    694.1 ms | fotogramma mediana  238.17 p95 1873.78 ms | conferma    611.2 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 2750 1358 1552 1358 1539 1391 1358 1370 1352 1706
+B3 giro 1 | BIM 16: Offset 1 muro                                | prima (B-2)    | elementi   2726 | inizio    372.9 ms | fotogramma mediana 1390.87 p95 2749.77 ms | conferma   1742.1 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2644 1383 1509 1410 1418 1431 1428 1353 1354 1430
+B3 giro 1 | BIM 16: Offset 1 muro                                | B-3            | elementi   2726 | inizio    321.1 ms | fotogramma mediana 1428.21 p95 2644.33 ms | conferma   1697.8 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2620 1574 1646 1346 1509 1415 1548 1582 1420 1382
+B3 giro 1 | BIM 16: Sposta 1 muro della casa (stanze, quote)     | prima (B-2)    | elementi   2720 | inizio    480.9 ms | fotogramma mediana 1547.57 p95 2620.06 ms | conferma   1972.9 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1481 1556 1652 259 166 163 166 168 210 173
+B3 giro 1 | BIM 16: Sposta 1 muro della casa (stanze, quote)     | B-3            | elementi   2720 | inizio    515.7 ms | fotogramma mediana  209.73 p95 1651.61 ms | conferma    636.3 ms | piante: dal fondo 10, intere 2
+B3 fotogrammi: 2917 40 41 44 43 43 39 44 1449 2003
+B3 giro 1 | BIM 16: Sposta 1 porta                               | prima (B-2)    | elementi   2720 | inizio    472.3 ms | fotogramma mediana   44.17 p95 2916.55 ms | conferma   1752.9 ms | piante: dal fondo 0, intere 5
+B3 fotogrammi: 1483 36 33 34 34 35 37 51 154 159
+B3 giro 1 | BIM 16: Sposta 1 porta                               | B-3            | elementi   2720 | inizio    530.4 ms | fotogramma mediana   36.98 p95 1482.60 ms | conferma    644.7 ms | piante: dal fondo 5, intere 0
+B3 fotogrammi: 3492 1408 1465 1529 1596 1828 1496 1655 1657 1469
+B3 giro 1 | BIM 16: Sposta 1 pilastro                            | prima (B-2)    | elementi   2720 | inizio    631.9 ms | fotogramma mediana 1596.00 p95 3492.11 ms | conferma   1744.9 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1487 164 149 153 182 146 140 137 136 138
+B3 giro 1 | BIM 16: Sposta 1 pilastro                            | B-3            | elementi   2720 | inizio    569.8 ms | fotogramma mediana  148.96 p95 1487.19 ms | conferma    777.8 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 2942 1397 1393 1493 1348 1630 1411 1416 1343 1363
+B3 giro 1 | BIM 16: Sposta i muri di una copia                   | prima (B-2)    | elementi   2720 | inizio    549.8 ms | fotogramma mediana 1410.75 p95 2942.21 ms | conferma   1868.0 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1526 192 212 258 196 194 193 211 250 263
+B3 giro 1 | BIM 16: Sposta i muri di una copia                   | B-3            | elementi   2720 | inizio    657.1 ms | fotogramma mediana  211.68 p95 1526.42 ms | conferma    723.9 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 2987 1865 1469 1345 1417 1494 1541 1584 1609 1402
+B3 giro 1 | BIM 16: Sposta gruppo misto di una copia             | prima (B-2)    | elementi   2720 | inizio    587.2 ms | fotogramma mediana 1541.37 p95 2987.22 ms | conferma   1794.7 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1453 191 192 191 190 193 195 201 176 175
+B3 giro 1 | BIM 16: Sposta gruppo misto di una copia             | B-3            | elementi   2720 | inizio    565.9 ms | fotogramma mediana  191.96 p95 1453.32 ms | conferma    678.7 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 3714 1376 45 1411 1450 1536 1892 1456 1335 1465
+B3 giro 1 | BIM 16: Maniglia 1 muro                              | prima (B-2)    | elementi   2720 | inizio     78.6 ms | fotogramma mediana 1455.73 p95 3714.01 ms | conferma    328.1 ms | piante: dal fondo 0, intere 10
+B3 fotogrammi: 1496 156 42 162 159 157 157 160 162 169
+B3 giro 1 | BIM 16: Maniglia 1 muro                              | B-3            | elementi   2720 | inizio     84.0 ms | fotogramma mediana  159.72 p95 1495.54 ms | conferma    327.9 ms | piante: dal fondo 10, intere 0
+B3 fotogrammi: 5860 2873 3091 3007 2852 2932 2880 3111 3061 3086
+B3 giro 1 | BIM 24: Sposta 1 muro                                | prima (B-2)    | elementi   3760 | inizio    875.5 ms | fotogramma mediana 3060.75 p95 5859.57 ms | conferma   3721.5 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2952 244 238 241 246 276 241 243 240 246
+B3 giro 1 | BIM 24: Sposta 1 muro                                | B-3            | elementi   3760 | inizio    676.5 ms | fotogramma mediana  244.00 p95 2952.25 ms | conferma    810.9 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 5902 2981 3050 3267 2974 2978 3358 3375 3558 45
+B3 giro 1 | BIM 24: Ruota 1 muro                                 | prima (B-2)    | elementi   3760 | inizio    889.5 ms | fotogramma mediana 3267.30 p95 5901.59 ms | conferma    599.1 ms | piante: dal fondo 0, intere 9
+B3 fotogrammi: 3379 577 400 673 477 425 429 800 477 55
+B3 giro 1 | BIM 24: Ruota 1 muro                                 | B-3            | elementi   3760 | inizio    931.1 ms | fotogramma mediana  476.87 p95 3378.86 ms | conferma    657.6 ms | piante: dal fondo 9, intere 0
+B3 fotogrammi: 5882 2802 2848 2865 2849 2904 2841 2867 2979 3053
+B3 giro 1 | BIM 24: Offset 1 muro                                | prima (B-2)    | elementi   3766 | inizio    396.7 ms | fotogramma mediana 2866.61 p95 5881.56 ms | conferma   3265.8 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 5337 2747 3019 2773 2982 2904 2944 2927 2757 2911
+B3 giro 1 | BIM 24: Offset 1 muro                                | B-3            | elementi   3766 | inizio    424.5 ms | fotogramma mediana 2927.40 p95 5336.89 ms | conferma   3520.3 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 6249 3009 3344 3668 3982 3151 2789 2782 2765 3070
+B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | prima (B-2)    | elementi   3760 | inizio    689.7 ms | fotogramma mediana 3150.92 p95 6249.43 ms | conferma   3673.7 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2887 3009 3044 2884 212 265 238 237 278 274
+B3 giro 1 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | B-3            | elementi   3760 | inizio    644.1 ms | fotogramma mediana  278.06 p95 3043.63 ms | conferma    706.0 ms | piante: dal fondo 9, intere 3
+B3 fotogrammi: 5589 37 33 32 37 34 33 33 30 2752
+B3 giro 1 | BIM 24: Sposta 1 porta                               | prima (B-2)    | elementi   3760 | inizio    570.4 ms | fotogramma mediana   33.73 p95 5589.11 ms | conferma    545.4 ms | piante: dal fondo 0, intere 3
+B3 fotogrammi: 3158 38 35 37 36 39 36 36 36 193
+B3 giro 1 | BIM 24: Sposta 1 porta                               | B-3            | elementi   3760 | inizio    660.2 ms | fotogramma mediana   37.43 p95 3158.34 ms | conferma    485.0 ms | piante: dal fondo 3, intere 0
+B3 fotogrammi: 5422 2666 2665 2663 2664 2646 2668 2671 2769 2888
+B3 giro 1 | BIM 24: Sposta 1 pilastro                            | prima (B-2)    | elementi   3760 | inizio    777.3 ms | fotogramma mediana 2668.03 p95 5422.17 ms | conferma   3385.4 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2890 213 218 242 257 251 230 208 200 225
+B3 giro 1 | BIM 24: Sposta 1 pilastro                            | B-3            | elementi   3760 | inizio    642.7 ms | fotogramma mediana  229.76 p95 2890.40 ms | conferma    757.1 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 5525 3235 3214 2858 2790 3150 3229 2861 2842 2810
+B3 giro 1 | BIM 24: Sposta i muri di una copia                   | prima (B-2)    | elementi   3760 | inizio    771.2 ms | fotogramma mediana 3149.98 p95 5524.67 ms | conferma   3441.0 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 3260 281 310 279 268 266 267 264 258 289
+B3 giro 1 | BIM 24: Sposta i muri di una copia                   | B-3            | elementi   3760 | inizio    756.1 ms | fotogramma mediana  279.06 p95 3260.01 ms | conferma    885.7 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 5807 2959 2810 2950 2884 2794 2759 2971 2787 3178
+B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | prima (B-2)    | elementi   3760 | inizio    706.7 ms | fotogramma mediana 2950.35 p95 5807.50 ms | conferma   3424.3 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 3004 287 287 290 283 287 290 290 277 280
+B3 giro 1 | BIM 24: Sposta gruppo misto di una copia             | B-3            | elementi   3760 | inizio    819.6 ms | fotogramma mediana  287.34 p95 3004.10 ms | conferma    928.2 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 5545 2937 2834 2880 3029 3051 2871 3163 2899 2792
+B3 giro 1 | BIM 24: Maniglia 1 muro                              | prima (B-2)    | elementi   3760 | inizio    111.6 ms | fotogramma mediana 2937.08 p95 5544.72 ms | conferma    482.8 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 2961 234 253 260 263 249 240 258 288 262
+B3 giro 1 | BIM 24: Maniglia 1 muro                              | B-3            | elementi   3760 | inizio    103.0 ms | fotogramma mediana  260.29 p95 2961.44 ms | conferma    468.3 ms | piante: dal fondo 11, intere 0
+B3 fotogrammi: 33 21 20 20 20 20 18 4 21 20
+B3 giro 2 | Casa: Sposta 1 muro                                  | prima (B-2)    | elementi    640 | inizio     51.8 ms | fotogramma mediana   20.11 p95   33.09 ms | conferma     54.8 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 32 20 19 20 20 19 18 4 19 19
+B3 giro 2 | Casa: Sposta 1 muro                                  | B-3            | elementi    640 | inizio     46.6 ms | fotogramma mediana   19.41 p95   32.23 ms | conferma     55.0 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 34 4 24 24 24 24 24 24 24 24
+B3 giro 2 | Casa: Offset 1 muro                                  | prima (B-2)    | elementi    646 | inizio     33.4 ms | fotogramma mediana   24.01 p95   34.36 ms | conferma     60.6 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 34 4 32 30 24 24 24 29 35 32
+B3 giro 2 | Casa: Offset 1 muro                                  | B-3            | elementi    646 | inizio     33.6 ms | fotogramma mediana   30.42 p95   35.48 ms | conferma     63.0 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 7 5 5 4 4 5 4 4 4 4
+B3 giro 2 | Casa multistrato: Sposta 1 muro                      | prima (B-2)    | elementi    109 | inizio     15.3 ms | fotogramma mediana    4.48 p95    6.79 ms | conferma     10.0 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 7 4 4 4 4 4 4 4 4 4
+B3 giro 2 | Casa multistrato: Sposta 1 muro                      | B-3            | elementi    109 | inizio     13.7 ms | fotogramma mediana    4.15 p95    6.64 ms | conferma     10.1 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 796 428 426 430 426 422 421 422 424 424
+B3 giro 2 | BIM 8: Sposta 1 muro                                 | prima (B-2)    | elementi   1680 | inizio    251.6 ms | fotogramma mediana  425.72 p95  795.91 ms | conferma    675.7 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 491 87 91 98 93 91 117 120 111 88
+B3 giro 2 | BIM 8: Sposta 1 muro                                 | B-3            | elementi   1680 | inizio    253.7 ms | fotogramma mediana   98.27 p95  490.87 ms | conferma    286.1 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 924 499 454 488 452 444 443 571 444 452
+B3 giro 2 | BIM 8: Ruota 1 muro                                  | prima (B-2)    | elementi   1680 | inizio    384.3 ms | fotogramma mediana  454.07 p95  923.55 ms | conferma    647.7 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 625 565 631 856 142 155 113 118 350 311
+B3 giro 2 | BIM 8: Ruota 1 muro                                  | B-3            | elementi   1680 | inizio    335.4 ms | fotogramma mediana  349.82 p95  856.47 ms | conferma    376.1 ms | piante: dal fondo 9, intere 3
+B3 fotogrammi: 806 452 595 536 428 423 448 439 446 461
+B3 giro 2 | BIM 8: Offset 1 muro                                 | prima (B-2)    | elementi   1686 | inizio    151.0 ms | fotogramma mediana  452.34 p95  805.51 ms | conferma    627.3 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 843 441 457 440 444 448 435 428 466 438
+B3 giro 2 | BIM 8: Offset 1 muro                                 | B-3            | elementi   1686 | inizio    163.4 ms | fotogramma mediana  444.06 p95  842.98 ms | conferma    680.3 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 830 430 435 434 491 725 414 425 428 439
+B3 giro 2 | BIM 8: Sposta 1 muro della casa (stanze, quote)      | prima (B-2)    | elementi   1680 | inizio    285.2 ms | fotogramma mediana  434.98 p95  830.30 ms | conferma    696.7 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 495 464 82 96 76 98 96 75 75 76
+B3 giro 2 | BIM 8: Sposta 1 muro della casa (stanze, quote)      | B-3            | elementi   1680 | inizio    268.4 ms | fotogramma mediana   95.64 p95  495.41 ms | conferma    317.4 ms | piante: dal fondo 11, intere 1
+B3 fotogrammi: 1032 16 20 21 16 16 15 18 473 504
+B3 giro 2 | BIM 8: Sposta 1 porta                                | prima (B-2)    | elementi   1680 | inizio    259.5 ms | fotogramma mediana   20.44 p95 1031.52 ms | conferma    645.0 ms | piante: dal fondo 0, intere 5
+B3 fotogrammi: 469 16 16 14 15 15 15 20 111 102
+B3 giro 2 | BIM 8: Sposta 1 porta                                | B-3            | elementi   1680 | inizio    241.0 ms | fotogramma mediana   16.40 p95  468.78 ms | conferma    260.8 ms | piante: dal fondo 5, intere 0
+B3 fotogrammi: 789 399 453 437 439 430 425 411 418 547
+B3 giro 2 | BIM 8: Sposta 1 pilastro                             | prima (B-2)    | elementi   1680 | inizio    221.8 ms | fotogramma mediana  437.25 p95  789.05 ms | conferma    598.2 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 461 64 64 63 62 67 73 76 83 77
+B3 giro 2 | BIM 8: Sposta 1 pilastro                             | B-3            | elementi   1680 | inizio    215.9 ms | fotogramma mediana   72.92 p95  460.90 ms | conferma    301.1 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 807 422 420 421 419 475 513 420 436 426
+B3 giro 2 | BIM 8: Sposta i muri di una copia                    | prima (B-2)    | elementi   1680 | inizio    283.0 ms | fotogramma mediana  426.49 p95  806.98 ms | conferma    612.6 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 482 89 88 92 105 94 98 98 88 97
+B3 giro 2 | BIM 8: Sposta i muri di una copia                    | B-3            | elementi   1680 | inizio    249.9 ms | fotogramma mediana   97.46 p95  481.52 ms | conferma    299.3 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 850 470 417 421 453 477 435 619 537 438
+B3 giro 2 | BIM 8: Sposta gruppo misto di una copia              | prima (B-2)    | elementi   1680 | inizio    301.0 ms | fotogramma mediana  469.72 p95  850.12 ms | conferma    624.5 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 488 95 96 96 98 96 97 98 96 96
+B3 giro 2 | BIM 8: Sposta gruppo misto di una copia              | B-3            | elementi   1680 | inizio    263.7 ms | fotogramma mediana   96.37 p95  488.04 ms | conferma    313.3 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 788 410 12 17 432 465 440 429 414 415
+B3 giro 2 | BIM 8: Maniglia 1 muro                               | prima (B-2)    | elementi   1680 | inizio     40.9 ms | fotogramma mediana  429.03 p95  788.11 ms | conferma    152.2 ms | piante: dal fondo 0, intere 9
+B3 fotogrammi: 483 75 11 18 82 82 81 83 84 83
+B3 giro 2 | BIM 8: Maniglia 1 muro                               | B-3            | elementi   1680 | inizio     40.6 ms | fotogramma mediana   82.01 p95  483.27 ms | conferma    164.3 ms | piante: dal fondo 9, intere 0
+B3 fotogrammi: 2752 1560 1391 1371 1581 1369 1458 1459 1437 1442
+B3 giro 2 | BIM 16: Sposta 1 muro                                | prima (B-2)    | elementi   2720 | inizio    472.9 ms | fotogramma mediana 1457.62 p95 2752.42 ms | conferma   1652.8 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1452 135 146 166 151 150 139 138 141 139
+B3 giro 2 | BIM 16: Sposta 1 muro                                | B-3            | elementi   2720 | inizio    449.1 ms | fotogramma mediana  145.88 p95 1452.26 ms | conferma    511.4 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 2722 1352 1419 1385 1351 1443 1451 1410 1516 1697
+B3 giro 2 | BIM 16: Ruota 1 muro                                 | prima (B-2)    | elementi   2720 | inizio    481.4 ms | fotogramma mediana 1443.40 p95 2722.47 ms | conferma   1673.8 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1438 128 128 131 127 133 270 333 217 226
+B3 giro 2 | BIM 16: Ruota 1 muro                                 | B-3            | elementi   2720 | inizio    612.7 ms | fotogramma mediana  217.24 p95 1438.02 ms | conferma    647.3 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 2850 1840 1739 1643 1389 1419 1508 1647 1670 1599
+B3 giro 2 | BIM 16: Offset 1 muro                                | prima (B-2)    | elementi   2726 | inizio    326.8 ms | fotogramma mediana 1647.00 p95 2849.68 ms | conferma   1906.7 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2584 1340 1332 1355 1376 1417 1389 1378 1464 1377
+B3 giro 2 | BIM 16: Offset 1 muro                                | B-3            | elementi   2726 | inizio    294.4 ms | fotogramma mediana 1378.27 p95 2583.76 ms | conferma   1705.6 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2878 1463 1424 1439 1396 1510 1350 1363 1512 1500
+B3 giro 2 | BIM 16: Sposta 1 muro della casa (stanze, quote)     | prima (B-2)    | elementi   2720 | inizio    402.2 ms | fotogramma mediana 1462.85 p95 2877.75 ms | conferma   1782.6 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1496 1498 1403 187 151 147 156 158 175 137
+B3 giro 2 | BIM 16: Sposta 1 muro della casa (stanze, quote)     | B-3            | elementi   2720 | inizio    454.7 ms | fotogramma mediana  174.98 p95 1497.86 ms | conferma    529.2 ms | piante: dal fondo 10, intere 2
+B3 fotogrammi: 2722 28 25 25 26 26 26 30 1322 1363
+B3 giro 2 | BIM 16: Sposta 1 porta                               | prima (B-2)    | elementi   2720 | inizio    390.3 ms | fotogramma mediana   28.19 p95 2721.50 ms | conferma   1851.9 ms | piante: dal fondo 0, intere 5
+B3 fotogrammi: 1384 21 21 21 20 21 20 24 106 109
+B3 giro 2 | BIM 16: Sposta 1 porta                               | B-3            | elementi   2720 | inizio    472.1 ms | fotogramma mediana   20.90 p95 1384.06 ms | conferma    440.3 ms | piante: dal fondo 5, intere 0
+B3 fotogrammi: 2699 1452 1420 1340 1741 1445 1449 1439 1367 1307
+B3 giro 2 | BIM 16: Sposta 1 pilastro                            | prima (B-2)    | elementi   2720 | inizio    468.8 ms | fotogramma mediana 1445.14 p95 2698.58 ms | conferma   1936.2 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1407 113 120 133 130 136 138 137 126 125
+B3 giro 2 | BIM 16: Sposta 1 pilastro                            | B-3            | elementi   2720 | inizio    395.0 ms | fotogramma mediana  132.53 p95 1407.06 ms | conferma    472.4 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 2754 1420 1306 1307 1335 1357 1454 1747 1499 1324
+B3 giro 2 | BIM 16: Sposta i muri di una copia                   | prima (B-2)    | elementi   2720 | inizio    511.7 ms | fotogramma mediana 1420.26 p95 2754.09 ms | conferma   1674.9 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1608 179 184 175 185 169 174 175 180 182
+B3 giro 2 | BIM 16: Sposta i muri di una copia                   | B-3            | elementi   2720 | inizio    509.5 ms | fotogramma mediana  179.90 p95 1607.74 ms | conferma    541.8 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 3113 1487 1431 1448 1678 1339 1442 1331 1327 1328
+B3 giro 2 | BIM 16: Sposta gruppo misto di una copia             | prima (B-2)    | elementi   2720 | inizio    505.2 ms | fotogramma mediana 1442.08 p95 3112.67 ms | conferma   1903.9 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 1532 172 169 167 171 170 166 169 168 169
+B3 giro 2 | BIM 16: Sposta gruppo misto di una copia             | B-3            | elementi   2720 | inizio    514.6 ms | fotogramma mediana  169.40 p95 1531.70 ms | conferma    489.9 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 2987 1419 33 1381 1394 1375 1551 1363 1389 1334
+B3 giro 2 | BIM 16: Maniglia 1 muro                              | prima (B-2)    | elementi   2720 | inizio     66.6 ms | fotogramma mediana 1389.10 p95 2986.81 ms | conferma    270.9 ms | piante: dal fondo 0, intere 10
+B3 fotogrammi: 1495 143 36 155 156 156 154 159 156 152
+B3 giro 2 | BIM 16: Maniglia 1 muro                              | B-3            | elementi   2720 | inizio     78.4 ms | fotogramma mediana  155.74 p95 1494.51 ms | conferma    297.4 ms | piante: dal fondo 10, intere 0
+B3 fotogrammi: 6049 3135 2839 2905 3105 3133 3142 2862 2907 2961
+B3 giro 2 | BIM 24: Sposta 1 muro                                | prima (B-2)    | elementi   3760 | inizio    650.3 ms | fotogramma mediana 3105.24 p95 6049.47 ms | conferma   3530.9 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 3041 206 208 205 206 205 240 222 215 220
+B3 giro 2 | BIM 24: Sposta 1 muro                                | B-3            | elementi   3760 | inizio    682.8 ms | fotogramma mediana  215.35 p95 3041.36 ms | conferma    719.1 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 6171 2916 2933 2903 3114 2901 2901 3039 3182 39
+B3 giro 2 | BIM 24: Ruota 1 muro                                 | prima (B-2)    | elementi   3760 | inizio    930.5 ms | fotogramma mediana 2933.21 p95 6170.70 ms | conferma    513.2 ms | piante: dal fondo 0, intere 9
+B3 fotogrammi: 3264 513 351 571 409 413 414 757 475 40
+B3 giro 2 | BIM 24: Ruota 1 muro                                 | B-3            | elementi   3760 | inizio    813.7 ms | fotogramma mediana  475.29 p95 3263.99 ms | conferma    556.6 ms | piante: dal fondo 9, intere 0
+B3 fotogrammi: 5521 3273 2723 2745 2737 2768 2830 2766 2777 2797
+B3 giro 2 | BIM 24: Offset 1 muro                                | prima (B-2)    | elementi   3766 | inizio    413.5 ms | fotogramma mediana 2776.77 p95 5520.50 ms | conferma   3597.6 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 5738 3029 2872 3085 2919 3320 2994 2986 2844 2808
+B3 giro 2 | BIM 24: Offset 1 muro                                | B-3            | elementi   3766 | inizio    499.1 ms | fotogramma mediana 2994.43 p95 5738.22 ms | conferma   3534.3 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 6270 2746 2870 3032 2898 3138 3432 3269 2962 2912
+B3 giro 2 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | prima (B-2)    | elementi   3760 | inizio    771.6 ms | fotogramma mediana 3032.10 p95 6269.87 ms | conferma   3338.3 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 3021 3267 2974 3075 252 218 202 195 242 231
+B3 giro 2 | BIM 24: Sposta 1 muro della casa (stanze, quote)     | B-3            | elementi   3760 | inizio    685.4 ms | fotogramma mediana  251.82 p95 3266.76 ms | conferma    680.6 ms | piante: dal fondo 9, intere 3
+B3 fotogrammi: 5563 37 36 35 35 35 34 36 32 2795
+B3 giro 2 | BIM 24: Sposta 1 porta                               | prima (B-2)    | elementi   3760 | inizio    629.5 ms | fotogramma mediana   35.99 p95 5562.88 ms | conferma    480.4 ms | piante: dal fondo 0, intere 3
+B3 fotogrammi: 3520 37 37 37 38 38 38 38 37 199
+B3 giro 2 | BIM 24: Sposta 1 porta                               | B-3            | elementi   3760 | inizio    604.5 ms | fotogramma mediana   37.57 p95 3519.94 ms | conferma    515.0 ms | piante: dal fondo 3, intere 0
+B3 fotogrammi: 5229 2941 2889 2811 2690 3740 2695 2897 2982 2687
+B3 giro 2 | BIM 24: Sposta 1 pilastro                            | prima (B-2)    | elementi   3760 | inizio    643.9 ms | fotogramma mediana 2897.42 p95 5228.78 ms | conferma   3121.1 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 3271 200 194 200 177 165 163 163 159 161
+B3 giro 2 | BIM 24: Sposta 1 pilastro                            | B-3            | elementi   3760 | inizio    549.5 ms | fotogramma mediana  177.49 p95 3270.66 ms | conferma    738.6 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 5510 2941 2865 2710 2844 2840 2775 2815 2787 2841
+B3 giro 2 | BIM 24: Sposta i muri di una copia                   | prima (B-2)    | elementi   3760 | inizio    728.9 ms | fotogramma mediana 2840.70 p95 5510.26 ms | conferma   3355.8 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 2924 322 297 307 308 261 266 253 251 260
+B3 giro 2 | BIM 24: Sposta i muri di una copia                   | B-3            | elementi   3760 | inizio    733.8 ms | fotogramma mediana  296.55 p95 2923.54 ms | conferma    753.8 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 5481 2949 2908 2973 3035 2921 2893 2811 2756 2960
+B3 giro 2 | BIM 24: Sposta gruppo misto di una copia             | prima (B-2)    | elementi   3760 | inizio    771.0 ms | fotogramma mediana 2948.99 p95 5480.60 ms | conferma   3244.4 ms | piante: dal fondo 0, intere 12
+B3 fotogrammi: 3189 295 277 270 284 291 294 291 289 290
+B3 giro 2 | BIM 24: Sposta gruppo misto di una copia             | B-3            | elementi   3760 | inizio    778.8 ms | fotogramma mediana  290.96 p95 3189.12 ms | conferma    771.6 ms | piante: dal fondo 12, intere 0
+B3 fotogrammi: 5692 2902 2785 2857 3134 3013 2832 2801 2763 2982
+B3 giro 2 | BIM 24: Maniglia 1 muro                              | prima (B-2)    | elementi   3760 | inizio     87.3 ms | fotogramma mediana 2902.46 p95 5691.83 ms | conferma    469.3 ms | piante: dal fondo 0, intere 11
+B3 fotogrammi: 3053 228 226 229 228 223 230 236 255 226
+B3 giro 2 | BIM 24: Maniglia 1 muro                              | B-3            | elementi   3760 | inizio     89.8 ms | fotogramma mediana  228.67 p95 3052.98 ms | conferma    453.7 ms | piante: dal fondo 11, intere 0

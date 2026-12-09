@@ -146,13 +146,21 @@ pub fn apply(sel: &mut crate::selection::Selection, ids: Vec<ElementId>, how: Co
     match how {
         Combine::New => sel.extend(ids, false),
         Combine::Add => sel.extend(ids, true),
-        Combine::Subtract => sel.retain(|id| !ids.contains(&id)),
+        // looked up in a set: a list searched through cost the selection
+        // times what the window took (P-2); the order kept as before
+        Combine::Subtract => {
+            let ids: std::collections::HashSet<ElementId> = ids.into_iter().collect();
+            sel.retain(|id| !ids.contains(&id))
+        }
         Combine::Invert => {
             for id in ids {
                 sel.toggle(id);
             }
         }
-        Combine::Intersect => sel.retain(|id| ids.contains(&id)),
+        Combine::Intersect => {
+            let ids: std::collections::HashSet<ElementId> = ids.into_iter().collect();
+            sel.retain(|id| ids.contains(&id))
+        }
     }
 }
 
@@ -399,6 +407,44 @@ fn touches(r: Rect, t: [Pos2; 3]) -> bool {
 mod tests {
     use super::*;
     use egui::pos2;
+
+    #[test]
+    fn every_way_of_combining_a_window_keeps_the_order_as_before() {
+        let ids: Vec<ElementId> = (0..8).map(|_| ElementId::new()).collect();
+        let start = || {
+            let mut s = crate::selection::Selection::default();
+            s.extend(ids[..5].iter().copied(), false);
+            s
+        };
+        // (the active element, the first one taken, comes last in all())
+        let window = vec![ids[1], ids[3], ids[6]];
+        let s = start();
+        assert_eq!(s.all(), vec![ids[1], ids[2], ids[3], ids[4], ids[0]]);
+        let mut s = start();
+        apply(&mut s, window.clone(), Combine::Subtract);
+        assert_eq!(s.all(), vec![ids[2], ids[4], ids[0]]);
+        let mut s = start();
+        apply(&mut s, window.clone(), Combine::Intersect);
+        assert_eq!(
+            s.all(),
+            vec![ids[1], ids[3]],
+            "the last kept becomes active"
+        );
+        assert_eq!(s.active, Some(ids[3]));
+        let mut s = start();
+        apply(&mut s, window.clone(), Combine::Add);
+        assert_eq!(
+            s.all(),
+            vec![ids[1], ids[2], ids[3], ids[4], ids[6], ids[0]]
+        );
+        let mut s = start();
+        apply(&mut s, window.clone(), Combine::Invert);
+        assert_eq!(s.all(), vec![ids[2], ids[4], ids[0], ids[6]]);
+        assert_eq!(s.active, Some(ids[6]));
+        let mut s = start();
+        apply(&mut s, window, Combine::New);
+        assert_eq!(s.all(), vec![ids[3], ids[6], ids[1]]);
+    }
 
     #[test]
     fn left_to_right_takes_whole_elements_right_to_left_takes_touched_ones() {

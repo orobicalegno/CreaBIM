@@ -32,12 +32,51 @@ impl Step {
     }
 }
 
+/// Identity of one open document (one project), unique in the process:
+/// an edit in progress belongs to the document it started in, and never
+/// touches another one, even a copy with the same elements and the same
+/// step names (V-10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DocId(u64);
+
+impl DocId {
+    fn next() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        DocId(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+/// What a command shows before it is confirmed (P-7 B-1): a copy of the
+/// project with the command's change in it. The views draw it; the
+/// project, its history, its revision and every copy saved stay as they
+/// were until it is kept (one undo step) or dropped.
+#[derive(Debug)]
+struct Preview {
+    id: StepId,
+    model: Model,
+    tx: Transaction,
+}
+
 /// A model plus its edit history. All edits go through [`Document::commit`].
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Document {
+    id: DocId,
     model: Model,
     undo: Vec<Step>,
     redo: Vec<Step>,
+    preview: Option<Preview>,
+}
+
+impl Default for Document {
+    fn default() -> Self {
+        Self {
+            id: DocId::next(),
+            model: Model::default(),
+            undo: vec![],
+            redo: vec![],
+            preview: None,
+        }
+    }
 }
 
 impl Document {
@@ -70,20 +109,91 @@ impl Document {
             tx.apply(&mut scratch)?;
         }
         Ok(Self {
+            id: DocId::next(),
             model,
             undo: undo.into_iter().map(Step::new).collect(),
             redo: redo.into_iter().map(Step::new).collect(),
+            preview: None,
         })
     }
 
-    /// Take the document apart into what [`Document::from_parts`] accepts.
+    /// Take the document apart into what [`Document::from_parts`] accepts:
+    /// the project as confirmed, without a preview.
     pub fn into_parts(self) -> (Model, Vec<Transaction>, Vec<Transaction>) {
         let txs = |v: Vec<Step>| v.into_iter().map(|s| s.tx).collect();
         (self.model, txs(self.undo), txs(self.redo))
     }
 
+    /// The model as shown: with the preview of a command in progress,
+    /// when there is one (see [`Document::preview`]). What the views draw
+    /// and the commands work from.
     pub fn model(&self) -> &Model {
+        self.preview.as_ref().map_or(&self.model, |p| &p.model)
+    }
+
+    /// The project as confirmed, without any preview: what is saved, and
+    /// what the history undoes and redoes.
+    pub fn confirmed(&self) -> &Model {
         &self.model
+    }
+
+    /// Show `tx` applied to the confirmed project (with what keeps walls
+    /// in place around it, as [`Document::commit`] does), in place of any
+    /// preview shown before. Nothing is committed: no undo step, the
+    /// confirmed project untouched. The id names this preview, for
+    /// [`Document::keep_preview`] and [`Document::drop_preview`]. Refused,
+    /// showing no preview, when `tx` does not apply.
+    pub fn preview(&mut self, tx: Transaction) -> Result<StepId, ModelError> {
+        self.preview = None;
+        let mut model = self.model.clone();
+        let mut tx = tx;
+        Self::apply_settled_to(&mut model, &mut tx)?;
+        let id = StepId::next();
+        self.preview = Some(Preview { id, model, tx });
+        Ok(id)
+    }
+
+    /// The preview shown, if any.
+    pub fn preview_id(&self) -> Option<StepId> {
+        self.preview.as_ref().map(|p| p.id)
+    }
+
+    /// Take back the preview `id`: true when it was the one shown. Any
+    /// other preview is left alone.
+    pub fn drop_preview(&mut self, id: StepId) -> bool {
+        if self.preview_id() != Some(id) {
+            return false;
+        }
+        self.preview = None;
+        true
+    }
+
+    /// Confirm the preview `id`: the project becomes exactly the model
+    /// shown, and the change one undo step (the redo list is cleared, as
+    /// by any commit). False, changing nothing, when `id` is not the
+    /// preview shown.
+    pub fn keep_preview(&mut self, id: StepId) -> bool {
+        if self.preview_id() != Some(id) {
+            return false;
+        }
+        let p = self.preview.take().expect("the preview shown");
+        if p.tx.ops.is_empty() {
+            return true;
+        }
+        self.model = p.model;
+        self.undo.push(Step { id: p.id, tx: p.tx });
+        self.redo.clear();
+        true
+    }
+
+    /// This document's identity (see [`DocId`]).
+    pub fn id(&self) -> DocId {
+        self.id
+    }
+
+    /// The step the next undo takes back, if any.
+    pub fn last_step_id(&self) -> Option<StepId> {
+        self.undo.last().map(|s| s.id)
     }
 
     /// The undo stack, oldest first; the next step to undo is last.
@@ -100,6 +210,8 @@ impl Document {
         if tx.ops.is_empty() {
             return Ok(());
         }
+        // a preview was built on the project as it was
+        self.preview = None;
         let mut tx = tx;
         self.apply_settled(&mut tx)?;
         self.undo.push(Step::new(tx));
@@ -111,25 +223,30 @@ impl Document {
     /// lines, heights tied to levels; see [`crate::walls`]), added to `tx`
     /// so it all undoes as one step.
     fn apply_settled(&mut self, tx: &mut Transaction) -> Result<(), ModelError> {
-        let kept = crate::walls::lines_kept(&self.model, tx);
-        tx.apply(&mut self.model)?;
+        Self::apply_settled_to(&mut self.model, tx)
+    }
+
+    /// [`Document::apply_settled`] on `model`: the same for a preview.
+    fn apply_settled_to(model: &mut Model, tx: &mut Transaction) -> Result<(), ModelError> {
+        let kept = crate::walls::lines_kept(model, tx);
+        tx.apply(model)?;
         let levels = crate::walls::touches_walls(tx);
         if !kept.is_empty() || levels {
-            let extra = crate::walls::settle(&self.model, &kept, levels);
-            if !extra.ops.is_empty() && extra.apply(&mut self.model).is_ok() {
+            let extra = crate::walls::settle(model, &kept, levels);
+            if !extra.ops.is_empty() && extra.apply(model).is_ok() {
                 tx.ops.extend(extra.ops);
             }
         }
         // instances mark what they now set for themselves (see crate::types)
         if crate::types::touches_instances(tx) {
-            let extra = crate::types::settle(&self.model, tx);
-            if !extra.ops.is_empty() && extra.apply(&mut self.model).is_ok() {
+            let extra = crate::types::settle(model, tx);
+            if !extra.ops.is_empty() && extra.apply(model).is_ok() {
                 tx.ops.extend(extra.ops);
             }
         }
         // held dimensions move the other end of what moved (the padlock)
-        for round in crate::holds::settle(&self.model, tx) {
-            if round.apply(&mut self.model).is_ok() {
+        for round in crate::holds::settle(model, tx) {
+            if round.apply(model).is_ok() {
                 tx.ops.extend(round.ops);
             }
         }
@@ -193,6 +310,7 @@ impl Document {
         if tx.ops.is_empty() {
             return Ok(());
         }
+        self.preview = None;
         let mut tx = tx;
         self.apply_settled(&mut tx)?;
         let step = self.undo.last_mut().expect("a step to merge into");
@@ -239,6 +357,7 @@ impl Document {
         let Some(step) = self.undo.pop() else {
             return false;
         };
+        self.preview = None;
         step.tx
             .inverse()
             .apply(&mut self.model)
@@ -247,12 +366,24 @@ impl Document {
         true
     }
 
+    /// Take back step `step` for good, without offering it for redo, only
+    /// if it is the last step: an edit in progress removes its own preview
+    /// this way, and never a step made by anything else, whatever its name
+    /// (V-01). False, and nothing changes, when `step` is not the last.
+    pub fn discard_step(&mut self, step: StepId) -> bool {
+        if self.last_step_id() != Some(step) {
+            return false;
+        }
+        self.discard_last()
+    }
+
     /// Take back the last edit for good, without offering it for redo: for
     /// a drag or a keyboard move that was cancelled.
     pub fn discard_last(&mut self) -> bool {
         let Some(tx) = self.undo.pop() else {
             return false;
         };
+        self.preview = None;
         tx.tx
             .inverse()
             .apply(&mut self.model)
@@ -264,6 +395,7 @@ impl Document {
         let Some(step) = self.redo.pop() else {
             return false;
         };
+        self.preview = None;
         step.tx
             .apply(&mut self.model)
             .expect("redoing an undone transaction cannot fail");

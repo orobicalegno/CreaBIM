@@ -1,0 +1,79 @@
+# Prima di A1 (5dc7600 + banco), dopo A1 (6e5136b), dopo A2 (bce2478): bench_plan_build, due esecuzioni ciascuno
+## prima
+PIANTA BIM, 1 copie: costruzione mediana 43.2 ms (5 volte) | disegno 3117 voci, impronta 77503cf36b79a4e3
+PIANTA BIM, 4 copie: costruzione mediana 231.3 ms (5 volte) | disegno 7540 voci, impronta 2d9a78c372193f98
+PIANTA BIM, 8 copie: costruzione mediana 783.7 ms (5 volte) | disegno 13437 voci, impronta 82ffe150ed4256f2
+PIANTA BIM, 16 copie: costruzione mediana 3033.3 ms (1 volte) | disegno 25233 voci, impronta 1b8b212fd9177548
+PIANTA casa + 0 linee: costruzione mediana 14.4 ms (5 volte) | disegno 1643 voci, impronta 26b6d9d855ca9884
+PIANTA casa + 5000 linee: costruzione mediana 47.8 ms (5 volte) | disegno 6643 voci, impronta 4a29ce072b26c7c0
+PIANTA casa + 10000 linee: costruzione mediana 107.2 ms (5 volte) | disegno 11643 voci, impronta 0f2905b9d430183d
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 451 filtered out; finished in 23.27s
+PIANTA BIM, 1 copie: costruzione mediana 44.7 ms (5 volte) | disegno 3117 voci, impronta 77503cf36b79a4e3
+PIANTA BIM, 4 copie: costruzione mediana 237.6 ms (5 volte) | disegno 7540 voci, impronta 2d9a78c372193f98
+PIANTA BIM, 8 copie: costruzione mediana 761.9 ms (5 volte) | disegno 13437 voci, impronta 82ffe150ed4256f2
+PIANTA BIM, 16 copie: costruzione mediana 3088.1 ms (1 volte) | disegno 25233 voci, impronta 1b8b212fd9177548
+PIANTA casa + 0 linee: costruzione mediana 14.6 ms (5 volte) | disegno 1643 voci, impronta 26b6d9d855ca9884
+PIANTA casa + 5000 linee: costruzione mediana 47.5 ms (5 volte) | disegno 6643 voci, impronta 4a29ce072b26c7c0
+PIANTA casa + 10000 linee: costruzione mediana 108.7 ms (5 volte) | disegno 11643 voci, impronta 0f2905b9d430183d
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 451 filtered out; finished in 23.80s
+## dopo A1
+PIANTA BIM, 1 copie: costruzione mediana 27.2 ms (5 volte) | disegno 3117 voci, impronta 77503cf36b79a4e3
+PIANTA BIM, 4 copie: costruzione mediana 144.6 ms (5 volte) | disegno 7540 voci, impronta 2d9a78c372193f98
+PIANTA BIM, 8 copie: costruzione mediana 368.4 ms (5 volte) | disegno 13437 voci, impronta 82ffe150ed4256f2
+PIANTA BIM, 16 copie: costruzione mediana 1580.4 ms (1 volte) | disegno 25233 voci, impronta 1b8b212fd9177548
+PIANTA casa + 0 linee: costruzione mediana 11.5 ms (5 volte) | disegno 1643 voci, impronta 26b6d9d855ca9884
+PIANTA casa + 5000 linee: costruzione mediana 44.5 ms (5 volte) | disegno 6643 voci, impronta 4a29ce072b26c7c0
+PIANTA casa + 10000 linee: costruzione mediana 105.1 ms (5 volte) | disegno 11643 voci, impronta 0f2905b9d430183d
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 451 filtered out; finished in 11.29s
+PIANTA BIM, 1 copie: costruzione mediana 28.2 ms (5 volte) | disegno 3117 voci, impronta 77503cf36b79a4e3
+PIANTA BIM, 4 copie: costruzione mediana 176.6 ms (5 volte) | disegno 7540 voci, impronta 2d9a78c372193f98
+PIANTA BIM, 8 copie: costruzione mediana 436.7 ms (5 volte) | disegno 13437 voci, impronta 82ffe150ed4256f2
+PIANTA BIM, 16 copie: costruzione mediana 1746.7 ms (1 volte) | disegno 25233 voci, impronta 1b8b212fd9177548
+PIANTA casa + 0 linee: costruzione mediana 12.0 ms (5 volte) | disegno 1643 voci, impronta 26b6d9d855ca9884
+PIANTA casa + 5000 linee: costruzione mediana 46.0 ms (5 volte) | disegno 6643 voci, impronta 4a29ce072b26c7c0
+PIANTA casa + 10000 linee: costruzione mediana 129.5 ms (5 volte) | disegno 11643 voci, impronta 0f2905b9d430183d
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 451 filtered out; finished in 12.86s
+## dopo A2
+PIANTA BIM, 1 copie: costruzione mediana 27.6 ms (5 volte) | disegno 3117 voci, impronta 77503cf36b79a4e3
+PIANTA BIM, 4 copie: costruzione mediana 126.9 ms (5 volte) | disegno 7540 voci, impronta 2d9a78c372193f98
+PIANTA BIM, 8 copie: costruzione mediana 370.1 ms (5 volte) | disegno 13437 voci, impronta 82ffe150ed4256f2
+PIANTA BIM, 16 copie: costruzione mediana 1345.0 ms (1 volte) | disegno 25233 voci, impronta 1b8b212fd9177548
+PIANTA casa + 0 linee: costruzione mediana 11.0 ms (5 volte) | disegno 1643 voci, impronta 26b6d9d855ca9884
+PIANTA casa + 5000 linee: costruzione mediana 33.7 ms (5 volte) | disegno 6643 voci, impronta 4a29ce072b26c7c0
+PIANTA casa + 10000 linee: costruzione mediana 80.5 ms (5 volte) | disegno 11643 voci, impronta 0f2905b9d430183d
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 451 filtered out; finished in 10.74s
+PIANTA BIM, 1 copie: costruzione mediana 27.8 ms (5 volte) | disegno 3117 voci, impronta 77503cf36b79a4e3
+PIANTA BIM, 4 copie: costruzione mediana 131.8 ms (5 volte) | disegno 7540 voci, impronta 2d9a78c372193f98
+PIANTA BIM, 8 copie: costruzione mediana 411.2 ms (5 volte) | disegno 13437 voci, impronta 82ffe150ed4256f2
+PIANTA BIM, 16 copie: costruzione mediana 1346.2 ms (1 volte) | disegno 25233 voci, impronta 1b8b212fd9177548
+PIANTA casa + 0 linee: costruzione mediana 11.1 ms (5 volte) | disegno 1643 voci, impronta 26b6d9d855ca9884
+PIANTA casa + 5000 linee: costruzione mediana 33.3 ms (5 volte) | disegno 6643 voci, impronta 4a29ce072b26c7c0
+PIANTA casa + 10000 linee: costruzione mediana 83.0 ms (5 volte) | disegno 11643 voci, impronta 0f2905b9d430183d
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 451 filtered out; finished in 11.31s
+## tempo di ogni banco lanciato da solo (s, la colonna 'prima' comprende circa 120 s di ricompilazione)
+prima bench_3d_scene 121.9
+dopo bench_3d_scene 1.1
+prima bench_copy_rotate_scale 125.4
+dopo bench_copy_rotate_scale 4.6
+prima bench_diagnostics_overhead 153.9
+dopo bench_diagnostics_overhead 32.5
+prima bench_diagnostics_per_call 125.4
+dopo bench_diagnostics_per_call 0.4
+prima bench_draw 122.7
+dopo bench_draw 1.1
+prima bench_grip_drag 122.7
+dopo bench_grip_drag 1.0
+prima bench_move_2d_lines 431.3
+dopo bench_move_2d_lines 241.2
+prima bench_move_bim 133.2
+dopo bench_move_bim 8.2
+prima bench_move_bim_scenarios 712.0
+dopo bench_move_bim_scenarios 199.2
+prima bench_move_still_and_typed 122.4
+dopo bench_move_still_and_typed 5.1
+prima bench_navigate_and_select 118.4
+dopo bench_navigate_and_select 2.3
+prima bench_plan_build 137.9
+dopo bench_plan_build 10.1
+prima bench_reference_index 117.1
+dopo bench_reference_index 0.8

@@ -158,7 +158,7 @@ impl Store {
         }
 
         let count: i64 = tx.query_row("SELECT COUNT(*) FROM elements", [], |r| r.get(0))?;
-        if count as usize != doc.model().len() {
+        if count as usize != doc.confirmed().len() {
             // only reachable if `doc` is not the document this store follows;
             // keep the file truthful by rewriting the elements wholesale
             debug_assert!(false, "store and document diverged");
@@ -230,7 +230,7 @@ fn delete(conn: &Connection, e: &Element) -> Result<()> {
 
 fn rewrite_elements(conn: &Connection, doc: &Document) -> Result<()> {
     conn.execute("DELETE FROM elements", [])?;
-    let ops: Vec<Op> = doc.model().iter().cloned().map(Op::Insert).collect();
+    let ops: Vec<Op> = doc.confirmed().iter().cloned().map(Op::Insert).collect();
     apply_ops(conn, &ops)
 }
 

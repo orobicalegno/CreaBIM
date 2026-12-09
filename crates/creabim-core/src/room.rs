@@ -282,13 +282,68 @@ impl Ceiling {
         (z, z + self.thickness)
     }
 
-    /// Its outline in plan: its own, or its room's as the walls stand now.
+    /// Its outline in plan: its own, or its room's as the walls stand now
+    /// (worked out once per model revision, see [`kept_outline`]).
     pub fn outline(&self, model: &Model) -> Option<Vec<DVec2>> {
         if !self.boundary.is_empty() {
             return Some(self.boundary.clone());
         }
-        outline(model, self.room?)
+        kept_outline(model, self.room?)
     }
+}
+
+/// How many model revisions [`kept_outline`] keeps rooms' outlines for:
+/// the model as it is, and a few others (a view's filtered copy, the
+/// state before an edit, a drawing built on another thread).
+const KEPT_REVISIONS: usize = 4;
+
+type KeptOutlines = Vec<(
+    u64,
+    std::collections::HashMap<ElementId, Option<Vec<DVec2>>>,
+)>;
+
+static KEPT: std::sync::Mutex<KeptOutlines> = std::sync::Mutex::new(Vec::new());
+
+/// [`outline`] of `room`, worked out once per model revision: the ceilings
+/// that follow a room ask for its outline once for every object hung from
+/// them and every point a drawing looks up, and each time the walls of the
+/// whole level would be walked again (P-7, A1). Revisions are unique
+/// across models and every change makes a new one (see
+/// [`Model::revision`]), so an outline kept is the one the walls give at
+/// that revision; a model at revision 0 is worked out afresh every time.
+/// Worked out outside the lock; when two threads work out the same one,
+/// the first kept is the one both get.
+fn kept_outline(model: &Model, room: ElementId) -> Option<Vec<DVec2>> {
+    let rev = model.revision();
+    if rev == 0 {
+        return outline(model, room);
+    }
+    let lock = || KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let mut kept = lock();
+        if let Some(i) = kept.iter().position(|(r, _)| *r == rev) {
+            // the most recently used revision goes last, kept longest
+            let hit = kept.remove(i);
+            let found = hit.1.get(&room).cloned();
+            kept.push(hit);
+            if let Some(o) = found {
+                return o;
+            }
+        }
+    }
+    let o = outline(model, room);
+    let mut kept = lock();
+    let i = match kept.iter().position(|(r, _)| *r == rev) {
+        Some(i) => i,
+        None => {
+            if kept.len() >= KEPT_REVISIONS {
+                kept.remove(0);
+            }
+            kept.push((rev, Default::default()));
+            kept.len() - 1
+        }
+    };
+    kept[i].1.entry(room).or_insert(o).clone()
 }
 
 // ------------------------------------------------------------ boundaries
@@ -377,6 +432,8 @@ fn bounding_lines(model: &Model, level: ElementId) -> Vec<(DVec2, DVec2, Element
 /// The space the walls and room separators of `level` close off round
 /// `p`, to the walls' faces; `None` when nothing closes it off.
 pub fn enclosed(model: &Model, level: ElementId, p: DVec2) -> Option<RoomShape> {
+    #[cfg(test)]
+    tests::ENCLOSED.with(|n| n.set(n.get() + 1));
     let lines = bounding_lines(model, level);
     let segs: Vec<(DVec2, DVec2)> = lines.iter().map(|l| (l.0, l.1)).collect();
     let outline = crate::slab::room_in_lines(&segs, p)?;
@@ -797,6 +854,221 @@ pub fn overlapping(model: &Model) -> Vec<(ElementId, ElementId)> {
 mod tests {
     use super::*;
     use crate::{Document, Element, Level, Transaction, Wall};
+
+    thread_local! {
+        /// How many times [`enclosed`] walked the walls, on this thread.
+        pub(super) static ENCLOSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn walks() -> usize {
+        ENCLOSED.with(|n| n.get())
+    }
+
+    /// The first ceiling of `doc`, and its outline as the model stands.
+    fn ceiling_outline(model: &Model) -> Option<Vec<DVec2>> {
+        model.iter().find_map(|e| match &e.kind {
+            ElementKind::Ceiling(c) => Some(c.outline(model)),
+            _ => None,
+        })?
+    }
+
+    /// A closed outline from its lowest corner: the walk round the walls
+    /// may start at any corner of the same polygon.
+    fn from_lowest(mut o: Vec<DVec2>) -> Vec<DVec2> {
+        if let Some(k) =
+            (0..o.len()).min_by(|&a, &b| o[a].x.total_cmp(&o[b].x).then(o[a].y.total_cmp(&o[b].y)))
+        {
+            o.rotate_left(k);
+        }
+        o
+    }
+
+    /// The ceiling's outline as kept is the room's worked out afresh.
+    fn same_as_afresh(model: &Model, room: ElementId) {
+        assert_eq!(
+            ceiling_outline(model).map(from_lowest),
+            outline(model, room).map(from_lowest)
+        );
+    }
+
+    fn area_of(o: &[DVec2]) -> f64 {
+        crate::polygon::signed_area2(o).abs() / 2.0
+    }
+
+    /// The house with a room in it and a ceiling following the room.
+    fn house_with_ceiling() -> (Document, ElementId, Vec<ElementId>, ElementId, ElementId) {
+        let (mut doc, l, walls) = house();
+        let room = Element::new(
+            "Room",
+            ElementKind::Room(Room::new(l, DVec2::new(2.0, 2.0))),
+        );
+        let rid = room.id;
+        let c = Element::new(
+            "Ceiling",
+            ElementKind::Ceiling(Ceiling::in_room(l, rid, 2.4)),
+        );
+        let cid = c.id;
+        doc.commit(Transaction::new("room").insert(room).insert(c))
+            .unwrap();
+        (doc, l, walls, rid, cid)
+    }
+
+    #[test]
+    fn a_ceilings_room_is_walked_round_once_per_revision() {
+        let (mut doc, l, walls, rid, _) = house_with_ceiling();
+        let before = walks();
+        let first = ceiling_outline(doc.model()).expect("enclosed");
+        for _ in 0..20 {
+            assert_eq!(ceiling_outline(doc.model()).as_ref(), Some(&first));
+            // and the lowest ceiling over a point inside the room finds it
+            assert!(ceiling_over(doc.model(), l, DVec2::new(2.0, 2.0), 10.0).is_some());
+        }
+        assert_eq!(walks() - before, 1, "the room's walls walked once");
+        // a change is a new revision: walked again, once
+        doc.edit(walls[0], "Nudge", |e| {
+            if let ElementKind::Wall(w) = &mut e.kind {
+                w.thickness = 0.3;
+            }
+        })
+        .unwrap();
+        let before = walks();
+        for _ in 0..20 {
+            ceiling_outline(doc.model());
+        }
+        assert_eq!(walks() - before, 1);
+        same_as_afresh(doc.model(), rid);
+    }
+
+    #[test]
+    fn a_ceilings_outline_follows_every_change_undo_redo_and_reopening() {
+        let (mut doc, l, walls, rid, cid) = house_with_ceiling();
+        let at = |doc: &Document| ceiling_outline(doc.model()).map(|o| area_of(&o));
+        let near = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() < 1e-9);
+        assert!(near(at(&doc), 5.8 * 3.8), "{:?}", at(&doc));
+        same_as_afresh(doc.model(), rid);
+        // the east wall a metre out (and the two it meets stretched)
+        let move_east = |doc: &mut Document, by: f64| {
+            for id in &walls {
+                doc.edit(*id, "Move east wall", |e| {
+                    if let ElementKind::Wall(w) = &mut e.kind {
+                        for p in [&mut w.start, &mut w.end] {
+                            if p.x > 5.0 {
+                                p.x += by;
+                            }
+                        }
+                    }
+                })
+                .unwrap();
+            }
+        };
+        let steps = doc.undo_steps().len();
+        move_east(&mut doc, 1.0);
+        let moves = doc.undo_steps().len() - steps;
+        assert!(near(at(&doc), 6.8 * 3.8), "{:?}", at(&doc));
+        same_as_afresh(doc.model(), rid);
+        // undo, and redo, step by step
+        for _ in 0..moves {
+            assert!(doc.undo());
+        }
+        assert!(near(at(&doc), 5.8 * 3.8), "{:?}", at(&doc));
+        for _ in 0..moves {
+            assert!(doc.redo());
+        }
+        assert!(near(at(&doc), 6.8 * 3.8), "{:?}", at(&doc));
+        // a move given up (Esc during a drag): taken back for good
+        move_east(&mut doc, 2.0);
+        assert!(near(at(&doc), 8.8 * 3.8));
+        for _ in 0..moves {
+            assert!(doc.discard_last());
+        }
+        assert!(near(at(&doc), 6.8 * 3.8), "{:?}", at(&doc));
+        // a separator splits the room the ceiling follows
+        let sep = Element::new(
+            "Separator",
+            ElementKind::RoomSeparator(Separator {
+                level: l,
+                a: DVec2::new(3.0, 0.1),
+                b: DVec2::new(3.0, 3.9),
+            }),
+        );
+        doc.commit(Transaction::new("sep").insert(sep)).unwrap();
+        assert!(near(at(&doc), 2.9 * 3.8), "{:?}", at(&doc));
+        same_as_afresh(doc.model(), rid);
+        // the room moved to the other side of the separator
+        doc.edit(rid, "Move room", |e| {
+            if let ElementKind::Room(r) = &mut e.kind {
+                r.at = DVec2::new(5.0, 2.0);
+            }
+        })
+        .unwrap();
+        assert!(near(at(&doc), 3.9 * 3.8), "{:?}", at(&doc));
+        same_as_afresh(doc.model(), rid);
+        // saved and opened again: the same outline
+        let saved = doc.model().to_json();
+        let reopened = Model::from_json(&saved).unwrap();
+        assert!(ceiling_outline(&reopened).is_some_and(|o| (area_of(&o) - 3.9 * 3.8).abs() < 1e-9));
+        same_as_afresh(&reopened, rid);
+        // another project with the same elements, its north wall a metre out:
+        // each its own outline (the project changed)
+        let mut other = Document::from_model(Model::from_json(&saved).unwrap());
+        other
+            .edit(walls[2], "Move north wall", |e| {
+                if let ElementKind::Wall(w) = &mut e.kind {
+                    w.start.y += 1.0;
+                    w.end.y += 1.0;
+                }
+            })
+            .unwrap();
+        for id in [walls[1], walls[3]] {
+            other
+                .edit(id, "Stretch", |e| {
+                    if let ElementKind::Wall(w) = &mut e.kind {
+                        for p in [&mut w.start, &mut w.end] {
+                            if p.y > 3.0 {
+                                p.y += 1.0;
+                            }
+                        }
+                    }
+                })
+                .unwrap();
+        }
+        // the separator no longer reaches the north wall: the room is whole
+        assert!(near(at(&other), 6.8 * 4.8), "{:?}", at(&other));
+        same_as_afresh(other.model(), rid);
+        assert!(near(at(&doc), 3.9 * 3.8), "{:?}", at(&doc));
+        // a ceiling given an outline of its own keeps to it
+        let own = vec![
+            DVec2::new(0.0, 0.0),
+            DVec2::new(1.0, 0.0),
+            DVec2::new(1.0, 1.0),
+            DVec2::new(0.0, 1.0),
+        ];
+        doc.edit(cid, "Own outline", |e| {
+            if let ElementKind::Ceiling(c) = &mut e.kind {
+                c.boundary = own.clone();
+            }
+        })
+        .unwrap();
+        assert_eq!(ceiling_outline(doc.model()), Some(own));
+        assert!(doc.undo());
+        assert!(near(at(&doc), 3.9 * 3.8), "{:?}", at(&doc));
+        // the room gone: nothing to follow
+        let tx = Transaction::new("del").remove_cascade(doc.model(), rid);
+        doc.commit(tx).unwrap();
+        assert_eq!(ceiling_outline(doc.model()), None);
+        assert!(doc.undo());
+        assert!(near(at(&doc), 3.9 * 3.8), "{:?}", at(&doc));
+        // the level raised: the same outline, the ceiling higher with it
+        doc.edit(l, "Raise", |e| {
+            if let ElementKind::Level(v) = &mut e.kind {
+                v.elevation = 3.0;
+            }
+        })
+        .unwrap();
+        assert!(near(at(&doc), 3.9 * 3.8), "{:?}", at(&doc));
+        assert!(ceiling_over(doc.model(), l, DVec2::new(5.0, 2.0), 10.0)
+            .is_some_and(|(id, z)| id == cid && (z - 5.4).abs() < 1e-9));
+    }
 
     fn house() -> (Document, ElementId, Vec<ElementId>) {
         let lv = Element::new(

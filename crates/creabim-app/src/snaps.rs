@@ -16,9 +16,9 @@ use creabim_core::ElementId;
 use creabim_geom::{PlanItem, SceneItem};
 use eframe::egui::{self, Color32, Painter, Pos2, Stroke};
 use glam::{DVec2, DVec3};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SnapKind {
     Endpoint,
     Midpoint,
@@ -664,7 +664,7 @@ pub fn track_points(shape: &[DVec3], rested: &[DVec3]) -> Vec<(DVec3, Through)> 
 }
 
 /// Where snap geometry came from, so whole families can be turned off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
     Edge,
     /// An endless construction guide.
@@ -715,15 +715,420 @@ struct Point {
 pub struct Snapper {
     segments: Vec<Segment>,
     /// Elements left out when snapping (the selection being moved), so a
-    /// selection change needs no rebuild (MU39: a click took 60 ms here).
+    /// selection change needs no rebuild (MU39: a click took 60 ms here):
+    /// as given, and as a set to look each candidate's element up in at
+    /// once (a list searched through for every point and edge cost
+    /// points × hidden: P-2).
     hide: Vec<ElementId>,
+    hidden_set: HashSet<ElementId>,
     /// Corner, middle and centre candidates.
     points: Vec<Point>,
     /// Distance between grid points; 0 turns the grid off.
     pub grid: f64,
+    /// P-7 B-S: what each element of the drawing or scene they were
+    /// gathered from gave them (see [`Snapper::remember_drawing`]), to
+    /// tell later which elements are drawn otherwise.
+    prints: Option<Prints>,
+    /// The revision of the model they were gathered from, with `prints`.
+    gathered_at: Option<u64>,
+    /// How many of `segments` were crossed with each other (the
+    /// crossings of a drawing; none in 3D).
+    crossed: usize,
+    /// `segments[..crossed]` by where they start along x, to find quickly
+    /// those a moving edge may cross; made when first needed.
+    index: Option<SegIndex>,
+    /// What snaps where it is drawn now, in place of what was gathered.
+    moving: Moving,
+    /// Every point and edge as gathered (see [`point_key`]), made when
+    /// first needed: of what is drawn otherwise, only what is still
+    /// where it was snaps (the rest moves with the pointer).
+    start_keys: Option<(HashSet<PointKey, Fast>, HashSet<SegKey, Fast>)>,
+    /// `hidden_set` and `moving.stale` together, while there is anything
+    /// stale: one look per point or edge kept (two cost the snap search
+    /// ~2 ms a frame in BIM 8).
+    gone_set: Ids,
+}
+
+/// P-7 B-S: while the snaps are kept (a command or a drag follows the
+/// pointer), the elements changed in the model and drawn otherwise than
+/// when they were gathered: the walls that follow, the doors in them.
+/// Their kept snaps are stale and left out; theirs from what is drawn
+/// now, where it did not move, are here.
+#[derive(Clone, Debug, Default)]
+struct Moving {
+    /// The drawing or scene it was made from, as its caller tells it.
+    key: Option<u64>,
+    /// The elements drawn otherwise: their kept snaps are left out.
+    stale: Ids,
+    /// Of `stale` and how each is drawn now: nothing to make again while
+    /// it stays the same.
+    sum: u64,
+    points: Vec<Point>,
+    segments: Vec<Segment>,
+}
+
+/// See [`Snapper::index`]: the edges in x order, those far longer than
+/// the rest apart (looked at for every query), and the guides (endless:
+/// they cross everything).
+#[derive(Clone, Debug, Default)]
+struct SegIndex {
+    /// How many segments it was made of.
+    n: usize,
+    /// (lowest x, segment), sorted.
+    by_x: Vec<(f64, u32)>,
+    /// The widest in x of those in `by_x`.
+    reach: f64,
+    long: Vec<u32>,
+    guides: Vec<u32>,
 }
 
 impl Snapper {
+    /// How many points and edges it holds, for the tests.
+    #[cfg(test)]
+    pub fn held(&self) -> usize {
+        self.points.len() + self.segments.len()
+    }
+
+    /// What can be snapped to now (not hidden), for the tests: every point
+    /// with its kind, every edge with its source, rounded to a micrometre
+    /// and sorted, each once (two snappers that hold the same give the
+    /// same lists, whatever order they were gathered in).
+    #[cfg(test)]
+    #[allow(clippy::type_complexity)]
+    pub fn live(&self) -> (Vec<([i64; 3], String)>, Vec<([i64; 3], [i64; 3], String)>) {
+        let r = |p: DVec3| {
+            [
+                (p.x * 1e6).round() as i64,
+                (p.y * 1e6).round() as i64,
+                (p.z * 1e6).round() as i64,
+            ]
+        };
+        let mut pts: Vec<([i64; 3], String)> = self
+            .live_points()
+            .map(|q| (r(q.p), format!("{:?}", q.kind)))
+            .collect();
+        let mut segs: Vec<([i64; 3], [i64; 3], String)> = self
+            .live_segments()
+            .map(|s| {
+                let (a, b) = (r(s.a), r(s.b));
+                let (a, b) = if a <= b { (a, b) } else { (b, a) };
+                (a, b, format!("{:?}", s.src))
+            })
+            .collect();
+        pts.sort();
+        pts.dedup();
+        segs.sort();
+        segs.dedup();
+        (pts, segs)
+    }
+
+    /// For the tests: [`Snapper::live`] as gathered, before anything was
+    /// drawn otherwise; and whether anything is now.
+    #[cfg(test)]
+    #[allow(clippy::type_complexity)]
+    pub fn live_as_gathered(
+        &self,
+    ) -> (
+        (Vec<([i64; 3], String)>, Vec<([i64; 3], [i64; 3], String)>),
+        bool,
+    ) {
+        let mut kept = self.clone();
+        let moved = !kept.moving.stale.is_empty();
+        kept.clear_moving();
+        (kept.live(), moved)
+    }
+
+    /// For a test that fails: where the live points at `at` come from.
+    #[cfg(test)]
+    pub fn explain(&self, at: [i64; 3]) -> Vec<String> {
+        let r = |p: DVec3| {
+            [
+                (p.x * 1e6).round() as i64,
+                (p.y * 1e6).round() as i64,
+                (p.z * 1e6).round() as i64,
+            ]
+        };
+        let moving: Vec<*const Point> = self.moving.points.iter().map(|q| q as *const _).collect();
+        let p = DVec3::new(
+            at[0] as f64 * 1e-6,
+            at[1] as f64 * 1e-6,
+            at[2] as f64 * 1e-6,
+        );
+        let segs: Vec<String> = self
+            .segments
+            .iter()
+            .map(|g| (g, false))
+            .chain(self.moving.segments.iter().map(|g| (g, true)))
+            .filter(|(g, _)| closest_on_segment(g.a, g.b, p).distance(p) < 1e-5)
+            .map(|(g, m)| {
+                format!(
+                    "seg {:?}-{:?} {:?} moving {m} hidden {} stale {}",
+                    g.a,
+                    g.b,
+                    g.host,
+                    self.hidden(g.host),
+                    self.stale(g.host)
+                )
+            })
+            .collect();
+        self.live_points()
+            .filter(|q| r(q.p) == at)
+            .map(|q| {
+                format!(
+                    "{:?} {:?} host {:?} host2 {:?} moving {} stale {}",
+                    q.kind,
+                    q.src,
+                    q.host,
+                    q.host2,
+                    moving.contains(&(q as *const _)),
+                    self.moving.stale.len()
+                )
+            })
+            .chain(segs)
+            .collect()
+    }
+
+    /// The points that can be snapped to now: not of an element left out,
+    /// and where it is drawn now (P-7 B-S).
+    fn live_points(&self) -> impl Iterator<Item = &Point> {
+        self.points
+            .iter()
+            .filter(|q| !self.gone(q.host) && !self.gone(q.host2))
+            .chain(
+                self.moving
+                    .points
+                    .iter()
+                    .filter(|q| !self.hidden(q.host) && !self.hidden(q.host2)),
+            )
+    }
+
+    /// The edges that can be snapped to now: not of an element left out,
+    /// and where it is drawn now (P-7 B-S).
+    fn live_segments(&self) -> impl Iterator<Item = &Segment> {
+        self.segments
+            .iter()
+            .filter(|s| !self.gone(s.host))
+            .chain(self.moving.segments.iter().filter(|s| !self.hidden(s.host)))
+    }
+
+    /// Every edge where it is drawn now, those left out too.
+    fn all_segments(&self) -> impl Iterator<Item = &Segment> {
+        self.segments
+            .iter()
+            .filter(|s| !self.stale(s.host))
+            .chain(self.moving.segments.iter())
+    }
+
+    /// Back to the snaps as gathered: nothing drawn otherwise since.
+    pub fn clear_moving(&mut self) {
+        if self.moving.key.is_some() || !self.moving.stale.is_empty() {
+            self.moving = Moving::default();
+            self.refresh_gone();
+        }
+    }
+
+    /// Remember what each element of `items` gives these snaps, gathered
+    /// from them, and the revision of the model drawn: [`Snapper::follow_drawing`]
+    /// compares with it.
+    pub fn remember_drawing(&mut self, items: &[PlanItem], model: u64) {
+        self.prints = Some(drawing_prints(items));
+        self.gathered_at = Some(model);
+    }
+
+    /// Remember what each element of `scene` gives these snaps, gathered
+    /// from it: [`Snapper::follow_scene`] compares with it.
+    pub fn remember_scene(&mut self, scene: &[SceneItem], model: u64) {
+        self.prints = Some(scene_prints(scene));
+        self.gathered_at = Some(model);
+    }
+
+    /// The revision of the model these snaps were gathered from, when
+    /// remembered: the model `moved` of [`Snapper::follow_drawing`]
+    /// compares with.
+    pub fn gathered_at(&self) -> Option<u64> {
+        self.gathered_at
+    }
+
+    /// P-7 B-S. The snaps kept while something follows the pointer, and
+    /// `items` the drawing shown now: the elements drawn otherwise than
+    /// when they were gathered that `moved` says changed in the model
+    /// (see [`moved_in_model`]) snap where they are drawn now, with where
+    /// their edges cross the rest, and nowhere else; of those, only what
+    /// is also where it was gathered (D6: what moves with the pointer is
+    /// left out). What is hidden is left out. Snaps never remembered (see
+    /// [`Snapper::remember_drawing`]) are left as they are.
+    ///
+    /// The drawing is looked through each time (a drawing has no number
+    /// that changes whenever it does): a fraction of a millisecond for
+    /// 10 000 lines; what moves is made again only when it changed.
+    pub fn follow_drawing(&mut self, items: &[PlanItem], moved: &dyn Fn(ElementId) -> bool) {
+        let Some(base) = &self.prints else {
+            return;
+        };
+        let now = drawing_prints(items);
+        let (stale, sum) = drawn_otherwise(base, &now, moved);
+        if self.moving.key.is_some() && stale == self.moving.stale && sum == self.moving.sum {
+            return;
+        }
+        let mut m = Snapper::new();
+        let keep = |id: ElementId| stale.contains(&id) && !self.hidden_set.contains(&id);
+        m.add_drawing(items, &keep);
+        // where they cross each other, and the rest
+        m.add_intersections();
+        let across = self.crossings_with(&m.segments, &stale);
+        m.points.extend(across);
+        self.keep_unmoved(&mut m);
+        self.moving = Moving {
+            key: Some(0),
+            stale,
+            sum,
+            points: m.points,
+            segments: m.segments,
+        };
+        self.refresh_gone();
+    }
+
+    /// [`Snapper::follow_drawing`] for the 3D view: `scene` the scene
+    /// shown now, `key` a number that changes whenever it does (its
+    /// meshes are many: looked through only when they changed).
+    pub fn follow_scene(
+        &mut self,
+        key: u64,
+        scene: &[SceneItem],
+        moved: &dyn Fn(ElementId) -> bool,
+    ) {
+        if self.moving.key == Some(key) {
+            return;
+        }
+        let Some(base) = &self.prints else {
+            return;
+        };
+        let now = scene_prints(scene);
+        let (stale, sum) = drawn_otherwise(base, &now, moved);
+        self.moving.key = Some(key);
+        if stale == self.moving.stale && sum == self.moving.sum {
+            return;
+        }
+        let mut m = Snapper::new();
+        m.add_scene(
+            scene
+                .iter()
+                .filter(|i| stale.contains(&i.id) && !self.hidden_set.contains(&i.id)),
+        );
+        self.keep_unmoved(&mut m);
+        self.moving = Moving {
+            key: Some(key),
+            stale,
+            sum,
+            points: m.points,
+            segments: m.segments,
+        };
+        self.refresh_gone();
+    }
+
+    /// Of `m`, what is drawn otherwise now, keep only what was gathered
+    /// as it is: the points and edges still where they were (the far end
+    /// of a wall that follows, its faces that did not move). What moved
+    /// moves with the pointer: snapping to it would chase the pointer
+    /// (D6: left out, never where it was).
+    fn keep_unmoved(&mut self, m: &mut Snapper) {
+        if self.start_keys.is_none() {
+            // what snapped as gathered: not what is hidden
+            let keys = (
+                self.points
+                    .iter()
+                    .filter(|q| !self.hidden(q.host) && !self.hidden(q.host2))
+                    .map(point_key)
+                    .collect(),
+                self.segments
+                    .iter()
+                    .filter(|g| !self.hidden(g.host))
+                    .map(seg_key)
+                    .collect(),
+            );
+            self.start_keys = Some(keys);
+        }
+        let (points, segments) = self.start_keys.as_ref().expect("made above");
+        m.points.retain(|q| points.contains(&point_key(q)));
+        m.segments.retain(|g| segments.contains(&seg_key(g)));
+    }
+
+    /// Where `edges` cross the edges kept and crossed with each other
+    /// (`segments[..crossed]`, not of an element in `stale`), as
+    /// [`Snapper::add_intersections`]
+    /// finds them: edges whose boxes overlap, and guides with everything.
+    fn crossings_with(&mut self, edges: &[Segment], stale: &Ids) -> Vec<Point> {
+        let n = self.crossed.min(80_000);
+        if n == 0 || edges.is_empty() {
+            return vec![];
+        }
+        if self.index.as_ref().is_none_or(|i| i.n != n) {
+            self.index = Some(SegIndex::new(&self.segments[..n]));
+        }
+        let index = self.index.as_ref().expect("made above");
+        let flat = |p: DVec3| p.truncate();
+        let lo = |s: &Segment| s.a.x.min(s.b.x);
+        let hi = |s: &Segment| s.a.x.max(s.b.x);
+        let overlap = |s: &Segment, t: &Segment| {
+            lo(t) <= hi(s) + 1e-9
+                && lo(s) <= hi(t) + 1e-9
+                && t.a.y.min(t.b.y) <= s.a.y.max(s.b.y) + 1e-9
+                && s.a.y.min(s.b.y) <= t.a.y.max(t.b.y) + 1e-9
+        };
+        let mut out = vec![];
+        let mut cand: Vec<u32> = vec![];
+        for e in edges {
+            cand.clear();
+            if e.src == Source::Guide {
+                // endless: every kept edge
+                cand.extend(0..n as u32);
+            } else {
+                let from = index
+                    .by_x
+                    .partition_point(|(x, _)| *x < lo(e) - index.reach - 1e-9);
+                for &(x, i) in &index.by_x[from..] {
+                    if x > hi(e) + 1e-9 {
+                        break;
+                    }
+                    if overlap(e, &self.segments[i as usize]) {
+                        cand.push(i);
+                    }
+                }
+                cand.extend(
+                    index
+                        .long
+                        .iter()
+                        .filter(|i| overlap(e, &self.segments[**i as usize])),
+                );
+                cand.extend(&index.guides);
+            }
+            for &i in &cand {
+                let s = self.segments[i as usize];
+                if s.host.is_some_and(|h| stale.contains(&h)) {
+                    continue;
+                }
+                let t = *e;
+                let (ga, gb) = (s.src == Source::Guide, t.src == Source::Guide);
+                if let Some(p) = crossing(flat(s.a), flat(s.b), flat(t.a), flat(t.b), ga, gb) {
+                    // the element rather than the grid or guide it crosses
+                    let host = if s.src == Source::Edge || t.src != Source::Edge {
+                        s.host.or(t.host)
+                    } else {
+                        t.host.or(s.host)
+                    };
+                    out.push(Point {
+                        p: p.extend(0.0),
+                        kind: SnapKind::Intersection,
+                        src: [s.src, t.src],
+                        host,
+                        host2: if host == s.host { t.host } else { s.host },
+                    });
+                }
+            }
+        }
+        out
+    }
+
     pub fn new() -> Self {
         Self {
             grid: 0.05,
@@ -745,11 +1150,47 @@ impl Snapper {
     pub fn hide(&mut self, ids: &[ElementId]) {
         if self.hide != ids {
             self.hide = ids.to_vec();
+            self.hidden_set = ids.iter().copied().collect();
+            // what moves is made without what is hidden: made again
+            self.moving.key = None;
+            self.moving.sum = 0;
+            self.start_keys = None;
+            self.refresh_gone();
         }
     }
 
+    /// See [`Snapper::gone_set`].
+    fn refresh_gone(&mut self) {
+        self.gone_set.clear();
+        if !self.moving.stale.is_empty() {
+            self.gone_set.extend(self.hidden_set.iter().copied());
+            self.gone_set.extend(self.moving.stale.iter().copied());
+        }
+    }
+
+    /// Is `h` hidden, or drawn otherwise since the snaps were gathered?
+    fn gone(&self, h: Option<ElementId>) -> bool {
+        if self.moving.stale.is_empty() {
+            self.hidden(h)
+        } else {
+            h.is_some_and(|h| self.gone_set.contains(&h))
+        }
+    }
+
+    /// Is `h` an element drawn otherwise since the snaps were gathered?
+    fn stale(&self, h: Option<ElementId>) -> bool {
+        !self.moving.stale.is_empty() && h.is_some_and(|h| self.moving.stale.contains(&h))
+    }
+
     fn hidden(&self, h: Option<ElementId>) -> bool {
-        h.is_some_and(|h| self.hide.contains(&h))
+        let found = h.is_some_and(|h| self.hidden_set.contains(&h));
+        // in tests, every lookup: the set says what the list says (not
+        // while a benchmark measures: it turns the checks off)
+        #[cfg(test)]
+        if creabim_core::verifying_index() {
+            assert_eq!(found, h.is_some_and(|h| self.hide.contains(&h)));
+        }
+        found
     }
 
     /// An edge, with its ends and middle; a guide is only a line.
@@ -822,6 +1263,7 @@ impl Snapper {
 
     /// Every sketch's lines and arcs, in model coordinates, for the 3D view.
     pub fn add_sketches(&mut self, model: &creabim_core::Model, exclude: &[ElementId]) {
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
         for e in model.iter() {
             let creabim_core::ElementKind::Sketch(sk) = &e.kind else {
                 continue;
@@ -861,7 +1303,7 @@ impl Snapper {
     /// snaps to corners and edges instead.
     pub fn add_intersections(&mut self) {
         let flat = |p: DVec3| p.truncate();
-        let n = self.segments.len().min(4000);
+        let n = self.segments.len().min(80_000);
         // the pairs worth trying: segments whose boxes overlap, found by a
         // sweep along x, and every guide (endless) with everything (MU39:
         // trying every pair took ~90 ms on the starter house)
@@ -914,6 +1356,7 @@ impl Snapper {
             }
         }
         self.points.extend(out);
+        self.crossed = self.segments.len();
     }
 
     /// Snaps from a plan or section drawing: every edge, arc and grid or
@@ -922,12 +1365,22 @@ impl Snapper {
     /// `exclude`'s linework is left out (an element being dragged must not
     /// snap to itself).
     pub fn from_drawing(items: &[PlanItem], exclude: &[ElementId]) -> Self {
-        use creabim_geom::plan::Pen;
         let mut s = Self::new();
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
+        s.add_drawing(items, &|id| !exclude.contains(&id));
+        s.add_intersections();
+        s
+    }
+
+    /// The snaps of the items of `items` whose element `keep` takes,
+    /// without where they cross.
+    fn add_drawing(&mut self, items: &[PlanItem], keep: &dyn Fn(ElementId) -> bool) {
+        use creabim_geom::plan::Pen;
+        let s = self;
         let p3 = |p: DVec2| p.extend(0.0);
         for it in items {
             let id = it.id();
-            if exclude.contains(&id) {
+            if !keep(id) {
                 continue;
             }
             match it {
@@ -972,8 +1425,6 @@ impl Snapper {
                 _ => {}
             }
         }
-        s.add_intersections();
-        s
     }
 
     /// Snaps from the 3D scene: the corners, creases and face centres of
@@ -981,18 +1432,21 @@ impl Snapper {
     /// triangulation's inner diagonals.
     pub fn from_scene(scene: &[SceneItem], exclude: &[ElementId]) -> Self {
         let mut s = Self::new();
-        for item in scene {
-            if exclude.contains(&item.id) {
-                continue;
-            }
+        let exclude: HashSet<ElementId> = exclude.iter().copied().collect();
+        s.add_scene(scene.iter().filter(|i| !exclude.contains(&i.id)));
+        s
+    }
+
+    /// The snaps of `items` of a scene.
+    fn add_scene<'a>(&mut self, items: impl Iterator<Item = &'a SceneItem>) {
+        for item in items {
             for (a, b) in feature_edges(&item.mesh) {
-                s.add_segment(a, b, Source::Edge, Some(item.id));
+                self.add_segment(a, b, Source::Edge, Some(item.id));
             }
             for c in face_centres(&item.mesh) {
-                s.point(c, SnapKind::Center, Source::Edge, Some(item.id));
+                self.point(c, SnapKind::Center, Source::Edge, Some(item.id));
             }
         }
-        s
     }
 
     /// Every guide in the model, for the 3D view, `reach` metres each way.
@@ -1077,8 +1531,7 @@ impl Snapper {
     /// parallel guide is drawn from.
     pub fn edge_at(&self, p: DVec3) -> Option<(DVec3, DVec3)> {
         let mut on = self
-            .segments
-            .iter()
+            .all_segments()
             .filter(|s| closest_on_segment(s.a, s.b, p).distance(p) < 1e-6)
             .map(|s| (s.a, s.b));
         let first = on.next()?;
@@ -1102,8 +1555,7 @@ impl Snapper {
         }
         let p = snap.p;
         let on: Vec<&Segment> = self
-            .segments
-            .iter()
+            .all_segments()
             .filter(|s| closest_on_segment(s.a, s.b, p).distance(p) < 1e-6)
             .collect();
         let first = on.first()?;
@@ -1195,10 +1647,8 @@ impl Snapper {
             _ => 2.0,
         };
         let best_point = self
-            .points
-            .iter()
+            .live_points()
             .filter(|q| cfg.allows(q.kind) && q.src.iter().all(|s| cfg.takes(*s)))
-            .filter(|q| !self.hidden(q.host) && !self.hidden(q.host2))
             .filter_map(|q| near(q.p).map(|d| (d + rank(q.kind) * 2.0, q)))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, q)) = best_point {
@@ -1211,17 +1661,22 @@ impl Snapper {
                 None,
             ));
         }
-        let segments = || {
-            self.segments
-                .iter()
-                .filter(|s| cfg.takes(s.src) && !self.hidden(s.host))
-        };
+        let segments = || self.live_segments().filter(|s| cfg.takes(s.src));
         // touching a circle or arc from the start point
         if let (Some(f), true) = (from, cfg.allows(SnapKind::Tangent)) {
             let mut best: Option<(f32, DVec3, Option<ElementId>)> = None;
             let mut seen: Vec<(DVec3, f64)> = vec![];
             for sg in segments() {
                 let Some((c, r, ..)) = sg.arc else { continue };
+                // only circles passing near the pointer can touch there:
+                // the rest are passed over before anything costly (an
+                // exploded DXF has thousands of arcs)
+                let (Some(sc), Some(se)) = (project(c), project(c + DVec3::X * r)) else {
+                    continue;
+                };
+                if (sc.distance(cursor) - sc.distance(se)).abs() > aperture() {
+                    continue;
+                }
                 if seen
                     .iter()
                     .any(|(k, q)| k.distance(c) < 1e-9 && (q - r).abs() < 1e-9)
@@ -1517,9 +1972,8 @@ impl Snapper {
                 let hit = lines
                     .iter()
                     .filter_map(|(_, l)| {
-                        let seg = self.segments.iter().find(|g| {
+                        let seg = self.live_segments().find(|g| {
                             g.src == Source::Edge
-                                && !self.hidden(g.host)
                                 && closest_on_segment(g.a, g.b, s.p).distance(s.p) < 1e-6
                         })?;
                         let (a, b) = (l.at.truncate(), (l.at + l.axis()).truncate());
@@ -1719,6 +2173,241 @@ pub fn closest_on_segment(a: DVec3, b: DVec3, p: DVec3) -> DVec3 {
 
 /// Where segments ab and cd cross, if they do. A guide is endless, so it
 /// crosses wherever its line does.
+/// P-7 B-S: element ids looked up by their first eight bytes (random:
+/// a UUID's), not hashed again byte by byte; the maps of what changed
+/// are looked through at every frame of a command.
+#[derive(Default)]
+struct IdHasher(u64);
+
+impl std::hash::Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for c in bytes.chunks(8) {
+            let mut b = [0u8; 8];
+            b[..c.len()].copy_from_slice(c);
+            self.0 =
+                (self.0.rotate_left(5) ^ u64::from_le_bytes(b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+}
+
+type Fast = std::hash::BuildHasherDefault<IdHasher>;
+
+/// A point as it snaps: where (to a micrometre) and what kind, from what.
+type PointKey = ([i64; 3], SnapKind, [Source; 2]);
+/// An edge as it snaps: its ends (to a micrometre) and its source.
+type SegKey = ([i64; 3], [i64; 3], Source);
+
+fn micro(p: DVec3) -> [i64; 3] {
+    [
+        (p.x * 1e6).round() as i64,
+        (p.y * 1e6).round() as i64,
+        (p.z * 1e6).round() as i64,
+    ]
+}
+
+/// (Where two edges cross, whichever came first.)
+fn point_key(q: &Point) -> PointKey {
+    let [a, b] = q.src;
+    let src = if (a as u8) <= (b as u8) {
+        [a, b]
+    } else {
+        [b, a]
+    };
+    (micro(q.p), q.kind, src)
+}
+
+/// (Either way along it.)
+fn seg_key(g: &Segment) -> SegKey {
+    let (a, b) = (micro(g.a), micro(g.b));
+    let (a, b) = if a <= b { (a, b) } else { (b, a) };
+    (a, b, g.src)
+}
+/// What each element gives the snaps, by element.
+type Prints = HashMap<ElementId, u64, Fast>;
+/// A set of elements, looked up fast.
+type Ids = HashSet<ElementId, Fast>;
+
+/// P-7 B-S: what each element of a drawing gives its snaps (see
+/// [`Snapper::add_drawing`]), as a number: the same while it is drawn
+/// the same way.
+fn drawing_prints(items: &[PlanItem]) -> Prints {
+    use creabim_geom::plan::Pen;
+    let mut out = Prints::default();
+    // the items of an element mostly come one after the other: its number
+    // is carried along them and put in the map when the element changes
+    let mut run: Option<(ElementId, u64)> = None;
+    for it in items {
+        let id = it.id();
+        if run.is_none_or(|(r, _)| r != id) {
+            if let Some((r, h)) = run {
+                out.insert(r, h);
+            }
+            run = Some((id, out.get(&id).copied().unwrap_or(0x5bd1_e995)));
+        }
+        let h = &mut run.as_mut().expect("set above").1;
+        let mut mix = |v: u64| {
+            *h = (h.rotate_left(5) ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        };
+        match it {
+            PlanItem::Line { a, b, pen, .. } => {
+                mix(1);
+                mix(match pen {
+                    Pen::Guide => 1,
+                    Pen::Grid => 2,
+                    Pen::Underlay => 3,
+                    _ => 0,
+                });
+                for v in [a.x, a.y, b.x, b.y] {
+                    mix(v.to_bits());
+                }
+            }
+            PlanItem::Polygon { points, .. } => {
+                mix(2);
+                mix(points.len() as u64);
+                for p in points {
+                    mix(p.x.to_bits());
+                    mix(p.y.to_bits());
+                }
+            }
+            PlanItem::Text { at, .. } => {
+                mix(3);
+                mix(at.x.to_bits());
+                mix(at.y.to_bits());
+            }
+            PlanItem::Arc {
+                center,
+                radius,
+                start,
+                end,
+                ..
+            } => {
+                mix(4);
+                for v in [center.x, center.y, *radius, *start, *end] {
+                    mix(v.to_bits());
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some((r, h)) = run {
+        out.insert(r, h);
+    }
+    out
+}
+
+/// [`drawing_prints`] for a 3D scene: its meshes (see
+/// [`Snapper::add_scene`]).
+fn scene_prints(scene: &[SceneItem]) -> Prints {
+    let mut out = Prints::default();
+    for item in scene {
+        let h = out.entry(item.id).or_insert(0x5bd1_e995);
+        let mut mix = |v: u64| {
+            *h = (h.rotate_left(5) ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        };
+        mix(item.mesh.positions.len() as u64);
+        for p in &item.mesh.positions {
+            mix(u64::from(p[0].to_bits()) | (u64::from(p[1].to_bits()) << 32));
+            mix(u64::from(p[2].to_bits()));
+        }
+        mix(item.mesh.indices.len() as u64);
+        for w in item.mesh.indices.chunks(2) {
+            mix(u64::from(w[0]) | (w.get(1).map_or(0, |v| u64::from(*v)) << 32));
+        }
+    }
+    out
+}
+
+/// P-7 B-S: whether `id` changed between the model the snaps were
+/// gathered from (`base`) and the one shown (`now`), or references,
+/// directly or through others, one that did (a door in a wall that
+/// moves). An element only drawn otherwise (a wall trimmed by one that
+/// moves onto it, a room it bounds) did not: its snaps stay as gathered,
+/// where the pointer can take them as it finds them.
+pub fn moved_in_model(
+    base: &creabim_core::Model,
+    now: &creabim_core::Model,
+    id: ElementId,
+) -> bool {
+    let mut todo = vec![id];
+    let mut seen: Vec<ElementId> = vec![];
+    while let Some(x) = todo.pop() {
+        if seen.contains(&x) {
+            continue;
+        }
+        seen.push(x);
+        let (a, b) = (base.get(x), now.get(x));
+        if a != b {
+            return true;
+        }
+        if let Some(e) = b {
+            todo.extend(e.references());
+        }
+    }
+    false
+}
+
+/// The elements in `before` or `now` given otherwise (or only in one)
+/// that `moved` says changed in the model, and a number for them and how
+/// each is given now.
+fn drawn_otherwise(before: &Prints, now: &Prints, moved: &dyn Fn(ElementId) -> bool) -> (Ids, u64) {
+    let mut stale: Vec<(ElementId, u64)> = now
+        .iter()
+        .filter(|(id, h)| before.get(*id) != Some(*h) && moved(**id))
+        .map(|(id, h)| (*id, *h))
+        .collect();
+    stale.extend(
+        before
+            .keys()
+            .filter(|id| !now.contains_key(*id) && moved(**id))
+            .map(|id| (*id, 0)),
+    );
+    stale.sort_by_key(|(id, _)| *id);
+    let mut sum: u64 = 0x2545_f491;
+    for (id, h) in &stale {
+        let mut d = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(id, &mut d);
+        sum = (sum.rotate_left(7) ^ std::hash::Hasher::finish(&d) ^ h)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    (stale.into_iter().map(|(id, _)| id).collect(), sum)
+}
+
+impl SegIndex {
+    fn new(segments: &[Segment]) -> Self {
+        let width = |s: &Segment| (s.a.x - s.b.x).abs();
+        let mut widths: Vec<f64> = segments
+            .iter()
+            .filter(|s| s.src != Source::Guide)
+            .map(width)
+            .collect();
+        widths.sort_by(f64::total_cmp);
+        // the few far longer than most (grid lines, long walls) are looked
+        // at for every query, so the rest need looking at only close by
+        let typical = widths.get(widths.len() * 95 / 100).copied().unwrap_or(0.0);
+        let limit = typical * 4.0 + 1e-6;
+        let mut out = SegIndex {
+            n: segments.len(),
+            ..Default::default()
+        };
+        for (i, s) in segments.iter().enumerate() {
+            if s.src == Source::Guide {
+                out.guides.push(i as u32);
+            } else if width(s) > limit {
+                out.long.push(i as u32);
+            } else {
+                out.reach = out.reach.max(width(s));
+                out.by_x.push((s.a.x.min(s.b.x), i as u32));
+            }
+        }
+        out.by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out
+    }
+}
+
 fn crossing(
     a: DVec2,
     b: DVec2,
@@ -1951,6 +2640,22 @@ thread_local! {
     static MARK: std::cell::Cell<Option<Pos2>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// For the benches: the snaps as before P-7 B-S (kept without what
+    /// moves in the plan, gathered again at every change in 3D), to
+    /// measure before and after in the same program.
+    pub static TEST_CLASSIC_SNAPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// See [`TEST_CLASSIC_SNAPS`]: always false in the program.
+pub fn classic_snaps() -> bool {
+    #[cfg(test)]
+    return TEST_CLASSIC_SNAPS.with(|c| c.get());
+    #[cfg(not(test))]
+    false
+}
+
 /// A new frame: no snap marker drawn yet.
 pub fn begin_marks() {
     MARK.with(|m| m.set(None));
@@ -2000,7 +2705,7 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
     let k = match kind {
         // Extension and Parallel, drawn as AutoCAD's
         SnapKind::OnTempGuide => {
-            let s = Stroke::new(1.5, MARKER);
+            let s = Stroke::new(1.5, Color32::from_gray(20));
             for i in 0..3 {
                 let x = -6.0 + 4.5 * i as f32;
                 painter.line_segment([at + egui::vec2(x, 0.0), at + egui::vec2(x + 2.0, 0.0)], s);
@@ -2009,7 +2714,7 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
             return;
         }
         SnapKind::GuideCross => {
-            let s = Stroke::new(1.5, MARKER);
+            let s = Stroke::new(1.5, Color32::from_gray(20));
             painter.line_segment([at + egui::vec2(-5.0, 4.0), at + egui::vec2(1.0, -4.0)], s);
             painter.line_segment([at + egui::vec2(-1.0, 4.0), at + egui::vec2(5.0, -4.0)], s);
             return;
@@ -2017,6 +2722,7 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
         k => k,
     };
     let m = MARKER_PX.swap(5, std::sync::atomic::Ordering::Relaxed);
+    ICON_INK.with(|i| i.set(Some(Color32::from_gray(20))));
     marker(
         painter,
         Snap {
@@ -2027,8 +2733,13 @@ pub fn draw_marker_icon(painter: &Painter, kind: SnapKind, at: Pos2) {
         at,
         None,
     );
+    ICON_INK.with(|i| i.set(None));
     MARKER_PX.store(m, std::sync::atomic::Ordering::Relaxed);
     MARK.with(|c| c.set(keep));
+}
+
+thread_local! {
+    static ICON_INK: std::cell::Cell<Option<Color32>> = const { std::cell::Cell::new(None) };
 }
 
 /// The marker of [`draw`] without its label; its colour, if it drew one.
@@ -2045,12 +2756,16 @@ fn marker(painter: &Painter, snap: Snap, at: Pos2, from: Option<Pos2>) -> Option
         SnapKind::Grid => return None,
         _ => MARKER,
     };
+    // the settings' icons are drawn in black
+    let c = ICON_INK.with(|i| i.get()).unwrap_or(c);
     let s = Stroke::new(2.0, c);
     let r = MARKER_PX.load(std::sync::atomic::Ordering::Relaxed) as f32;
     let v = egui::vec2;
     if c == MARKER {
         MARK.with(|m| m.set(Some(at)));
     }
+    // the snap shown, for the diagnostics' clicks (format 6, DF-1)
+    crate::diag::snap_shown([at.x, at.y], snap.kind.label());
     let seg = |a: egui::Vec2, b: egui::Vec2| painter.line_segment([at + a, at + b], s);
     let square = |k: f32| {
         painter.rect_stroke(
@@ -2579,7 +3294,7 @@ pub struct Guided {
 }
 
 impl Guided {
-    fn plain(snap: Snap, align: Option<Alignment>) -> Self {
+    pub fn plain(snap: Snap, align: Option<Alignment>) -> Self {
         Self {
             snap,
             align,
@@ -3229,6 +3944,189 @@ mod tests {
                 .unwrap();
             assert_eq!(got.kind, SnapKind::Ortho);
             assert!((got.p.x - got.p.y).abs() < 1e-9, "{:?}", got.p);
+        }
+    }
+
+    /// P-7 B-S: a drawing of six elements, three of them (a polygon with
+    /// a line, an arc, a text) moved by `shift`; a guide and a line that
+    /// the moved polygon crosses stay.
+    fn b_s_drawing(shift: f64, ids: &[ElementId; 6]) -> Vec<PlanItem> {
+        use creabim_geom::plan::Pen;
+        let d = DVec2::new(shift, shift * 0.37);
+        let square = |o: DVec2| {
+            vec![
+                o,
+                o + DVec2::X * 2.0,
+                o + DVec2::new(2.0, 1.0),
+                o + DVec2::Y,
+            ]
+        };
+        vec![
+            PlanItem::Polygon {
+                id: ids[0],
+                pen: Pen::Cut,
+                points: square(DVec2::new(5.0, 0.0)),
+            },
+            PlanItem::Polygon {
+                id: ids[1],
+                pen: Pen::Cut,
+                points: square(DVec2::new(1.0, 0.2) + d),
+            },
+            PlanItem::Line {
+                id: ids[1],
+                pen: Pen::Cut,
+                a: DVec2::new(1.0, 0.7) + d,
+                b: DVec2::new(3.0, 0.7) + d,
+            },
+            PlanItem::Line {
+                id: ids[2],
+                pen: Pen::Cut,
+                a: DVec2::new(0.0, 0.5),
+                b: DVec2::new(8.0, 0.6),
+            },
+            PlanItem::Line {
+                id: ids[3],
+                pen: Pen::Guide,
+                a: DVec2::new(2.5, -3.0),
+                b: DVec2::new(2.6, -2.0),
+            },
+            PlanItem::Arc {
+                id: ids[4],
+                pen: Pen::Symbol,
+                center: DVec2::new(3.0, 2.0) + d,
+                radius: 1.5,
+                start: 0.0,
+                end: 2.0,
+            },
+            PlanItem::Text {
+                id: ids[5],
+                at: DVec2::new(4.0, 3.0) + d,
+                text: "A".into(),
+                size: 2.5,
+                align: creabim_geom::paper::Anchor::Middle,
+                mm: 100.0,
+                rgb: None,
+                bold: false,
+                angle: 0.0,
+            },
+        ]
+    }
+
+    /// What both `a` and `b` hold (see [`Snapper::live`]).
+    #[allow(clippy::type_complexity)]
+    fn both(
+        a: (Vec<([i64; 3], String)>, Vec<([i64; 3], [i64; 3], String)>),
+        b: (Vec<([i64; 3], String)>, Vec<([i64; 3], [i64; 3], String)>),
+    ) -> (Vec<([i64; 3], String)>, Vec<([i64; 3], [i64; 3], String)>) {
+        (
+            b.0.into_iter().filter(|p| a.0.contains(p)).collect(),
+            b.1.into_iter().filter(|s| a.1.contains(s)).collect(),
+        )
+    }
+
+    /// P-7 B-S: snaps gathered from one drawing, brought up to date with
+    /// another, hold what both drawings' snaps hold: what did not move,
+    /// and of what moved (with the pointer) nothing, neither where it
+    /// was nor where it is (D6); what is hidden left out; and back to the
+    /// first drawing, the first snaps.
+    #[test]
+    fn snaps_brought_up_to_date_hold_what_snaps_gathered_afresh_hold() {
+        let ids: [ElementId; 6] = std::array::from_fn(|_| ElementId::new());
+        let first = b_s_drawing(0.0, &ids);
+        let mut kept = Snapper::from_drawing(&first, &[]);
+        kept.remember_drawing(&first, 0);
+        for hide in [vec![], vec![ids[1]], vec![ids[2], ids[4]]] {
+            kept.hide(&hide);
+            for shift in [0.3, 1.1, -0.8, 2.05, 0.0] {
+                let now = b_s_drawing(shift, &ids);
+                kept.follow_drawing(&now, &|_| true);
+                let mut fresh = Snapper::from_drawing(&now, &[]);
+                fresh.hide(&hide);
+                let mut gathered = Snapper::from_drawing(&first, &[]);
+                gathered.hide(&hide);
+                assert_eq!(
+                    kept.live(),
+                    both(gathered.live(), fresh.live()),
+                    "moved by {shift}, {} hidden",
+                    hide.len()
+                );
+                // nothing moved is a snap where it was
+                if shift != 0.0 && hide.is_empty() {
+                    let (pts, _) = kept.live();
+                    let was: Vec<_> = Snapper::from_drawing(&first[1..3], &[]).live().0;
+                    let now_too = fresh.live().0;
+                    assert!(
+                        was.iter().all(|p| !pts.contains(p) || now_too.contains(p)),
+                        "moved by {shift}: a snap left where it was"
+                    );
+                }
+            }
+        }
+        kept.clear_moving();
+        kept.hide(&[]);
+        assert_eq!(kept.live(), Snapper::from_drawing(&first, &[]).live());
+        // an element drawn otherwise that did not change in the model (a
+        // neighbour trimmed by what moves) keeps its snaps as gathered:
+        // the same as if it were drawn as at first
+        for shift in [0.3, 1.1, -0.8] {
+            let now = b_s_drawing(shift, &ids);
+            kept.follow_drawing(&now, &|id| id != ids[4]);
+            let mixed: Vec<PlanItem> = now
+                .iter()
+                .filter(|i| i.id() != ids[4])
+                .chain(first.iter().filter(|i| i.id() == ids[4]))
+                .cloned()
+                .collect();
+            let want = both(
+                Snapper::from_drawing(&first, &[]).live(),
+                Snapper::from_drawing(&mixed, &[]).live(),
+            );
+            assert_eq!(
+                kept.live(),
+                want,
+                "moved by {shift}, one only drawn otherwise"
+            );
+        }
+        kept.clear_moving();
+        // snaps never told what they were gathered from are left alone
+        let mut plain = Snapper::from_drawing(&first, &[]);
+        plain.follow_drawing(&b_s_drawing(1.0, &ids), &|_| true);
+        assert_eq!(plain.live(), Snapper::from_drawing(&first, &[]).live());
+    }
+
+    /// P-7 B-S, the 3D view: the scene of the starter house, one element
+    /// moved and another gone; the snaps brought up to date hold what the
+    /// same gathered afresh hold.
+    #[test]
+    fn snaps_3d_brought_up_to_date_hold_what_snaps_gathered_afresh_hold() {
+        let model = creabim_core::starter::starter_house();
+        let first: Vec<SceneItem> = (*creabim_geom::shared_scene(&model)).clone();
+        let mut kept = Snapper::from_scene(&first, &[]);
+        kept.remember_scene(&first, 0);
+        let (moved, gone) = (first[3].id, first[7].id);
+        for (key, shift) in [(1, 0.4f32), (2, 1.3), (3, 0.0)] {
+            let now: Vec<SceneItem> = first
+                .iter()
+                .filter(|i| shift == 0.0 || i.id != gone)
+                .cloned()
+                .map(|mut i| {
+                    if i.id == moved {
+                        for p in &mut i.mesh.positions {
+                            p[0] += shift;
+                        }
+                    }
+                    i
+                })
+                .collect();
+            kept.follow_scene(key, &now, &|_| true);
+            let want = both(
+                Snapper::from_scene(&first, &[]).live(),
+                Snapper::from_scene(&now, &[]).live(),
+            );
+            assert_eq!(kept.live(), want, "moved by {shift}");
+            // the same number: nothing looked at again
+            kept.follow_scene(key, &first, &|_| true);
+            assert_eq!(kept.live(), want);
         }
     }
 }

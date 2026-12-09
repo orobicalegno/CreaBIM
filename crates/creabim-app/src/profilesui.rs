@@ -1427,7 +1427,7 @@ impl CreaBimApp {
             })
         };
         let (nav, look) =
-            crate::planview::nav_input(ui, body, ElementId::NIL, fit, fit_picked, center, scale);
+            crate::planview::nav_input(ui, body, ElementId::NIL, fit, || fit_picked, center, scale);
         if let Some((c, k)) = nav {
             center = c;
             scale = k;

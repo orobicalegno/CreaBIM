@@ -1,0 +1,21 @@
+P-7 B-4: prove inverse (un errore introdotto alla volta, test rilanciati).
+
+## Parte geometrica: test scene_compose::tests::every_element_moved_gives_the_whole_scene
+(refs, ghost, cuts, after, refs+nocheck: PASSED = non scoperte; vedi p7-b4-risultati.md)
+== refs: PASSED (not detected)
+== hung+hung2: FF South (ElementId(03cfb7d0)) moved by [-1.3, 0.7, 0]: item 761: ElementId(6e6b882c) against ElementId(6e6b882c); Some("Ceiling light, pendant Discriminant(34)"), in T: false; all differing: {"Ceiling light, pendant"}; T: ["Entrance canopy", "Wing roof", "FF 
+== ghost: PASSED (not detected)
+== cuts: PASSED (not detected)
+== joinable: house, [0.4, -0.25, 0]: made whole: [("Store door", NotAlone), ("GF Wing East", NotAlone), ("Bedside table", NotAlone), ("Light switch, 1 gang", NotAlone), ("Radiator 800 × 600", NotAlone), ("GF Spine", NotAlone), ("GF East", NotAlone), ("GF South", NotAlone)
+== after: PASSED (not detected)
+== refs+nocheck: PASSED (not detected)
+== joinable+nocheck: FF Spine (ElementId(031ec32d)) moved by [0.4, -0.25, 0]: item 136: ElementId(da5749c2) against ElementId(da5749c2); Some("FF Slab Discriminant(3)"), in T: true; all differing: {"FF Slab"}; T: ["FF Spine", "Dimension", "Bedroom 3 side window", "Ceiling extract 
+
+## Parte app (codice definitivo, con il filo di lavoro): test b4::
+== splice: thread 'app::bench_tests::p7b0::b4::every_style_draws_the_model_shown' (3065) panicked at crates/creabim-app/src/p7b4_tests.rs:368:5:
+== order: thread 'app::bench_tests::p7b0::b4::a_grip_drag_and_ctrl_copies' (5923) panicked at crates/creabim-app/src/p7b4_tests.rs:358:9:
+== joints: thread 'app::bench_tests::p7b0::b4::every_style_draws_the_model_shown' (8787) panicked at crates/creabim-app/src/p7b4_tests.rs:358:9:
+== bounds: thread 'app::bench_tests::p7b0::b4::a_grip_drag_and_ctrl_copies' (11708) panicked at crates/creabim-app/src/p7b4_tests.rs:364:5:
+== revision: thread 'app::bench_tests::p7b0::b4::a_grip_drag_and_ctrl_copies' (14603) panicked at crates/creabim-app/src/p7b4_tests.rs:358:9:
+== near: thread 'app::bench_tests::p7b0::b4::every_style_draws_the_model_shown' (17499) panicked at crates/creabim-app/src/p7b4_tests.rs:358:9:
+== discard: thread 'app::bench_tests::p7b0::b4::on_a_worker_each_frame_draws_a_model_shown' (20455) panicked at crates/creabim-app/src/p7b4_tests.rs:907:48:
