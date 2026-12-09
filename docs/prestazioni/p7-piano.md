@@ -1,5 +1,7 @@
 # P-7: anteprima separata dalla modifica del modello (piano)
 
+**Roadmap conclusa il 9 dicembre 2026.** Collaudo finale superato e Volumen 1.0.0 stabile pubblicata: vedi [../stabile-1.0.0/README.md](../stabile-1.0.0/README.md). A3 e A4 restano non fatte; nessun'altra fase prevista senza nuova autorizzazione.
+
 Stato:
 - **fase A**: A1 e A2 fatte e collaudate
   ([p7a-risultati.md](p7a-risultati.md)); A3 e A4 non fatte;

@@ -7,6 +7,11 @@ riguardano l'integrità dei progetti mantengono la precedenza.
 
 Versione di riferimento prima della diagnostica: **6f6f94f**.
 
+**Roadmap di ottimizzazione generale del motore: conclusa il 9 dicembre 2026.**
+- Il collaudo finale è stato superato: le sette verifiche obbligatorie sul PC dell'utente.
+- È stata pubblicata **Volumen 1.0.0 stabile** (tag `stabile-volumen-1.0.0`, commit 9ee032f, solo Windows): [../stabile-1.0.0/README.md](../stabile-1.0.0/README.md).
+- Non sono previste altre ottimizzazioni senza una nuova autorizzazione. La fase successiva sarà proposta dall'utente: filosofia progettuale di Volumen, poi comandi fondamentali CAD e BIM.
+
 | File | Cosa contiene |
 |---|---|
 | [analisi.md](analisi.md) | L'analisi completa del percorso mouse → modello → schermo, con le misure (le righe sbagliate sono segnate) |
@@ -27,6 +32,7 @@ Versione di riferimento prima della diagnostica: **6f6f94f**.
 | [cg1-risultati.md](cg1-risultati.md) | CG-1 (7/12, **collaudata** il 7/12): linee di giunzione residue in White Model e Maquette; due cause nella ricerca delle giunzioni, correzione, test, prove inverse, immagini prima/dopo ([prove/cg1/](prove/cg1/)), misure |
 | [collaudo-finale-motore.md](collaudo-finale-motore.md) | Piano di collaudo finale del motore (7/12; parte eseguibile qui **fatta** il 7/12, resta la checklist sul PC): difetti bloccanti e non bloccanti, limiti di prestazione noti, questioni dei singoli comandi, configurazioni grafiche |
 | [collaudo-finale-esito.md](collaudo-finale-esito.md) | Collaudo finale del motore, esito delle verifiche fatte qui su 9ee032f (7/12): Snap e clic, salvataggio durante i comandi, integrità, compatibilità con i file del 23/11 e 26/11, coerenza di viste, fogli e PDF, prestazioni; criticità classificate; checklist conclusiva per il PC |
+| [../stabile-1.0.0/README.md](../stabile-1.0.0/README.md) | Volumen 1.0.0 stabile (9/12): pubblicazione, impronte, verifiche dopo la pubblicazione, collaudi, limiti, configurazioni non verificate, ripristino, materiale conservato |
 | [riepilogo-misure.md](riepilogo-misure.md) | Tutte le misure della roadmap (28/11–7/12) in un posto solo, separate fra ambiente di sviluppo e PC dell'utente |
 | [piano-consolidamento-stabile.md](piano-consolidamento-stabile.md) | Proposta (non eseguita) per la versione stabile: commit e tag, pacchetto Windows con impronte, test, compatibilità, limiti, ritorno alla stabile |
 | [p7a-risultati.md](p7a-risultati.md) | P-7 fase A, interventi A1 (contorni dei controsoffitti) e A2 (pacchetto stili Standard): costo confermato, prima e dopo su tutti i banchi, test |

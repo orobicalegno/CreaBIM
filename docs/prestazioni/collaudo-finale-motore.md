@@ -1,5 +1,7 @@
 # Piano di collaudo finale del motore
 
+**Concluso il 9/12/2026 con esito positivo.** L'utente ha superato le sette verifiche obbligatorie della checklist sul suo PC; è stata pubblicata Volumen 1.0.0 stabile ([../stabile-1.0.0/README.md](../stabile-1.0.0/README.md)).
+
 Preparato il 7 dicembre 2026 alla fine di P-6, su richiesta dell'utente.
 **Parte eseguibile qui fatta il 7/12** (autorizzata dall'utente dopo il
 collaudo di CG-1), sulla versione 9ee032f: esito, classificazione delle

@@ -286,6 +286,14 @@ Quelle del §9, raccolte nella checklist del §11.
 
 ## 11. Checklist conclusiva per il PC dell'utente
 
+**Esito (9/12/2026, comunicato dall'utente):**
+- **voci 1–7, obbligatorie: tutte superate**;
+- voce 5 (DXF): un primo problema di scala dipendeva dalle unità del file di origine (pollici invece di millimetri); corrette le unità, l'import è corretto, quindi nessuna modifica al codice;
+- voci 8–12: esito non riferito, quindi considerate non verificate;
+- la voce 12 (Fedora) era già stata provata l'8/12: LX-1.
+
+Seguito: Volumen 1.0.0 stabile, [../stabile-1.0.0/README.md](../stabile-1.0.0/README.md).
+
 Con l'anteprima permanente `volumen-anteprima-20261207-1707-9ee032f`
 (quella già usata per CG-1). **Non** serve ripetere ciò che è già stato
 collaudato (B-1, B-S, B-2, B-3, B-4, B-5, P-6, CG-1, menu). Sono undici
