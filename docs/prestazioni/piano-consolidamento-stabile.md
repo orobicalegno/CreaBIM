@@ -1,9 +1,15 @@
-# Piano di consolidamento della versione stabile (proposta, non eseguita)
+# Piano di consolidamento della versione stabile (eseguito il 9/12)
 
-Preparato il 7 dicembre 2026 su richiesta dell'utente. **Nulla di questo
-piano è stato eseguito**: niente tag, niente release. La versione
-stabile si pubblica solo dopo il collaudo conclusivo e con
-l'approvazione esplicita dell'utente (CLAUDE.md, regola 7).
+Preparato il 7 dicembre 2026 su richiesta dell'utente.
+
+**Eseguito il 9 dicembre 2026**, con l'autorizzazione esplicita dell'utente dopo il collaudo finale del motore (sette verifiche obbligatorie superate):
+- **Volumen 1.0.0 stabile** pubblicata con il tag `stabile-volumen-1.0.0` su 9ee032f;
+- il pacchetto è lo stesso file collaudato (`8b1814a0…b470c`);
+- il tag è protetto dal ruleset 29105948.
+
+Differenza dal §6: tag e release sono stati creati a mano dall'utente sul sito di GitHub, perché la sessione di Claude non poteva farlo. Esito e verifiche in [../stabile-1.0.0/README.md](../stabile-1.0.0/README.md).
+
+Il testo qui sotto è il piano com'era prima dell'esecuzione.
 
 ## 1. Versione di riferimento
 

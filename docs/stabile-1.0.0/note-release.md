@@ -37,13 +37,14 @@ dedicata alla fluidità interattiva: immediatezza, precisione e sensazione di co
 
 **Manuali, sul PC Windows dell'utente:**
 - fasi collaudate con esito positivo: B-1, B-S, B-2, B-3, B-4, B-5, P-6, CG-1 e menu;
-- **collaudo finale del motore: tutte le sette verifiche obbligatorie superate**. Comprendono:
-  - DF-1: precisione di Snap e clic;
-  - DF-3: salvataggio e recupero con operazioni non confermate;
-  - integrità del modello, Annulla, Ripeti ed Esc;
-  - salvataggio e riapertura;
-  - coerenza tra le viste;
-  - prestazioni.
+- **collaudo finale del motore: tutte le sette verifiche obbligatorie superate**:
+  1. DF-1: in un progetto BIM grande ogni clic prende al primo colpo il punto Snap mostrato;
+  2. DF-3: salvando o chiudendo durante un comando non confermato, il progetto conserva solo il lavoro confermato;
+  3. la copia di recupero, dopo una chiusura forzata, contiene solo il lavoro confermato;
+  4. i progetti veri salvati con versioni precedenti si aprono, si salvano e si riaprono uguali;
+  5. l'import DXF di un disegno vero funziona; un primo problema di scala dipendeva dalle unità del file di origine, non dal programma;
+  6. fogli e PDF sono uguali a quelli delle versioni precedenti;
+  7. OS-1: dopo il rifiuto di Specchia sul gruppo misto, il progetto si salva e si riapre uguale.
 
 Dettagli in
 [collaudo-finale-esito.md](https://github.com/orobicalegno/CreaBIM/blob/4a0a6780c6ca0c13845038d851f0421550f50045/docs/prestazioni/collaudo-finale-esito.md)
